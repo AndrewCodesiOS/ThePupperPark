@@ -504,8 +504,10 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 .onboarding-hint {
   position: fixed;
   bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
   background: rgba(18, 15, 38, 0.88);
   border: 1px solid rgba(162, 155, 254, 0.35);
   color: #dcdde1;
@@ -528,21 +530,31 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 .placement-banner {
   position: fixed;
   top: max(76px, calc(env(safe-area-inset-top) + 64px));
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(34, 27, 68, 0.95);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(460px, calc(100vw - 24px));
+  background: rgba(34, 27, 68, 0.94);
   border: 1.5px solid var(--gold);
-  padding: 8px 10px 8px 16px;
-  border-radius: 999px;
+  padding: 7px 9px 7px 14px;
+  border-radius: 16px;
   font-weight: 700;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
+  line-height: 1.28;
   color: #fff;
   z-index: 50;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  backdrop-filter: blur(10px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  max-width: calc(100vw - 24px);
+}
+
+.placement-banner > span {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .placement-cancel-btn {
@@ -553,9 +565,10 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   font-size: 0.76rem;
   padding: 6px 12px;
   min-height: 32px;
-  border-radius: 999px;
+  border-radius: 12px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   touch-action: manipulation;
 }
 
@@ -630,19 +643,21 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 .tile-paint-bar {
   position: fixed;
   top: max(76px, calc(env(safe-area-inset-top) + 64px));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 20px);
   background: rgba(24, 19, 52, 0.94);
   border: 1.5px solid var(--mint);
   padding: 6px 8px;
-  border-radius: 18px;
+  border-radius: 16px;
   z-index: 50;
   display: flex;
   align-items: center;
   gap: 8px;
   backdrop-filter: blur(12px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
-  max-width: calc(100vw - 20px);
 }
 
 .tile-paint-brushes {
@@ -841,9 +856,16 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
     align-items: flex-start;
   }
 
-  .placement-banner,
+  .placement-banner {
+    top: max(106px, calc(env(safe-area-inset-top, 0px) + 96px));
+    padding: 6px 8px 6px 12px;
+    font-size: 0.76rem;
+    border-radius: 14px;
+    gap: 8px;
+  }
+
   .tile-paint-bar {
-    top: max(98px, calc(env(safe-area-inset-top) + 88px));
+    top: max(106px, calc(env(safe-area-inset-top, 0px) + 96px));
   }
 }
 
@@ -854,7 +876,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
   html.pwa-standalone.ios-device .placement-banner,
   html.pwa-standalone.ios-device .tile-paint-bar {
-    top: max(144px, calc(env(safe-area-inset-top, 0px) + 134px));
+    top: max(148px, calc(env(safe-area-inset-top, 0px) + 138px));
   }
 }
 

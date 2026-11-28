@@ -576,6 +576,10 @@ interface DrinkHeadPoseOpts {
   neckRx?: number;
   neckRy?: number;
   outlineColor?: string;
+  poseNeckTopCol?: string;
+  poseNeckBotCol?: string;
+  poseNeckOutline?: string | null;
+  layLiftY?: number;
 }
 
 function withDrinkingHeadPose(
@@ -590,6 +594,12 @@ function withDrinkingHeadPose(
   opts: DrinkHeadPoseOpts = {}
 ): void {
   if (!isDrinking) {
+    const poseTopCol = opts.poseNeckTopCol ?? neckTopCol;
+    const poseBotCol = opts.poseNeckBotCol ?? neckBotCol;
+    const poseOutline = opts.poseNeckOutline !== undefined
+      ? opts.poseNeckOutline
+      : (opts.outlineColor ?? SOFT_OUTLINE);
+
     if (activePoseSitting) {
       const pivotX = headX - 1.8;
       const pivotY = headY + 3.4;
@@ -601,9 +611,9 @@ function withDrinkingHeadPose(
         opts.neckRx ?? 5.0,
         opts.neckRy ?? 3.8,
         -0.25,
-        neckTopCol,
-        neckBotCol,
-        opts.outlineColor ?? SOFT_OUTLINE
+        poseTopCol,
+        poseBotCol,
+        poseOutline
       );
       c.save();
       c.translate(pivotX + 0.7, pivotY + 0.35);
@@ -617,6 +627,7 @@ function withDrinkingHeadPose(
       const pivotX = headX - 1.6;
       const pivotY = headY + 3.2;
       const alertLift = -0.07 + Math.sin(animPhase * 0.65) * 0.025;
+      const layLiftY = opts.layLiftY ?? -1.9;
       fillShadedEllipse(
         c,
         headX - 1.8,
@@ -624,12 +635,12 @@ function withDrinkingHeadPose(
         opts.neckRx ?? 5.0,
         opts.neckRy ?? 3.9,
         0.18,
-        neckTopCol,
-        neckBotCol,
-        opts.outlineColor ?? SOFT_OUTLINE
+        poseTopCol,
+        poseBotCol,
+        poseOutline
       );
       c.save();
-      c.translate(pivotX + 0.35, pivotY - 1.9);
+      c.translate(pivotX + 0.35, pivotY + layLiftY);
       c.rotate(alertLift);
       c.translate(-pivotX, -pivotY);
       drawHead();
@@ -3344,7 +3355,17 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: coatTop,
         radius: 1.65
       });
-    }, { dipAngle: 0.56, dipTx: 1.4, dipTy: 3.4, neckRx: 4.8, neckRy: 3.6 });
+    }, {
+      dipAngle: 0.56,
+      dipTx: 1.4,
+      dipTy: 3.4,
+      neckRx: 4.4,
+      neckRy: 3.4,
+      poseNeckTopCol: cream,
+      poseNeckBotCol: cream,
+      poseNeckOutline: null,
+      layLiftY: -0.55
+    });
   } else if (breed === 'frenchBulldog') {
     // French Bulldog (compact stocky fawn pup with iconic oversized bat ears & flat dark mask)
     const coatTop = isShiny ? shadeHex(shinyColor, 0.28) : '#e9cda3';
@@ -3404,33 +3425,75 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
     const headY = isSleeping ? -9.2 : -13.6;
 
     withDrinkingHeadPose(c, headX, headY, isDrinking, animPhase, coatTop, coatBase, () => {
-      // Far iconic oversized rounded bat ear
-      c.fillStyle = mask;
+      const earFarCol = isShiny ? shadeHex(shinyColor, -0.22) : shadeHex(coatBase, -0.18);
+      const earFarInner = isShiny ? shadeHex(shinyColor, 0.22) : '#cf96a0';
+      const earNearInner = isShiny ? shadeHex(shinyColor, 0.38) : '#ebb6bf';
+      const earCrease = isShiny ? shadeHex(shinyColor, 0.08) : '#cc8c98';
+      const farEB = earBounce * 0.25;
+      const nearEB = earBounce * 0.3;
+
+      // Far broad sculpted Frenchie bat ear (naturally tucked behind the skull)
+      c.fillStyle = earFarCol;
       c.strokeStyle = SOFT_OUTLINE;
       c.lineWidth = 0.8;
       c.beginPath();
-      c.ellipse(headX + 3.0, headY - 7.6 + earBounce * 0.25, 3.0, 5.4, 0.28, 0, Math.PI * 2);
+      c.moveTo(headX - 0.4, headY - 4.4);
+      c.bezierCurveTo(
+        headX - 0.2, headY - 12.8 + farEB,
+        headX + 4.8, headY - 13.6 + farEB,
+        headX + 4.4, headY - 3.6
+      );
+      c.closePath();
       c.fill();
       c.stroke();
-      c.fillStyle = '#d99aa6';
+
+      c.fillStyle = earFarInner;
       c.beginPath();
-      c.ellipse(headX + 3.2, headY - 7.2 + earBounce * 0.25, 1.7, 3.6, 0.28, 0, Math.PI * 2);
+      c.moveTo(headX + 0.6, headY - 5.0);
+      c.bezierCurveTo(
+        headX + 0.8, headY - 10.8 + farEB,
+        headX + 3.8, headY - 11.4 + farEB,
+        headX + 3.4, headY - 4.6
+      );
+      c.closePath();
       c.fill();
 
       // Broad square Frenchie head
       fillShadedEllipse(c, headX, headY, 6.4, 6.0, 0, coatTop, coatBase);
 
-      // Near iconic oversized rounded bat ear
-      c.fillStyle = coatBase;
+      // Near broad sculpted Frenchie bat ear (open root blends cleanly into skull)
+      const nearEarGrad = c.createLinearGradient(headX - 4.0, headY - 11.4 + nearEB, headX - 2.4, headY - 2.6);
+      nearEarGrad.addColorStop(0, coatBase);
+      nearEarGrad.addColorStop(1, coatTop);
+      c.fillStyle = nearEarGrad;
       c.strokeStyle = SOFT_OUTLINE;
       c.lineWidth = 0.85;
+      c.lineCap = 'round';
       c.beginPath();
-      c.ellipse(headX - 3.6, headY - 7.8 + earBounce * 0.3, 3.2, 5.8, -0.22, 0, Math.PI * 2);
+      c.moveTo(headX - 5.2, headY - 2.6);
+      c.bezierCurveTo(
+        headX - 7.4, headY - 12.4 + nearEB,
+        headX - 1.6, headY - 14.0 + nearEB,
+        headX + 0.2, headY - 4.6
+      );
       c.fill();
       c.stroke();
-      c.fillStyle = '#e8aeb8';
+
+      // Soft warm inner bat-ear scoop & inner crease
+      c.fillStyle = earNearInner;
       c.beginPath();
-      c.ellipse(headX - 3.2, headY - 7.4 + earBounce * 0.3, 1.8, 3.8, -0.22, 0, Math.PI * 2);
+      c.moveTo(headX - 3.8, headY - 3.8);
+      c.bezierCurveTo(
+        headX - 5.4, headY - 10.6 + nearEB,
+        headX - 1.6, headY - 11.8 + nearEB,
+        headX - 0.6, headY - 4.8
+      );
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = earCrease;
+      c.beginPath();
+      c.ellipse(headX - 2.4, headY - 6.0 + nearEB * 0.45, 0.9, 1.8, -0.18, 0, Math.PI * 2);
       c.fill();
 
       // Dark brachycephalic mask & adorable rounded jowls

@@ -1534,6 +1534,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalDailyGoalsClaimed: number;
     totalDailyBonusesClaimed: number;
     uniqueBreedsOwned: string[];
+    everRecruitedFieldBreed: boolean;
     everFullPack: boolean;
     everJoyful: boolean;
     everEcstatic: boolean;
@@ -1623,6 +1624,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalDailyGoalsClaimed: 0,
     totalDailyBonusesClaimed: 0,
     uniqueBreedsOwned: [],
+    everRecruitedFieldBreed: false,
     everFullPack: false,
     everJoyful: false,
     everEcstatic: false,
@@ -4278,6 +4280,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           });
         }
         state.claimedAchievements = cleanClaimedAch;
+        const hasNonStarterFieldBreed = Array.from(ownedBreedsSet).some(
+          k => k !== 'aussie' && BREED_BY_KEY[k]?.tier === 'working'
+        );
+        const aussieCountNow = Array.isArray(state.roster)
+          ? state.roster.filter(e => e && normalizeBreedKey(e.breed) === 'aussie').length
+          : 0;
+        const recruitedAussieBefore =
+          aussieCountNow >= 2 ||
+          (typeof state.costs?.aussie === 'number' && state.costs.aussie > BREED_CONFIG.aussie.cost);
+        state.everRecruitedFieldBreed =
+          Boolean(parsed.everRecruitedFieldBreed) ||
+          Boolean(cleanClaimedAch.ach_field_breed) ||
+          hasNonStarterFieldBreed ||
+          recruitedAussieBefore;
         const rawDaily = parsed.dailyGoals as Partial<DailyGoalsState> | undefined;
         const todayKey = getLocalDateKey();
         if (rawDaily && typeof rawDaily === 'object' && rawDaily.dateKey === todayKey) {
@@ -6794,6 +6810,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalDailyGoalsClaimed: 0,
       totalDailyBonusesClaimed: 0,
       uniqueBreedsOwned: ['aussie'],
+      everRecruitedFieldBreed: false,
       everFullPack: false,
       everJoyful: false,
       everEcstatic: false,
@@ -13911,6 +13928,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const entry = createRosterEntry(normBreed, isShiny, chosenColor);
       state.roster.push(entry);
       recordOwnedBreed(normBreed);
+      if (BREED_BY_KEY[normBreed]?.tier === 'working') {
+        state.everRecruitedFieldBreed = true;
+      }
       syncBreedCountsFromRoster();
       const findDoghouseSpawnSpot = (): { gx: number; gy: number } => {
         const gridSize = getGridSize();
@@ -15245,7 +15265,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (e && e.breed) ownedBreedsSet.add(normalizeBreedKey(e.breed));
     });
     const ownedBreedKeys = Array.from(ownedBreedsSet);
-    const hasFieldBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'working');
+    const hasFieldBreed =
+      Boolean(state.everRecruitedFieldBreed) ||
+      ownedBreedKeys.some(k => k !== 'aussie' && BREED_BY_KEY[k]?.tier === 'working');
     const hasNobleBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'athletic');
     const hasLegendBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'giant');
     const hasKomondor = ownedBreedsSet.has('komondor');
