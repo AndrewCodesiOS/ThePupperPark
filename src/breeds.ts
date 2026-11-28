@@ -36,7 +36,7 @@ export interface BreedTraitSpec {
   cozyFloorAdd?: number;
   moodDecayMult?: number;
   offlineBonus?: number;
-  offlineMagicPerDay?: number;
+  offlineMagicBonus?: number;
   weatherAffinity?: BreedWeatherAffinity;
   packBoneAura?: number;
   packPaceAura?: number;
@@ -148,8 +148,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'magic'],
     trait: {
       name: 'Fluff Charm',
-      summary: '+2 Cozy Floor to park mood while in pack.',
-      cozyFloorAdd: 2
+      summary: '+2 Cozy Floor & Pack Aura: +4% Pup XP for all pups.',
+      cozyFloorAdd: 2,
+      packXpAura: 0.04
     }
   },
   {
@@ -255,8 +256,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Snack Lover',
-      summary: '+20% Bone Yield whenever any Treat is active.',
-      treatBoneBonus: 0.20
+      summary: '+28% Bone Yield whenever any Treat is active.',
+      treatBoneBonus: 0.28
     }
   },
   {
@@ -326,7 +327,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     digSec: 1.38,
     payoutMult: 1.38,
     scalingMult: 1.17,
-    xpMult: 1.18,
+    xpMult: 1.22,
     magicBonus: 0.026,
     treasureChance: 0.000315,
     barkPitch: 495,
@@ -334,10 +335,11 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'walk', 'dig', 'xp'],
     trait: {
       name: 'Sunny Fetcher',
-      summary: '+22% walk & dig pace during Sunny weather.',
+      summary: '+22% walk & dig pace & +14% Bone Yield during Sunny weather.',
       weatherAffinity: {
         weather: 'sunny',
-        paceBonus: 0.22
+        paceBonus: 0.22,
+        boneBonus: 0.14
       }
     }
   },
@@ -407,10 +409,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     cost: 6200,
     costMult: 1.26,
     priceCap: 175000,
-    walkMult: 1.28,
-    digSec: 1.22,
-    payoutMult: 1.38,
-    scalingMult: 1.20,
+    walkMult: 1.30,
+    digSec: 1.18,
+    payoutMult: 1.42,
+    scalingMult: 1.21,
     xpMult: 1.18,
     magicBonus: 0.025,
     treasureChance: 0.000225,
@@ -419,8 +421,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'packGrowth'],
     trait: {
       name: 'Herding Tempo',
-      summary: 'Pack Aura: +5% walk & dig pace for all pups.',
-      packPaceAura: 0.05
+      summary: 'Pack Aura: +8% walk & dig pace for all pups.',
+      packPaceAura: 0.08
     }
   },
   {
@@ -499,7 +501,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'magic'],
     trait: {
       name: 'Wind Runner',
-      summary: '+28% walk & dig pace & +15% Bone Yield during Windy weather.',
+      summary: '50% less likely to nap, plus +28% walk & dig pace & +15% Bone Yield in Windy weather.',
+      napChanceMult: 0.50,
       weatherAffinity: {
         weather: 'windy',
         paceBonus: 0.28,
@@ -557,9 +560,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'walk', 'dig', 'xp'],
     trait: {
       name: 'Playful Bounce',
-      summary: '2x XP & +1 bonus Pack Mood from Dog Slide rides and Toy chases.',
-      playXpMult: 2.0,
-      playMoodBonus: 1
+      summary: '2.5x XP & +2 bonus Pack Mood from Dog Slide rides and Toy chases.',
+      playXpMult: 2.5,
+      playMoodBonus: 2
     }
   },
   {
@@ -611,7 +614,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'xp', 'magic', 'boneYield'],
     trait: {
       name: 'Aurora Runner',
-      summary: '+3% Magic chance & +20% Pup XP during Twilight.',
+      summary: '+5% Offline earnings, plus +3% Magic chance & +20% Pup XP during Twilight.',
+      offlineBonus: 0.05,
       weatherAffinity: {
         weather: 'twilight',
         magicAdd: 0.03,
@@ -671,10 +675,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['magic', 'treasure', 'boneYield', 'packGrowth'],
     trait: {
       name: 'Lucky Coin',
-      summary: '16% chance for a 2.5x Lucky Dig.\n+Offline Magic',
+      summary: '16% chance for a 2.5x Lucky Dig.\nPack Aura: +20% Bonus Offline Magic',
       luckyDigChance: 0.16,
       luckyDigMult: 2.5,
-      offlineMagicPerDay: 50
+      offlineMagicBonus: 0.20
     }
   },
   {
@@ -689,7 +693,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     priceCap: 1100000,
     walkMult: 0.98,
     digSec: 1.66,
-    payoutMult: 2.08,
+    payoutMult: 2.14,
     scalingMult: 1.36,
     xpMult: 1.18,
     magicBonus: 0.054,
@@ -699,9 +703,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Imperial Poise',
-      summary: '+4 Cozy Floor & +18% Bone Yield while Park Mood is Joyful or Ecstatic.',
+      summary: '+4 Cozy Floor & +28% Bone Yield while Park Mood is Joyful or Ecstatic.',
       cozyFloorAdd: 4,
-      happyMoodBoneBonus: 0.18
+      happyMoodBoneBonus: 0.28
     }
   },
   {
@@ -726,9 +730,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Cloud Smile',
-      summary: 'Pack Aura: +4 Cozy Floor & 25% slower Mood decay.',
-      cozyFloorAdd: 4,
-      moodDecayMult: 0.75
+      summary: 'Pack Aura: +5 Cozy Floor, 28% slower Mood decay & petting grants +8 Pack Mood.',
+      cozyFloorAdd: 5,
+      moodDecayMult: 0.72,
+      petMoodBonus: 8
     }
   },
   {
@@ -753,8 +758,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Golden Heart',
-      summary: 'Pack Aura: +7% Bone Yield for all pups.',
-      packBoneAura: 0.07
+      summary: 'Pack Aura: +9% Bone Yield for all pups.',
+      packBoneAura: 0.09
     }
   },
   {
@@ -779,11 +784,12 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'walk', 'dig'],
     trait: {
       name: 'Water Splash',
-      summary: 'Drinking water lasts 2x longer (36s pace boost) & +18% Bone Yield in Rain.',
+      summary: '+8% faster digs, water boosts last 2x longer (36s), & +22% Bone Yield in Rain.',
+      digSpeedBonus: 0.08,
       drinkBoostDurationMult: 2.0,
       weatherAffinity: {
         weather: 'rain',
-        boneBonus: 0.18
+        boneBonus: 0.22
       }
     }
   },
@@ -793,7 +799,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Afghan Hound',
     tier: 'athletic',
     rank: 26,
-    role: 'Glamorous silk-draped sighthound that glides on breezes and draws magic shimmer.',
+    role: 'Glamorous silk-draped sighthound that glides through twilight and draws magic shimmer.',
     cost: 188000,
     costMult: 1.32,
     priceCap: 2000000,
@@ -809,12 +815,12 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'magic', 'xp', 'treasure'],
     trait: {
       name: 'Silken Glide',
-      summary: '+25% walk & dig pace & +4% Magic chance in Windy weather, plus 24% chance for +1 extra Magic Bone on regular digs.',
-      extraMagicChance: 0.24,
+      summary: '+22% walk & dig pace & +4.5% Magic chance in Twilight, plus 25% chance for +1 extra Magic Bone on regular digs.',
+      extraMagicChance: 0.25,
       weatherAffinity: {
-        weather: 'windy',
-        paceBonus: 0.25,
-        magicAdd: 0.04
+        weather: 'twilight',
+        paceBonus: 0.22,
+        magicAdd: 0.045
       }
     }
   },
@@ -921,9 +927,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'magic', 'treasure', 'boneYield'],
     trait: {
       name: 'Velvet Stride',
-      summary: 'Pack Aura: +1.5% Magic chance for all pups & +25% Bone Yield in Windy weather.\n+Offline Magic',
+      summary: 'Pack Aura: +1.5% Magic chance & +20% Bonus Offline Magic for the pack, plus +25% Bone Yield in Windy weather.',
       packMagicAura: 0.015,
-      offlineMagicPerDay: 50,
+      offlineMagicBonus: 0.20,
       weatherAffinity: {
         weather: 'windy',
         boneBonus: 0.25
@@ -948,7 +954,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     digSec: 1.48,
     payoutMult: 2.38,
     scalingMult: 1.56,
-    xpMult: 1.28,
+    xpMult: 1.34,
     magicBonus: 0.062,
     treasureChance: 0.00054,
     barkPitch: 295,
@@ -956,8 +962,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Loyal Guardian',
-      summary: 'Gains +1.3% Bone Yield per Dog Level (instead of +1%).',
-      levelBonusRate: 0.013
+      summary: 'Gains +1.6% Bone Yield per Dog Level (instead of +1%).',
+      levelBonusRate: 0.016
     }
   },
   {
@@ -982,8 +988,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'dig', 'magic'],
     trait: {
       name: 'Iron Stamina',
-      summary: '22% chance for a 2.5x Lucky Dig & 50% shorter naps.',
-      luckyDigChance: 0.22,
+      summary: '24% chance for a 2.5x Lucky Dig & 50% shorter naps.',
+      luckyDigChance: 0.24,
       luckyDigMult: 2.5,
       napDurationMult: 0.50
     }
@@ -1070,9 +1076,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Tidebringer',
-      summary: '+35% Bone Yield & +5% Magic chance in Rain, plus +12% Offline earnings.\n+Offline Magic',
+      summary: '+35% Bone Yield & +5% Magic chance in Rain, plus +12% Offline earnings & +15% Bonus Offline Magic.',
       offlineBonus: 0.12,
-      offlineMagicPerDay: 25,
+      offlineMagicBonus: 0.15,
       weatherAffinity: {
         weather: 'rain',
         boneBonus: 0.35,
@@ -1114,7 +1120,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Great Dane',
     tier: 'giant',
     rank: 37,
-    role: 'Towering powerhouse with huge strides, colossal yield, and Pack Aura.',
+    role: 'Towering powerhouse with huge strides and colossal bone yield.',
     cost: 1500000,
     costMult: 1.36,
     priceCap: 4450000,
@@ -1188,11 +1194,11 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Ancient Legend',
-      summary: 'Pack Aura: +30% Treasure odds & +2% Magic chance for all pups, plus 35% chance for +1 extra Magic Bone on regular digs.\n+Offline Magic',
+      summary: 'Pack Aura: +30% Treasure odds, +2% Magic chance & +15% Bonus Offline Magic for all pups, plus 35% chance for +1 extra Magic Bone on regular digs.',
       packTreasureAura: 0.30,
       packMagicAura: 0.02,
       extraMagicChance: 0.35,
-      offlineMagicPerDay: 25
+      offlineMagicBonus: 0.15
     }
   },
   {
@@ -1217,7 +1223,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Corded Crown',
-      summary: 'Pack Aura: +12% Bone Yield, +2.5% Magic, +35% Treasure, +6 Cozy Floor, 22% slower Mood decay & +10% Offline earnings; 22% chance for 2.5x Lucky Dig & 40% chance for +1 extra Magic Bone on regular digs.\n+Offline Magic',
+      summary: 'Pack Aura: +12% Bone Yield, +2.5% Magic, +35% Treasure, +6 Cozy Floor, 22% slower Mood decay, +10% Offline earnings & +25% Bonus Offline Magic; 22% chance for 2.5x Lucky Dig & 40% chance for +1 extra Magic Bone on regular digs.',
       packBoneAura: 0.12,
       packMagicAura: 0.025,
       packTreasureAura: 0.35,
@@ -1227,7 +1233,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
       luckyDigChance: 0.22,
       luckyDigMult: 2.5,
       extraMagicChance: 0.40,
-      offlineMagicPerDay: 50
+      offlineMagicBonus: 0.25
     }
   }
 ];

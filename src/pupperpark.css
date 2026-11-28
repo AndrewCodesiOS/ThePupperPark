@@ -1462,32 +1462,60 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   line-height: 1.32;
 }
 
-.dog-breed-card .breed-trait {
-  margin: 0 0 6px;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  color: #b7f5e4;
-  font-variant-numeric: tabular-nums;
-  white-space: pre-line;
-}
-
-.dog-breed-card .breed-trait-name {
-  color: var(--gold);
-  font-weight: 700;
-}
-
-.roster-trait-line {
-  font-size: 0.72rem;
+.breed-trait-block,
+.roster-trait-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 6px;
+  font-size: 0.74rem;
   line-height: 1.34;
-  color: #b7f5e4;
-  margin-top: 2px;
   font-variant-numeric: tabular-nums;
-  white-space: pre-line;
 }
 
-.roster-trait-line strong {
+.roster-trait-block {
+  margin: 4px 0 0;
+  font-size: 0.71rem;
+}
+
+.trait-scope-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.trait-scope-tag {
+  flex: 0 0 auto;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 5px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.trait-scope-tag.is-pup {
+  background: rgba(85, 239, 196, 0.14);
+  color: #81f4d4;
+  border: 1px solid rgba(85, 239, 196, 0.28);
+}
+
+.trait-scope-tag.is-pack {
+  background: rgba(255, 234, 167, 0.14);
   color: var(--gold);
-  font-weight: 700;
+  border: 1px solid rgba(255, 234, 167, 0.30);
+}
+
+.trait-scope-text {
+  color: #dce7f5;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.trait-scope-row:has(.trait-scope-tag.is-pack) .trait-scope-text {
+  color: #f9efc6;
 }
 
 .breed-stats-group {
@@ -1968,8 +1996,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
     align-self: start;
   }
 
-  .dog-breed-card .breed-trait {
+  .dog-breed-card .breed-trait-block {
     grid-area: trait;
+    width: 100%;
     margin: -2px 0 2px;
     font-size: 0.74rem;
     line-height: 1.34;
@@ -2154,6 +2183,63 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   font-variant-numeric: tabular-nums;
 }
 
+.stat-aura-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.stat-aura-scope {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: #8ea0bb;
+}
+
+.pack-auras-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.pack-aura-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  padding: 6px 9px;
+}
+
+.pack-aura-label {
+  font-size: 0.72rem;
+  color: #c5d1e3;
+  line-height: 1.2;
+}
+
+.pack-aura-item strong {
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.pack-aura-cap {
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #81f4d4;
+  letter-spacing: 0.03em;
+  margin-left: 2px;
+}
+
+.pack-aura-empty {
+  color: #93a3ba;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 /* Modals Overlay */
 .modal {
   position: fixed;
@@ -2224,6 +2310,12 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   font-size: 1.05rem;
   font-weight: 800;
   color: var(--gold);
+}
+
+.offline-magic-bonus {
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.88;
 }
 
 /* Help / Guide Modal */
@@ -4625,6 +4717,34 @@ html.pwa-resuming .pwa-snapshot-cover {
 
 .manor-offering-modal-btn .btn-cost {
   margin-top: 0;
+}
+
+.save-backup-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.save-backup-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+}
+
+.save-backup-status {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(85, 239, 196, 0.12);
+  border: 1px solid rgba(85, 239, 196, 0.32);
+  color: #81ecec;
+}
+
+.save-backup-status.is-error {
+  background: rgba(255, 118, 117, 0.14);
+  border-color: rgba(255, 118, 117, 0.42);
+  color: #fab1a0;
 }
 
 @media (prefers-reduced-motion: reduce) {

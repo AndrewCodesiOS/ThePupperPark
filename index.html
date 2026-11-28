@@ -774,7 +774,7 @@
                   <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseManor" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Grand Doghouse Manor</h3>
-                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors &amp; Daily Bone Offerings. +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +6 Cozy Floor. (Max 1)</p>
+                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +6 Cozy Floor. (Max 1)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorDoghouseManor">0</span> | Placed: <span id="countDecorDoghouseManor">0</span> / 1</div>
                   </div>
                 </div>
@@ -1042,7 +1042,10 @@
             <div class="stat-box"><span>Lifetime Bones</span> <strong id="statLifetimeBones">0</strong></div>
             <div class="stat-box"><span>Decor Bonus</span> <strong id="statDecorBonus">None yet</strong></div>
             <div class="stat-box"><span>Offline Rate</span> <strong id="statOfflineRate">10%</strong></div>
-            <div class="stat-box stat-box-wide"><span>Pack Auras</span> <strong id="statPackAuras">None active</strong></div>
+            <div class="stat-box stat-box-wide">
+              <span>Pack Auras</span>
+              <div id="statPackAuras" class="pack-auras-grid">None active</div>
+            </div>
             <div class="stat-box"><span>Start Date</span> <strong id="statStartDate">--</strong></div>
             <div class="stat-box"><span>Total Active Time</span> <strong id="statActiveTime">0s</strong></div>
           </div>
@@ -1092,6 +1095,25 @@
               <span class="btn-name">Guide</span>
               <span class="btn-cost">Controls</span>
             </button>
+          </div>
+
+          <div class="shop-card shop-card-vertical">
+            <div class="shop-info">
+              <h3>Local Save Backup</h3>
+              <p>Export your park to a local .json file on your device, or import a backup file anytime (even after a reset).</p>
+            </div>
+            <div class="save-backup-actions">
+              <button type="button" id="btnExportSave" class="action-btn save-backup-btn">
+                <span class="btn-name">Export Save</span>
+                <span class="btn-cost">.json file</span>
+              </button>
+              <button type="button" id="btnImportSave" class="action-btn save-backup-btn">
+                <span class="btn-name">Import Save</span>
+                <span class="btn-cost">Load .json</span>
+              </button>
+              <input type="file" id="importSaveInput" accept=".json,application/json" style="display: none;" />
+            </div>
+            <div id="saveBackupStatus" class="save-backup-status" style="display: none;"></div>
           </div>
 
           <div class="shop-card shop-card-vertical" style="border-color: rgba(255, 118, 117, 0.5);">

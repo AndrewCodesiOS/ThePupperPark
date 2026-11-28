@@ -175,12 +175,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const KONG_TAP_MAGIC_COOLDOWN_MS = 2000;
   const MAX_BONES = 50000000;
   const PACK_GROWTH_DUG_CAP = 250000;
-  const MAX_OFFLINE_SECONDS = 604800; // 7 days
+  const BASE_MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours base
+  const MANOR_MAX_OFFLINE_SECONDS = 48 * 60 * 60; // 48 hours with Grand Doghouse Manor
   const AWAY_MIN_SECONDS = 15;
   const RETIRE_REFUND_RATE = 0.25;
   const LEVEL_BONUS_PER_LEVEL = 0.01;
   const DIG_MULT_BASE = 1.0;
   const DIG_MULT_SQRT_SCALE = 0.0018;
+  const TREASURE_PITY_SOFT_START = 1.0;
+  const TREASURE_PITY_HARD_CAP = 2.5;
+  const TREASURE_PITY_RAMP = 2.5;
   const MANOR_DAILY_OFFERINGS: ReadonlyArray<{ bones: number; magic: number }> = [
     { bones: 250000, magic: 125 },
     { bones: 750000, magic: 200 },
@@ -191,6 +195,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const DUCK_IDLE_STEP = 0.010;
   const MAX_IDLE_MULTIPLIER = 0.30;
   const MAX_TOTAL_OFFLINE_RATE = 0.75;
+  const BASE_OFFLINE_MAGIC_FACTOR = 0.15;
+  const MAX_OFFLINE_MAGIC_BONUS = 1.00;
 
   const BASE_DIG_POWER = 1;
   const MAX_DIG_POWER = 15;
@@ -200,16 +206,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const FRISBEE_SPEED_STEP = 1.03;
   const MAX_SPEED_MULTIPLIER = 1.80;
 
-  const FRESH_BALL_COST = 45000;
+  const FRESH_TOY_PRICING: Record<'ball' | 'duck' | 'frisbee', { minCost: number; maxCost: number; bpmFactor: number }> = {
+    ball:    { minCost: 15000, maxCost: 1500000, bpmFactor: 4.5 },
+    duck:    { minCost: 20000, maxCost: 2500000, bpmFactor: 8.0 },
+    frisbee: { minCost: 12000, maxCost: 750000,  bpmFactor: 2.2 }
+  };
   const FRESH_BALL_DURATION_MS = 30 * 60 * 1000;
   const FRESH_BALL_POWER_BONUS = 5;
 
-  const FRESH_DUCK_COST = 60000;
   const FRESH_DUCK_DURATION_MS = 12 * 60 * 60 * 1000;
   const FRESH_DUCK_OFFLINE_BONUS = 0.10;
   const FRESH_DUCK_TREASURE_BONUS = 0.25;
 
-  const FRESH_FRISBEE_COST = 55000;
   const FRESH_FRISBEE_DURATION_MS = 30 * 60 * 1000;
   const FRESH_FRISBEE_SPEED_BONUS = 0.25;
 
@@ -727,6 +735,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const MANOR_SPAWN_SHINY_ODDS = 1 / 458;
   const SHINY_MAGIC_BONE_BONUS = 1;
   const REROLL_STEP_COST = 25;
+  const REROLL_MAX_COST = 250;
   const SHINY_PALETTES = ['#f1c40f', '#e67e22', '#e84393', '#00cec9', '#fd79a8'];
 
   const PARK_BARK_MIN_COOLDOWN = 4.2;
@@ -1188,7 +1197,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     cozyFloorAdd: number;
     moodDecayMult: number;
     offlineBonus: number;
-    offlineMagicPerDay: number;
+    offlineMagicBonus: number;
     packBoneAura: number;
     packPaceAura: number;
     packXpAura: number;
@@ -1201,7 +1210,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     let cozyFloorAdd = 0;
     let moodDecayMult = 1;
     let offlineBonus = 0;
-    let offlineMagicPerDay = 0;
+    let offlineMagicBonus = 0;
     let packBoneAura = 0;
     let packPaceAura = 0;
     let packXpAura = 0;
@@ -1215,7 +1224,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (trait.cozyFloorAdd) cozyFloorAdd += trait.cozyFloorAdd;
         if (trait.moodDecayMult) moodDecayMult *= trait.moodDecayMult;
         if (trait.offlineBonus) offlineBonus += trait.offlineBonus;
-        if (trait.offlineMagicPerDay) offlineMagicPerDay += trait.offlineMagicPerDay;
+        if (trait.offlineMagicBonus) offlineMagicBonus += trait.offlineMagicBonus;
         if (trait.packBoneAura) packBoneAura += trait.packBoneAura;
         if (trait.packPaceAura) packPaceAura += trait.packPaceAura;
         if (trait.packXpAura) packXpAura += trait.packXpAura;
@@ -1229,7 +1238,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloorAdd,
       moodDecayMult: Math.max(0.40, moodDecayMult),
       offlineBonus: Math.min(MAX_TOTAL_OFFLINE_RATE, offlineBonus),
-      offlineMagicPerDay,
+      offlineMagicBonus: Math.min(MAX_OFFLINE_MAGIC_BONUS, Math.round(offlineMagicBonus * 1000) / 1000),
       packBoneAura: Math.min(0.80, packBoneAura),
       packPaceAura: Math.min(0.35, packPaceAura),
       packXpAura: Math.min(0.60, packXpAura),
@@ -1237,6 +1246,145 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       packGrowthAura: Math.min(0.60, packGrowthAura),
       packTreasureAura: Math.min(1.80, packTreasureAura)
     };
+  }
+
+  function formatTraitPct(val: number): string {
+    const pct = Math.round(val * 1000) / 10;
+    return Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
+  }
+
+  function formatTraitMult(val: number): string {
+    return Number.isInteger(val) ? String(val) : Number(val.toFixed(2)).toString();
+  }
+
+  function formatBreedTraitHtml(breedKey: string, compact = false): string {
+    const trait = getBreedTrait(breedKey);
+    const personalParts: string[] = [];
+    const packParts: string[] = [];
+
+    if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1) {
+      personalParts.push(`${formatTraitPct(trait.luckyDigChance)}% chance for ${formatTraitMult(trait.luckyDigMult)}x Lucky Dig`);
+    }
+    if (trait.extraMagicChance && trait.extraMagicChance > 0) {
+      personalParts.push(`${formatTraitPct(trait.extraMagicChance)}% chance for +1 extra Magic Bone on regular digs`);
+    }
+    if (typeof trait.napChanceMult === 'number') {
+      if (trait.napChanceMult <= 0) {
+        personalParts.push('Never naps');
+      } else if (trait.napChanceMult < 1) {
+        personalParts.push(`${formatTraitPct(1 - trait.napChanceMult)}% less likely to nap`);
+      }
+    }
+    if (typeof trait.napDurationMult === 'number' && trait.napDurationMult < 1) {
+      personalParts.push(`${formatTraitPct(1 - trait.napDurationMult)}% shorter naps`);
+    }
+    if (trait.digSpeedBonus && trait.digSpeedBonus > 0) {
+      personalParts.push(`+${formatTraitPct(trait.digSpeedBonus)}% faster digs`);
+    }
+    if (trait.quickBurrowEvery && trait.quickBurrowEvery > 1) {
+      const n = trait.quickBurrowEvery;
+      const ord = n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
+      personalParts.push(`Every ${ord} dig finishes in 0.25s`);
+    }
+    if (trait.digStreakStep && trait.digStreakMax) {
+      personalParts.push(`+${formatTraitPct(trait.digStreakStep)}% Bone Yield per consecutive dig (up to +${formatTraitPct(trait.digStreakMax)}%)`);
+    }
+    if (trait.personalTreasureMult && trait.personalTreasureMult > 1) {
+      personalParts.push(`+${formatTraitPct(trait.personalTreasureMult - 1)}% Treasure odds`);
+    }
+    if (trait.treatBoneBonus && trait.treatBoneBonus > 0) {
+      personalParts.push(`+${formatTraitPct(trait.treatBoneBonus)}% Bone Yield during Treats`);
+    }
+    if (trait.treatDigSpeedBonus && trait.treatDigSpeedBonus > 0) {
+      personalParts.push(`+${formatTraitPct(trait.treatDigSpeedBonus)}% faster digs during Treats`);
+    }
+    if (trait.happyMoodBoneBonus && trait.happyMoodBoneBonus > 0) {
+      personalParts.push(`+${formatTraitPct(trait.happyMoodBoneBonus)}% Bone Yield in Joyful/Ecstatic Mood`);
+    }
+    if (trait.drinkBoostDurationMult && trait.drinkBoostDurationMult > 1) {
+      const dur = Math.round(18 * trait.drinkBoostDurationMult);
+      personalParts.push(`Water boosts last ${formatTraitMult(trait.drinkBoostDurationMult)}x longer (${dur}s)`);
+    }
+    if (trait.levelBonusRate && trait.levelBonusRate > LEVEL_BONUS_PER_LEVEL) {
+      personalParts.push(`+${formatTraitPct(trait.levelBonusRate)}% Bone Yield per Dog Level (vs +${formatTraitPct(LEVEL_BONUS_PER_LEVEL)}%)`);
+    }
+    if (trait.weatherAffinity) {
+      const wa = trait.weatherAffinity;
+      const wParts: string[] = [];
+      if (wa.paceBonus) wParts.push(`+${formatTraitPct(wa.paceBonus)}% Pace`);
+      if (wa.boneBonus) wParts.push(`+${formatTraitPct(wa.boneBonus)}% Bone Yield`);
+      if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic`);
+      if (wa.xpBonus) wParts.push(`+${formatTraitPct(wa.xpBonus)}% XP`);
+      const wLabel = wa.weather === 'sunny' ? 'Sunny' : wa.weather === 'windy' ? 'Windy' : wa.weather === 'rain' ? 'Rain' : 'Twilight';
+      if (wParts.length > 0) {
+        personalParts.push(`${wParts.join(' & ')} in ${wLabel}`);
+      }
+    }
+    if (trait.whistlePaceBonus && trait.whistlePaceBonus > 0) {
+      personalParts.push(`Whistle boosts pace +${formatTraitPct(trait.whistlePaceBonus)}% for ${trait.whistleDuration || 12}s`);
+    }
+    if (trait.tapHypePaceBonus && trait.tapHypePaceBonus > 0) {
+      personalParts.push(`Grass taps boost pace +${formatTraitPct(trait.tapHypePaceBonus)}% for ${trait.tapHypeDuration || 10}s`);
+    }
+    if (trait.petMoodBonus || (trait.petXpMult && trait.petXpMult > 1)) {
+      const pBits: string[] = [];
+      if (trait.petMoodBonus) pBits.push(`+${trait.petMoodBonus} Pack Mood`);
+      if (trait.petXpMult && trait.petXpMult > 1) pBits.push(`${formatTraitMult(trait.petXpMult)}x Pet XP`);
+      personalParts.push(`Petting gives ${pBits.join(' & ')}`);
+    }
+    if ((trait.playXpMult && trait.playXpMult > 1) || trait.playMoodBonus) {
+      const plBits: string[] = [];
+      if (trait.playXpMult && trait.playXpMult > 1) plBits.push(`${formatTraitMult(trait.playXpMult)}x XP`);
+      if (trait.playMoodBonus) plBits.push(`+${trait.playMoodBonus} Pack Mood`);
+      personalParts.push(`Slide & Toy play gives ${plBits.join(' & ')}`);
+    }
+
+    if (trait.packBoneAura && trait.packBoneAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packBoneAura)}% Bone Yield`);
+    }
+    if (trait.packPaceAura && trait.packPaceAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packPaceAura)}% Walk & Dig Pace`);
+    }
+    if (trait.packXpAura && trait.packXpAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packXpAura)}% Pup XP`);
+    }
+    if (trait.packMagicAura && trait.packMagicAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packMagicAura)}% Magic chance`);
+    }
+    if (trait.packGrowthAura && trait.packGrowthAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packGrowthAura)}% Pack Growth`);
+    }
+    if (trait.packTreasureAura && trait.packTreasureAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packTreasureAura)}% Treasure odds`);
+    }
+    if (trait.cozyFloorAdd && trait.cozyFloorAdd > 0) {
+      packParts.push(`+${trait.cozyFloorAdd} Cozy Floor`);
+    }
+    if (typeof trait.moodDecayMult === 'number' && trait.moodDecayMult < 1) {
+      packParts.push(`${formatTraitPct(1 - trait.moodDecayMult)}% slower Mood decay`);
+    }
+    if (trait.offlineBonus && trait.offlineBonus > 0) {
+      packParts.push(`+${formatTraitPct(trait.offlineBonus)}% Offline Earnings`);
+    }
+    if (trait.offlineMagicBonus && trait.offlineMagicBonus > 0) {
+      packParts.push(`+${formatTraitPct(trait.offlineMagicBonus)}% Bonus Offline Magic`);
+    }
+
+    const rows: string[] = [];
+    if (personalParts.length > 0) {
+      rows.push(
+        `<div class="trait-scope-row"><span class="trait-scope-tag is-pup">This Pup</span><span class="trait-scope-text">${personalParts.join(' · ')}</span></div>`
+      );
+    }
+    if (packParts.length > 0) {
+      rows.push(
+        `<div class="trait-scope-row"><span class="trait-scope-tag is-pack">Pack Aura</span><span class="trait-scope-text">${packParts.join(' · ')}</span></div>`
+      );
+    }
+    if (rows.length === 0) {
+      return `<div class="${compact ? 'roster-trait-block' : 'breed-trait-block'}">${trait.summary}</div>`;
+    }
+    return `<div class="${compact ? 'roster-trait-block' : 'breed-trait-block'}">${rows.join('')}</div>`;
   }
 
   function getFreshToyRemainingMs(untilTs: number, now = Date.now()): number {
@@ -1361,6 +1509,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     freshDuckUntil: number;
     freshFrisbeeUntil: number;
     isDraftingPerk: boolean;
+    treasurePityProgress: number;
     packHappiness: number;
     lastWhistleBoostAt: number;
     lastFreeTreatAt: number;
@@ -1449,6 +1598,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     freshDuckUntil: 0,
     freshFrisbeeUntil: 0,
     isDraftingPerk: false,
+    treasurePityProgress: 0,
     packHappiness: HAPPINESS_BASE_FLOOR,
     lastWhistleBoostAt: 0,
     lastFreeTreatAt: 0,
@@ -1667,7 +1817,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? state.roster.find(d => d.id === entryOrDogId)
       : entryOrDogId;
     const dogCount = getDogRerollCount(entry);
-    return REROLL_STEP_COST * (dogCount + 1);
+    return Math.min(REROLL_MAX_COST, REROLL_STEP_COST * (dogCount + 1));
   }
 
   function getEffectiveBreedStats(entry: RosterEntry | null | undefined, fallbackBreed = 'aussie') {
@@ -2309,6 +2459,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return baconActive ? 1 + (TREAT_CONFIG.treatBacon.paceBonus || 0.35) : 1;
   }
 
+  function getMaxOfflineSeconds(): number {
+    return hasGrandDoghousePlaced() ? MANOR_MAX_OFFLINE_SECONDS : BASE_MAX_OFFLINE_SECONDS;
+  }
+
+  function getTreasurePityMultiplier(progress: number): number {
+    const safe = Math.max(0, Number(progress) || 0);
+    if (safe <= TREASURE_PITY_SOFT_START) return 1;
+    return 1 + TREASURE_PITY_RAMP * Math.pow(safe - TREASURE_PITY_SOFT_START, 1.5);
+  }
+
   function roundTreatCost(raw: number): number {
     if (!Number.isFinite(raw) || raw <= 0) return 0;
     if (raw < 500) return Math.round(raw / 10) * 10;
@@ -2323,7 +2483,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       feastActive: false,
       baconActive: false,
       kongActive: false,
-      xpTreatActive: false
+      xpTreatActive: false,
+      digPowerOverride: Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, Number(state.digPower) || BASE_DIG_POWER)),
+      speedMultOverride: Math.max(BASE_SPEED_MULTIPLIER, Math.min(MAX_SPEED_MULTIPLIER, Number(state.speedMultiplier) || BASE_SPEED_MULTIPLIER))
     }).bonesPerMin);
   }
 
@@ -2336,6 +2498,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const scaled = baseBpm * econ.bpmFactor;
     const clamped = Math.max(econ.baseCost, Math.min(econ.priceCap, scaled));
     return Math.max(econ.baseCost, Math.min(econ.priceCap, roundTreatCost(clamped)));
+  }
+
+  function getFreshToyCost(kind: 'ball' | 'duck' | 'frisbee', untreatedBonesPerMin?: number): number {
+    const cfg = FRESH_TOY_PRICING[kind];
+    if (!cfg) return 0;
+    const baseBpm = typeof untreatedBonesPerMin === 'number'
+      ? untreatedBonesPerMin
+      : getUntreatedPackBonesPerMin();
+    const scaled = baseBpm * cfg.bpmFactor;
+    const clamped = Math.max(cfg.minCost, Math.min(cfg.maxCost, scaled));
+    return Math.max(cfg.minCost, Math.min(cfg.maxCost, roundTreatCost(clamped)));
   }
 
   const tennisBall: {
@@ -2583,6 +2756,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   interface AwayProgressSummary {
     actualEarned: number;
     actualMagicEarned: number;
+    bonusMagicEarned?: number;
     estimatedDigs: number;
     foundTreasures: OfflineTreasureResult[];
     moodBefore?: number;
@@ -2907,6 +3081,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     xpTreatActive?: boolean;
     digPowerOverride?: number;
     speedMultOverride?: number;
+    weatherOverride?: WeatherConfig;
   }): {
     bonesPerMin: number;
     magicPerHour: number;
@@ -2943,7 +3118,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const { workBonus, magicBonus, paceMult: treasurePaceMult, xpMult: treasureXpMult, treasureOddsMult } = getPerkMultipliers();
     const decorBonuses = getDecorBonuses();
     const decorMagic = decorBonuses.magicAdd;
-    const weather = getCurrentWeather();
+    const weather = overrides?.weatherOverride || getCurrentWeather();
     const moodInfo = getPackHappinessInfo();
     const isHighMood = moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic';
     const packTraits = getPackTraitBonuses();
@@ -2998,7 +3173,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const walkMult = Math.max(0.5, stats.walkMult || 1.1) * expandedWalkMult;
       const digRateMult = 1 + (trait.digSpeedBonus || 0) + (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0);
       const baseDogVisualPace = baseVisualPace * (1 + (weatherMatch?.paceBonus || 0));
-      const napChance = Math.max(0.02, Math.min(0.32, 0.14 * (trait.napChanceMult ?? 1)));
+      const rawNapChance = 0.14 * (trait.napChanceMult ?? 1);
+      const napChance = rawNapChance <= 0 ? 0 : Math.max(0.02, Math.min(0.32, rawNapChance));
       const avgNapSec = ((DAY_SLEEP_MIN_SEC + DAY_SLEEP_MAX_SEC) * 0.5 * (trait.napDurationMult ?? 1)) / baconPaceMult;
       const drinkBoostSec = 18 * (trait.drinkBoostDurationMult ?? 1);
 
@@ -3025,7 +3201,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       };
 
       // Pass 1: estimate hydration, Slide Rush uptime & effective daytime nap probability per idle roll
-      const p1 = calcCore(baseDogVisualPace, 0.05);
+      const p1 = calcCore(baseDogVisualPace, napChance > 0 ? 0.05 : 0);
       const drinkAction1 = p1.avgWalkSec + 2.55 + 0.65 / baseDogVisualPace + p1.preWalkRestSec;
       const drinkWaitDecisions = 1 / Math.max(0.01, pDrink) - 0.5;
       const drinkCycle1 = 70 + drinkWaitDecisions * p1.avgDecisionGapSec + drinkAction1;
@@ -3038,11 +3214,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const dogVisualPace = baseDogVisualPace * (1 + 0.18 * hydratedShare) * (1 + SLIDE_RUSH_PACE_BONUS * slideRushShare1);
 
-      const napAction1 = avgNapSec + 1.70 / dogVisualPace;
-      const napWaitRolls = 1 / Math.max(0.01, napChance * (1 - hydratedShare)) - 0.5;
-      const napCycle1 = avgNapCooldownSec + napWaitRolls * p1.avgIdleRollGapSec + napAction1;
-      const rollsPerNapCycle = Math.max(1, (napCycle1 - napAction1) / Math.max(0.5, p1.avgIdleRollGapSec));
-      const effNapPerRoll = Math.min(0.22, 1 / rollsPerNapCycle);
+      let effNapPerRoll = 0;
+      let napWaitRolls = Infinity;
+      if (napChance > 0) {
+        const napAction1 = avgNapSec + 1.70 / dogVisualPace;
+        napWaitRolls = 1 / Math.max(0.01, napChance * (1 - hydratedShare)) - 0.5;
+        const napCycle1 = avgNapCooldownSec + napWaitRolls * p1.avgIdleRollGapSec + napAction1;
+        const rollsPerNapCycle = Math.max(1, (napCycle1 - napAction1) / Math.max(0.5, p1.avgIdleRollGapSec));
+        effNapPerRoll = Math.min(0.22, 1 / rollsPerNapCycle);
+      }
 
       // Pass 2: compute exact steady-state cycle including strolls, sit/lay, naps, drinks & slide
       const p2 = calcCore(dogVisualPace, effNapPerRoll);
@@ -3055,9 +3235,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const slideTimeShare = hasSlide ? Math.min(0.26, slideActionSec / Math.max(1, avgSlideCycleSec)) : 0;
       const slideRushShare = hasSlide ? Math.min(0.65, SLIDE_RUSH_DURATION_SEC / Math.max(1, avgSlideCycleSec)) : 0;
 
-      const napActionSec = avgNapSec + 1.70 / dogVisualPace;
-      const avgNapCycleSec = avgNapCooldownSec + napWaitRolls * p2.avgIdleRollGapSec + napActionSec;
-      const napTimeShare = Math.min(0.32, napActionSec / Math.max(1, avgNapCycleSec));
+      let avgNapCycleSec = Infinity;
+      let napTimeShare = 0;
+      if (napChance > 0) {
+        const napActionSec = avgNapSec + 1.70 / dogVisualPace;
+        avgNapCycleSec = avgNapCooldownSec + napWaitRolls * p2.avgIdleRollGapSec + napActionSec;
+        napTimeShare = Math.min(0.32, napActionSec / Math.max(1, avgNapCycleSec));
+      }
 
       const nonDigTimeShare = Math.min(0.68, drinkTimeShare + slideTimeShare + napTimeShare);
       const cycleSec = p2.activeDigCycleSec / Math.max(0.25, 1 - nonDigTimeShare);
@@ -3092,11 +3276,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       if (trait.digStreakStep && trait.digStreakMax) {
         const maxStacks = Math.max(1, Math.round(trait.digStreakMax / trait.digStreakStep));
-        const awakeNapSec = Math.max(cycleSec, avgNapCycleSec - avgNapSec);
-        const expectedRegDigsPerNap = Math.max(1, (awakeNapSec / Math.max(0.5, cycleSec)) * regularShare);
-        const avgStacks = expectedRegDigsPerNap <= maxStacks + 1
-          ? (expectedRegDigsPerNap - 1) * 0.5
-          : (maxStacks * (maxStacks + 1) * 0.5 + (expectedRegDigsPerNap - maxStacks - 1) * maxStacks) / expectedRegDigsPerNap;
+        const avgStacks = !Number.isFinite(avgNapCycleSec)
+          ? maxStacks
+          : (() => {
+              const awakeNapSec = Math.max(cycleSec, avgNapCycleSec - avgNapSec);
+              const expectedRegDigsPerNap = Math.max(1, (awakeNapSec / Math.max(0.5, cycleSec)) * regularShare);
+              return expectedRegDigsPerNap <= maxStacks + 1
+                ? (expectedRegDigsPerNap - 1) * 0.5
+                : (maxStacks * (maxStacks + 1) * 0.5 + (expectedRegDigsPerNap - maxStacks - 1) * maxStacks) / expectedRegDigsPerNap;
+            })();
         personalBoneMult *= 1 + Math.max(0, avgStacks) * trait.digStreakStep;
       }
       if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1) {
@@ -3169,6 +3357,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return {
       actualEarned: target.actualEarned + incoming.actualEarned,
       actualMagicEarned: (target.actualMagicEarned || 0) + (incoming.actualMagicEarned || 0),
+      bonusMagicEarned: (target.bonusMagicEarned || 0) + (incoming.bonusMagicEarned || 0),
       estimatedDigs: target.estimatedDigs + incoming.estimatedDigs,
       foundTreasures: [...target.foundTreasures, ...incoming.foundTreasures],
       moodBefore: typeof target.moodBefore === 'number' ? target.moodBefore : incoming.moodBefore,
@@ -3221,7 +3410,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       // Advance timestamp immediately so overlapping return events cannot settle the same span twice
       state.lastSaveTime = now;
 
-      const effectiveSeconds = Math.min(rawElapsedSeconds, MAX_OFFLINE_SECONDS);
+      const maxOfflineSec = getMaxOfflineSeconds();
+      const effectiveSeconds = Math.min(rawElapsedSeconds, maxOfflineSec);
       const awaySpanMs = Math.max(1, effectiveSeconds * 1000);
       const getAwayFreshOverlapFrac = (isMaxed: boolean, untilTs: number): number => {
         if (!isMaxed || typeof untilTs !== 'number' || !Number.isFinite(untilTs) || untilTs <= prevSaveTime) {
@@ -3304,16 +3494,68 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const awaySpeedMult = state.speedMultiplier + FRESH_FRISBEE_SPEED_BONUS * freshFrisbeeFrac;
       const effectiveOfflineRate = getTotalOfflineRate(now, freshDuckFrac);
 
-      // Base offline rates directly on realistic pack cadence (no frozen treats)
-      const baseRates = getEstimatedPackRates({
-        cupActive: false,
-        feastActive: false,
-        baconActive: false,
-        kongActive: false,
-        xpTreatActive: false,
-        digPowerOverride: awayDigPower,
-        speedMultOverride: awaySpeedMult
+      // Blend offline rates across the actual hourly weather buckets elapsed while away
+      const totalAwayMs = Math.max(1, effectiveSeconds * 1000);
+      const awayEndMs = prevSaveTime + totalAwayMs;
+      const msByWeather: Partial<Record<WeatherId, number>> = {};
+      let wCursor = prevSaveTime;
+      while (wCursor < awayEndMs) {
+        const bucket = getHourBucket(wCursor);
+        const segEnd = Math.min(awayEndMs, (bucket + 1) * 3600000);
+        const wId = getWeatherIdForHour(bucket);
+        msByWeather[wId] = (msByWeather[wId] || 0) + (segEnd - wCursor);
+        wCursor = segEnd;
+      }
+      const weatherShares = (Object.keys(msByWeather) as WeatherId[])
+        .filter(wId => (msByWeather[wId] || 0) > 0)
+        .map(wId => ({ weather: WEATHER_TYPES[wId], share: (msByWeather[wId] || 0) / totalAwayMs }));
+      const activeWeatherShares = weatherShares.length > 0
+        ? weatherShares
+        : [{ weather: getCurrentWeather(), share: 1 }];
+
+      const baseRatesByWeather = new Map<WeatherId, ReturnType<typeof getEstimatedPackRates>>();
+      let blendedBonesPerMin = 0;
+      let blendedMagicPerHour = 0;
+      let blendedDigsPerMin = 0;
+      const blendedDogMap = new Map<string, { id: string; digsPerMin: number; bonesPerMin: number; xpPerMin: number; treasureChanceNum: number }>();
+
+      activeWeatherShares.forEach(({ weather: wCfg, share }) => {
+        const wRates = getEstimatedPackRates({
+          cupActive: false,
+          feastActive: false,
+          baconActive: false,
+          kongActive: false,
+          xpTreatActive: false,
+          digPowerOverride: awayDigPower,
+          speedMultOverride: awaySpeedMult,
+          weatherOverride: wCfg
+        });
+        baseRatesByWeather.set(wCfg.id, wRates);
+        blendedBonesPerMin += wRates.bonesPerMin * share;
+        blendedMagicPerHour += wRates.magicPerHour * share;
+        blendedDigsPerMin += wRates.digsPerMin * share;
+        wRates.perDogRates.forEach(dr => {
+          const prev = blendedDogMap.get(dr.id) || { id: dr.id, digsPerMin: 0, bonesPerMin: 0, xpPerMin: 0, treasureChanceNum: 0 };
+          prev.digsPerMin += dr.digsPerMin * share;
+          prev.bonesPerMin += dr.bonesPerMin * share;
+          prev.xpPerMin += dr.xpPerMin * share;
+          prev.treasureChanceNum += dr.digsPerMin * dr.treasureChance * share;
+          blendedDogMap.set(dr.id, prev);
+        });
       });
+
+      const baseRates = {
+        bonesPerMin: blendedBonesPerMin,
+        magicPerHour: blendedMagicPerHour,
+        digsPerMin: blendedDigsPerMin,
+        perDogRates: Array.from(blendedDogMap.values()).map(d => ({
+          id: d.id,
+          digsPerMin: d.digsPerMin,
+          bonesPerMin: d.bonesPerMin,
+          xpPerMin: d.xpPerMin,
+          treasureChance: d.digsPerMin > 0 ? d.treasureChanceNum / d.digsPerMin : BASE_TREASURE_CHANCE
+        }))
+      };
 
       // Exact piecewise credit for any treat seconds that remained when the player stepped away
       const overlapBounds = Array.from(new Set(
@@ -3328,6 +3570,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const segDur = segEnd - segStart;
         if (segDur <= 0) continue;
         const mid = (segStart + segEnd) * 0.5;
+        const segWeatherId = getWeatherIdForHour(getHourBucket(prevSaveTime + mid * 1000));
+        const segWeather = WEATHER_TYPES[segWeatherId];
+        const segBaseRates = baseRatesByWeather.get(segWeatherId) || getEstimatedPackRates({
+          cupActive: false,
+          feastActive: false,
+          baconActive: false,
+          kongActive: false,
+          xpTreatActive: false,
+          digPowerOverride: awayDigPower,
+          speedMultOverride: awaySpeedMult,
+          weatherOverride: segWeather
+        });
         const segRates = getEstimatedPackRates({
           cupActive: mid < treatOverlapSec.cup,
           feastActive: mid < treatOverlapSec.feast,
@@ -3335,20 +3589,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           kongActive: mid < treatOverlapSec.kong,
           xpTreatActive: mid < treatOverlapSec.xp,
           digPowerOverride: awayDigPower,
-          speedMultOverride: awaySpeedMult
+          speedMultOverride: awaySpeedMult,
+          weatherOverride: segWeather
         });
-        extraTreatBones += Math.max(0, segRates.bonesPerMin - baseRates.bonesPerMin) * (segDur / 60) * effectiveOfflineRate;
-        extraTreatMagic += Math.max(0, segRates.magicPerHour - baseRates.magicPerHour) * (segDur / 3600) * effectiveOfflineRate * 0.15;
+        extraTreatBones += Math.max(0, segRates.bonesPerMin - segBaseRates.bonesPerMin) * (segDur / 60) * effectiveOfflineRate;
+        extraTreatMagic += Math.max(0, segRates.magicPerHour - segBaseRates.magicPerHour) * (segDur / 3600) * effectiveOfflineRate * BASE_OFFLINE_MAGIC_FACTOR;
       }
 
       const estimatedDigs = Math.max(0, Math.floor(baseRates.digsPerMin * (effectiveSeconds / 60) * effectiveOfflineRate));
       const earned = Math.floor(baseRates.bonesPerMin * (effectiveSeconds / 60) * effectiveOfflineRate + extraTreatBones);
 
-      const digMagicEarned = Math.floor(baseRates.magicPerHour * (effectiveSeconds / 3600) * effectiveOfflineRate * 0.15 + extraTreatMagic);
-      const breedMagicEarned = packTraits.offlineMagicPerDay > 0
-        ? Math.floor(packTraits.offlineMagicPerDay * (effectiveSeconds / 86400))
+      const baseOfflineMagic =
+        baseRates.magicPerHour * (effectiveSeconds / 3600) * effectiveOfflineRate * BASE_OFFLINE_MAGIC_FACTOR +
+        extraTreatMagic;
+      const offlineMagicBonusMult = 1 + packTraits.offlineMagicBonus;
+      const rawMagicEarned = Math.floor(baseOfflineMagic * offlineMagicBonusMult);
+      const bonusMagicEarned = packTraits.offlineMagicBonus > 0
+        ? Math.max(0, rawMagicEarned - Math.floor(baseOfflineMagic))
         : 0;
-      const rawMagicEarned = digMagicEarned + breedMagicEarned;
 
       // Award partial offline Dog XP (25% * offlineRate) and Pack Growth bonesEarned (25% * offlineRate)
       let offlineXpTotal = 0;
@@ -3384,6 +3642,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ? Math.min(0.30 * freshDuckTreasureMult, 1 - Math.pow(1 - perDigChance, offlineTreasureDigs))
         : 0;
       const foundTreasure = Math.random() < offlineTreasureChance ? rollOfflineTreasure() : null;
+      if (foundTreasure) {
+        state.treasurePityProgress = 0;
+      } else if (offlineTreasureDigs > 0 && perDigChance > 0) {
+        const curPity = Math.max(0, Number(state.treasurePityProgress) || 0);
+        const awayPityGain = Math.min(0.75, offlineTreasureDigs * perDigChance);
+        state.treasurePityProgress = Math.min(TREASURE_PITY_HARD_CAP - 0.1, curPity + awayPityGain);
+      }
 
       const displayedBonesBefore = Math.floor(Math.max(0, Number(state.bones) || 0));
       const rawBonesAdded = earned > 0 ? addRegularBones(earned, false) : 0;
@@ -3401,6 +3666,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const incoming: AwayProgressSummary = {
           actualEarned,
           actualMagicEarned,
+          bonusMagicEarned: actualMagicEarned > 0 ? Math.min(actualMagicEarned, bonusMagicEarned) : 0,
           estimatedDigs,
           foundTreasures: foundTreasure ? [foundTreasure] : [],
           moodBefore: moodBeforeRounded,
@@ -3753,6 +4019,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         });
         if (!state.shinyDogs) state.shinyDogs = [];
         if (!state.perks) state.perks = [];
+        const rawPity = Number(state.treasurePityProgress);
+        state.treasurePityProgress = Number.isFinite(rawPity) && rawPity > 0
+          ? Math.min(TREASURE_PITY_HARD_CAP, rawPity)
+          : 0;
         const rawDecorInv = (state.decorInventory && typeof state.decorInventory === 'object')
           ? state.decorInventory as Record<string, unknown>
           : {};
@@ -4423,6 +4693,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     activeOfflineModalSummary = {
       actualEarned: summary.actualEarned,
       actualMagicEarned: summary.actualMagicEarned || 0,
+      bonusMagicEarned: summary.bonusMagicEarned || 0,
       estimatedDigs: summary.estimatedDigs,
       foundTreasures: [...summary.foundTreasures],
       moodBefore: summary.moodBefore,
@@ -4449,7 +4720,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if ((summary.actualMagicEarned || 0) > 0) {
         const magicLine = document.createElement('div');
         magicLine.className = 'offline-magic-line';
-        magicLine.innerHTML = `<span class="pp-inline-pair"><span>+${summary.actualMagicEarned.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}<span>Magic Bones</span></span>`;
+        const bonusSuffix = (summary.bonusMagicEarned || 0) > 0
+          ? ` <span class="offline-magic-bonus">(+${summary.bonusMagicEarned!.toLocaleString()} pack bonus)</span>`
+          : '';
+        magicLine.innerHTML = `<span class="pp-inline-pair"><span>+${summary.actualMagicEarned.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}<span>Magic Bones</span></span>${bonusSuffix}`;
         text.appendChild(magicLine);
       }
 
@@ -4995,7 +5269,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const manorActive = hasGrandDoghousePlaced();
     const shinyOddsLabel = formatRerollShinyOddsLabel(getEffectiveRerollShinyOdds());
     const manorNote = manorActive ? ' (Manor bonus)' : '';
-    return `Rerolls for ${entry.name} cost 25 → 50 → 75 → 100 (+25 per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${manorNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
+    return `Rerolls for ${entry.name} cost 25 → 50 → 75 → … up to ${REROLL_MAX_COST} Magic max (+${REROLL_STEP_COST} per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${manorNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
   }
 
   function renderRerollModalContent(dogId: string, resultInfo: RerollResultInfo | null = null): void {
@@ -5219,6 +5493,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const retireConfirmModal = document.getElementById('retireConfirmModal');
   const retireConfirmText = document.getElementById('retireConfirmText');
 
+  function getDogRetirementRefund(entry: RosterEntry): {
+    refund: number;
+    basis: 'earned' | 'cost';
+    baseCost: number;
+    bonesEarned: number;
+  } {
+    const bonesEarned = Math.max(0, Math.floor(entry.bonesEarned || 0));
+    const earnedRefund = Math.floor(bonesEarned * RETIRE_REFUND_RATE);
+    const cfg = BREED_CONFIG[normalizeBreedKey(entry.breed)];
+    const baseCost = Math.max(0, Math.floor(cfg?.cost || 0));
+    const costRefund = Math.floor(baseCost * RETIRE_REFUND_RATE);
+    if (costRefund > earnedRefund) {
+      return { refund: costRefund, basis: 'cost', baseCost, bonesEarned };
+    }
+    return { refund: earnedRefund, basis: 'earned', baseCost, bonesEarned };
+  }
+
   function openRetireConfirm(dogId: string): void {
     initAudio();
     if (state.roster.length <= 1) return;
@@ -5227,9 +5518,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     pendingRetireDogId = dogId;
     const refundPct = Math.round(RETIRE_REFUND_RATE * 100);
-    const refundPreview = Math.floor((target.bonesEarned || 0) * RETIRE_REFUND_RATE);
+    const info = getDogRetirementRefund(target);
     if (retireConfirmText) {
-      retireConfirmText.textContent = `Retire ${target.name} and receive +${refundPreview.toLocaleString()} Bones (${refundPct}% of their ${Math.floor(target.bonesEarned || 0).toLocaleString()} lifetime bones dug)?`;
+      const reason = info.basis === 'cost'
+        ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
+        : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
+      retireConfirmText.textContent = `Retire ${target.name} and receive +${info.refund.toLocaleString()} Bones (${reason})?`;
     }
     if (retireConfirmModal) {
       retireConfirmModal.style.display = 'flex';
@@ -5307,16 +5601,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const [retiredDog] = state.roster.splice(idx, 1);
     const refundPct = Math.round(RETIRE_REFUND_RATE * 100);
-    const refund = Math.floor((retiredDog.bonesEarned || 0) * RETIRE_REFUND_RATE);
+    const info = getDogRetirementRefund(retiredDog);
 
-    const actualRefund = refund > 0 ? awardRetirementBones(refund) : 0;
+    const actualRefund = info.refund > 0 ? awardRetirementBones(info.refund) : 0;
 
     syncBreedCountsFromRoster();
     rebuildCanvasDogsFromRoster();
     sfx.thud();
 
+    const reason = info.basis === 'cost'
+      ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
+      : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
     showRetireNotice(
-      `${retiredDog.name} retired! You received ${actualRefund.toLocaleString()} Bones (${refundPct}% of their ${Math.floor(retiredDog.bonesEarned).toLocaleString()} lifetime bones dug).`
+      `${retiredDog.name} retired! You received ${actualRefund.toLocaleString()} Bones (${reason}).`
     );
 
     updateUI();
@@ -5354,7 +5651,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isMaxLevel = entry.level >= MAX_DOG_LEVEL;
       const pct = isMaxLevel ? 100 : Math.min(100, Math.max(0, (entry.xp / xpNeeded) * 100));
       const levelBonusPct = Math.round((getDogLevelBonusMult(entry) - 1) * 100);
-      const refundPreview = Math.floor((entry.bonesEarned || 0) * RETIRE_REFUND_RATE);
+      const refundPreview = getDogRetirementRefund(entry).refund;
       const breedName = BREED_LABELS[entry.breed] || entry.breed;
       const isFav = Boolean(entry.isFavorite);
 
@@ -5448,10 +5745,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         <span>${isMaxLevel ? `<strong>Max Lv.</strong>` : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`}</span>
       `;
 
+      const traitBlock = document.createElement('div');
+      traitBlock.innerHTML = formatBreedTraitHtml(entry.breed, true);
+
       mainCol.appendChild(topRow);
       mainCol.appendChild(xpBarOuter);
       mainCol.appendChild(metaRow);
       mainCol.appendChild(bonusRow);
+      if (traitBlock.firstElementChild) {
+        mainCol.appendChild(traitBlock.firstElementChild);
+      }
       card.appendChild(mainCol);
 
       const rightAction = document.createElement('div');
@@ -6466,6 +6769,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       freshDuckUntil: 0,
       freshFrisbeeUntil: 0,
       isDraftingPerk: false,
+      treasurePityProgress: 0,
       packHappiness: HAPPINESS_BASE_FLOOR,
       lastWhistleBoostAt: 0,
       lastFreeTreatAt: 0,
@@ -6535,6 +6839,139 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
     performReset(0, 0);
+  });
+
+  const saveBackupStatusEl = document.getElementById('saveBackupStatus');
+  let saveBackupStatusTimer: number | null = null;
+  function showSaveBackupStatus(message: string, isError = false): void {
+    if (!saveBackupStatusEl) return;
+    saveBackupStatusEl.textContent = message;
+    saveBackupStatusEl.classList.toggle('is-error', isError);
+    saveBackupStatusEl.style.display = 'block';
+    if (saveBackupStatusTimer !== null) {
+      window.clearTimeout(saveBackupStatusTimer);
+    }
+    saveBackupStatusTimer = window.setTimeout(() => {
+      saveBackupStatusEl.style.display = 'none';
+      saveBackupStatusTimer = null;
+    }, 6500);
+  }
+
+  function exportSaveToFile(): void {
+    initAudio();
+    const exportNow = Date.now();
+    saveGameAt(exportNow);
+    const payload = {
+      app: 'PupperPark',
+      formatVersion: 1,
+      exportedAt: exportNow,
+      save: state
+    };
+    try {
+      const json = JSON.stringify(payload, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `pupperpark-save-${getLocalDateKey(exportNow)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      sfx.collect();
+      showSaveBackupStatus(`Save exported! (${state.roster.length} pups, ${Math.floor(state.bones).toLocaleString()} Bones)`);
+    } catch {
+      sfx.thud();
+      showSaveBackupStatus('Could not export save file on this device.', true);
+    }
+  }
+
+  function importSaveFromJsonText(rawText: string): void {
+    let parsedRoot: unknown;
+    try {
+      parsedRoot = JSON.parse(rawText);
+    } catch {
+      sfx.thud();
+      showSaveBackupStatus('Invalid file — please choose a valid PupperPark .json backup.', true);
+      return;
+    }
+
+    if (!parsedRoot || typeof parsedRoot !== 'object' || Array.isArray(parsedRoot)) {
+      sfx.thud();
+      showSaveBackupStatus('Invalid save structure — file is not a PupperPark backup.', true);
+      return;
+    }
+
+    const rootObj = parsedRoot as Record<string, unknown>;
+    const candidate = (rootObj.app === 'PupperPark' && rootObj.save && typeof rootObj.save === 'object' && !Array.isArray(rootObj.save))
+      ? rootObj.save as Record<string, unknown>
+      : rootObj;
+
+    const looksValid =
+      Array.isArray(candidate.roster) ||
+      typeof candidate.bones === 'number' ||
+      typeof candidate.magicBones === 'number' ||
+      Array.isArray(candidate.perks);
+
+    if (!looksValid) {
+      sfx.thud();
+      showSaveBackupStatus('This JSON file does not look like a PupperPark save backup.', true);
+      return;
+    }
+
+    const importNow = Date.now();
+    const sanitizedImport: Record<string, unknown> = {
+      ...candidate,
+      lastSaveTime: importNow,
+      isDraftingPerk: false,
+      isPlacingDecor: false,
+      activeDecorType: null,
+      isClearingDecor: false,
+      isPaintingTiles: false
+    };
+
+    try {
+      // Reset live state cleanly first so no fields from the previous park leak into the import
+      performReset(0, 0);
+      localStorage.setItem('pupperpark_save', JSON.stringify(sanitizedImport));
+      loadGame();
+      invalidateNavCache();
+      renderDogsShop();
+      renderRosterTab();
+      renderTreasuresTab();
+      renderGoalsTab();
+      updateUI();
+      saveGameAt(importNow);
+      sfx.shiny();
+      showSaveBackupStatus(
+        `Save imported! Restored ${state.roster.length} pups, ${Math.floor(state.bones).toLocaleString()} Bones & ${Math.floor(state.magicBones).toLocaleString()} Magic.`
+      );
+    } catch {
+      sfx.thud();
+      showSaveBackupStatus('Failed to load imported save file.', true);
+    }
+  }
+
+  document.getElementById('btnExportSave')?.addEventListener('click', exportSaveToFile);
+  const importSaveInput = document.getElementById('importSaveInput') as HTMLInputElement | null;
+  document.getElementById('btnImportSave')?.addEventListener('click', () => {
+    initAudio();
+    if (!importSaveInput) return;
+    importSaveInput.value = '';
+    importSaveInput.click();
+  });
+  importSaveInput?.addEventListener('change', () => {
+    const file = importSaveInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      importSaveFromJsonText(typeof reader.result === 'string' ? reader.result : '');
+    };
+    reader.onerror = () => {
+      sfx.thud();
+      showSaveBackupStatus('Could not read the selected save file.', true);
+    };
+    reader.readAsText(file);
   });
 
   let orientationRecoveryTimers: number[] = [];
@@ -9543,8 +9980,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             treasureOddsMult *
             (trait.personalTreasureMult ?? 1) *
             (1 + packTraits.packTreasureAura);
-          if (!state.isDraftingPerk && Math.random() < treasureChance) {
-            triggerPerkDraft();
+          if (!state.isDraftingPerk) {
+            const pityProg = Math.max(0, Number(state.treasurePityProgress) || 0);
+            const effectiveTreasureChance = pityProg >= TREASURE_PITY_HARD_CAP
+              ? 1
+              : Math.min(1, treasureChance * getTreasurePityMultiplier(pityProg));
+            if (Math.random() < effectiveTreasureChance) {
+              state.treasurePityProgress = 0;
+              triggerPerkDraft();
+            } else {
+              state.treasurePityProgress = Math.min(TREASURE_PITY_HARD_CAP, pityProg + treasureChance);
+            }
           }
         } else {
           // Lazily compute or refresh cached A* waypoints only when needed
@@ -13598,7 +14044,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         <div class="shop-info">
           <h3>${breed.name}</h3>
           <p class="breed-role">${breed.role}</p>
-          <div class="breed-trait">${breed.trait.summary}</div>
+          ${formatBreedTraitHtml(breed.key, false)}
           <div class="breed-stats-group">
             <div class="breed-stats-line">
               <span class="${hl.has('boneYield') ? 'breed-stat-highlight' : ''}">Bone Yield <strong>${breed.payoutMult.toFixed(2)}x</strong></span>
@@ -13717,8 +14163,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const now = Date.now();
     if (state.digPower >= MAX_DIG_POWER) {
       if (isFreshBallActive(now)) return;
-      if (state.bones >= FRESH_BALL_COST) {
-        spendRegularBones(FRESH_BALL_COST);
+      const freshCost = getFreshToyCost('ball');
+      if (state.bones >= freshCost) {
+        spendRegularBones(freshCost);
         state.freshBallUntil = now + FRESH_BALL_DURATION_MS;
         state.hasTennisBall = true;
         state.totalFreshToyBoosts = (Number(state.totalFreshToyBoosts) || 0) + 1;
@@ -13747,8 +14194,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const now = Date.now();
     if (state.idleMultiplier >= MAX_IDLE_MULTIPLIER) {
       if (isFreshDuckActive(now)) return;
-      if (state.bones >= FRESH_DUCK_COST) {
-        spendRegularBones(FRESH_DUCK_COST);
+      const freshCost = getFreshToyCost('duck');
+      if (state.bones >= freshCost) {
+        spendRegularBones(freshCost);
         state.freshDuckUntil = now + FRESH_DUCK_DURATION_MS;
         state.hasDuck = true;
         state.totalFreshToyBoosts = (Number(state.totalFreshToyBoosts) || 0) + 1;
@@ -13777,8 +14225,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const now = Date.now();
     if (state.speedMultiplier >= MAX_SPEED_MULTIPLIER) {
       if (isFreshFrisbeeActive(now)) return;
-      if (state.bones >= FRESH_FRISBEE_COST) {
-        spendRegularBones(FRESH_FRISBEE_COST);
+      const freshCost = getFreshToyCost('frisbee');
+      if (state.bones >= freshCost) {
+        spendRegularBones(freshCost);
         state.freshFrisbeeUntil = now + FRESH_FRISBEE_DURATION_MS;
         state.hasFrisbee = true;
         state.totalFreshToyBoosts = (Number(state.totalFreshToyBoosts) || 0) + 1;
@@ -14295,6 +14744,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         : `Boosts the pack's dig multiplier by +3% per buy, up to ${MAX_SPEED_MULTIPLIER.toFixed(2)}x (price caps at ${TOY_CONFIG.toySpeed.priceCap.toLocaleString()} Bones). Unlocks Fresh Frisbee boosts at max!`;
     }
 
+    const freshBaseBpm = (atDigPowerCap || atDuckCap || atSpeedCap) ? getUntreatedPackBonesPerMin() : 0;
+    const freshBallCost = atDigPowerCap ? getFreshToyCost('ball', freshBaseBpm) : FRESH_TOY_PRICING.ball.minCost;
+    const freshDuckCost = atDuckCap ? getFreshToyCost('duck', freshBaseBpm) : FRESH_TOY_PRICING.duck.minCost;
+    const freshFrisbeeCost = atSpeedCap ? getFreshToyCost('frisbee', freshBaseBpm) : FRESH_TOY_PRICING.frisbee.minCost;
+
     const nameToyBones = document.getElementById('nameToyBones');
     const costToyBonesEl = document.getElementById('costToyBones');
     const btnToyBones = document.getElementById('btnToyBones') as HTMLButtonElement | null;
@@ -14307,7 +14761,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ballFresh
           ? `${formatFreshRemaining(ballRem)} left`
           : atDigPowerCap
-            ? boneInlineHtml(FRESH_BALL_COST.toLocaleString())
+            ? boneInlineHtml(freshBallCost.toLocaleString())
             : boneInlineHtml(state.costs.toyBones.toLocaleString())
       );
     }
@@ -14317,7 +14771,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btnToyBones.disabled = ballFresh
         ? true
         : atDigPowerCap
-          ? state.bones < FRESH_BALL_COST
+          ? state.bones < freshBallCost
           : state.bones < state.costs.toyBones;
     }
 
@@ -14333,7 +14787,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         duckFresh
           ? `${formatFreshRemaining(duckRem)} left`
           : atDuckCap
-            ? boneInlineHtml(FRESH_DUCK_COST.toLocaleString())
+            ? boneInlineHtml(freshDuckCost.toLocaleString())
             : boneInlineHtml(state.costs.toyIdle.toLocaleString())
       );
     }
@@ -14343,7 +14797,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btnToyIdle.disabled = duckFresh
         ? true
         : atDuckCap
-          ? state.bones < FRESH_DUCK_COST
+          ? state.bones < freshDuckCost
           : state.bones < state.costs.toyIdle;
     }
 
@@ -14359,7 +14813,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         frisbeeFresh
           ? `${formatFreshRemaining(frisbeeRem)} left`
           : atSpeedCap
-            ? boneInlineHtml(FRESH_FRISBEE_COST.toLocaleString())
+            ? boneInlineHtml(freshFrisbeeCost.toLocaleString())
             : boneInlineHtml(state.costs.toySpeed.toLocaleString())
       );
     }
@@ -14369,7 +14823,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btnToySpeed.disabled = frisbeeFresh
         ? true
         : atSpeedCap
-          ? state.bones < FRESH_FRISBEE_COST
+          ? state.bones < freshFrisbeeCost
           : state.bones < state.costs.toySpeed;
     }
   }
@@ -14677,23 +15131,53 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (offlineRateEl) {
       const totalOfflineRate = getTotalOfflineRate();
       const offlinePct = Math.round(totalOfflineRate * 100);
+      const capHours = Math.round(getMaxOfflineSeconds() / 3600);
       offlineRateEl.textContent = totalOfflineRate >= MAX_TOTAL_OFFLINE_RATE
-        ? `${offlinePct}% (MAX)`
-        : `${offlinePct}%`;
+        ? `${offlinePct}% MAX (${capHours}h cap)`
+        : `${offlinePct}% (${capHours}h cap)`;
     }
     const packAurasEl = document.getElementById('statPackAuras');
     if (packAurasEl) {
-      const auraParts: string[] = [];
-      if (packTraits.packBoneAura > 0) auraParts.push(boneInlineHtml(`+${formatPctStat(packTraits.packBoneAura)}%`));
-      if (packTraits.packPaceAura > 0) auraParts.push(`+${formatPctStat(packTraits.packPaceAura)}% Pace`);
-      if (packTraits.packXpAura > 0) auraParts.push(`+${formatPctStat(packTraits.packXpAura)}% XP`);
-      if (packTraits.packMagicAura > 0) auraParts.push(magicInlineHtml(`+${formatPctStat(packTraits.packMagicAura)}%`));
-      if (packTraits.packGrowthAura > 0) auraParts.push(`+${formatPctStat(packTraits.packGrowthAura)}% Growth`);
-      if (packTraits.packTreasureAura > 0) auraParts.push(`+${formatPctStat(packTraits.packTreasureAura)}% Treasure`);
-      if (packTraits.cozyFloorAdd > 0) auraParts.push(`+${packTraits.cozyFloorAdd} Cozy`);
-      if (packTraits.moodDecayMult < 1) auraParts.push(`-${formatPctStat(1 - packTraits.moodDecayMult)}% Mood Decay`);
-      if (packTraits.offlineBonus > 0) auraParts.push(`+${formatPctStat(packTraits.offlineBonus)}% Offline`);
-      setHtmlIfChanged(packAurasEl, auraParts.length > 0 ? auraParts.join(' | ') : 'None active');
+      const auraItems: string[] = [];
+      const addAuraItem = (label: string, valHtml: string, atCap = false) => {
+        auraItems.push(
+          `<div class="pack-aura-item"><span class="pack-aura-label">${label}</span><strong>${valHtml}${atCap ? ' <em class="pack-aura-cap">MAX</em>' : ''}</strong></div>`
+        );
+      };
+      if (packTraits.packBoneAura > 0) {
+        addAuraItem('Bone Yield', boneInlineHtml(`+${formatPctStat(packTraits.packBoneAura)}%`), packTraits.packBoneAura >= 0.80);
+      }
+      if (packTraits.packPaceAura > 0) {
+        addAuraItem('Walk & Dig Pace', `+${formatPctStat(packTraits.packPaceAura)}%`, packTraits.packPaceAura >= 0.35);
+      }
+      if (packTraits.packXpAura > 0) {
+        addAuraItem('Pup XP', `+${formatPctStat(packTraits.packXpAura)}%`, packTraits.packXpAura >= 0.60);
+      }
+      if (packTraits.packMagicAura > 0) {
+        addAuraItem('Magic Chance', magicInlineHtml(`+${formatPctStat(packTraits.packMagicAura)}%`), packTraits.packMagicAura >= 0.10);
+      }
+      if (packTraits.packGrowthAura > 0) {
+        addAuraItem('Pack Growth', `+${formatPctStat(packTraits.packGrowthAura)}%`, packTraits.packGrowthAura >= 0.60);
+      }
+      if (packTraits.packTreasureAura > 0) {
+        addAuraItem('Treasure Odds', `+${formatPctStat(packTraits.packTreasureAura)}%`, packTraits.packTreasureAura >= 1.80);
+      }
+      if (packTraits.cozyFloorAdd > 0) {
+        addAuraItem('Cozy Mood Floor', `+${packTraits.cozyFloorAdd}`);
+      }
+      if (packTraits.moodDecayMult < 1) {
+        addAuraItem('Mood Decay', `-${formatPctStat(1 - packTraits.moodDecayMult)}%`, packTraits.moodDecayMult <= 0.40);
+      }
+      if (packTraits.offlineBonus > 0) {
+        addAuraItem('Offline Earnings', `+${formatPctStat(packTraits.offlineBonus)}%`, getTotalOfflineRate() >= MAX_TOTAL_OFFLINE_RATE);
+      }
+      if (packTraits.offlineMagicBonus > 0) {
+        addAuraItem('Bonus Offline Magic', magicInlineHtml(`+${formatPctStat(packTraits.offlineMagicBonus)}%`), packTraits.offlineMagicBonus >= MAX_OFFLINE_MAGIC_BONUS);
+      }
+      setHtmlIfChanged(
+        packAurasEl,
+        auraItems.length > 0 ? auraItems.join('') : '<span class="pack-aura-empty">None active</span>'
+      );
     }
     const startDateEl = document.getElementById('statStartDate');
     if (startDateEl) {
