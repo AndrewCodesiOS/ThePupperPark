@@ -58,7 +58,7 @@ import {
   setHtmlIfChanged,
   uiIconHtml
 } from './uiIcons';
-import { getDogPortraitDataUrl, hydrateStaticShopArt } from './shopArt';
+import { getDogPortraitDataUrl, getMushroomShopArtDataUrl, hydrateStaticShopArt } from './shopArt';
 
 export interface RosterEntry {
   id: string;
@@ -92,6 +92,7 @@ export interface PerkItem {
 export type DecorType =
   | 'tree'
   | 'flowers'
+  | 'mushrooms'
   | 'fountain'
   | 'hydrant'
   | 'slide'
@@ -103,6 +104,7 @@ export type CustomTileStyle = 'cobble' | 'sand' | 'clover' | 'moss';
 export type TileStyle = 'grass' | CustomTileStyle;
 export type ManorColorUpgradeId = 'ivory' | 'sage' | 'rose' | 'midnight';
 export type ManorColorId = 'classic' | ManorColorUpgradeId;
+export type MushroomColorId = 'lavender' | 'rose' | 'mint' | 'gold' | 'crimson' | 'sky';
 
 export interface StarterPropsState {
   showTree: boolean;
@@ -113,6 +115,7 @@ export interface PlacedDecor {
   type: DecorType;
   gx: number;
   gy: number;
+  color?: MushroomColorId;
 }
 
 interface CapacitorGlobal {
@@ -279,6 +282,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   const DECOR_TYPES: DecorType[] = [
     'flowers',
+    'mushrooms',
     'hydrant',
     'tree',
     'lamp',
@@ -314,6 +318,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorFlowers',
       buyBtnId: 'btnBuyDecorFlowers',
       placeBtnId: 'btnPlaceDecorFlowers',
+      xpBonus: 0,
+      magicBonus: 0.01,
+      payoutBonus: 0,
+      paceBonus: 0,
+      cozyFloor: 0.5
+    },
+    mushrooms: {
+      cost: 100,
+      max: 5,
+      tileWidth: 1,
+      buyLabel: 'Buy Shrooms',
+      placePrompt: 'Tap an open park tile to place your glowing mushrooms!',
+      ownedId: 'ownedDecorMushrooms',
+      countId: 'countDecorMushrooms',
+      buyBtnId: 'btnBuyDecorMushrooms',
+      placeBtnId: 'btnPlaceDecorMushrooms',
       xpBonus: 0,
       magicBonus: 0.01,
       payoutBonus: 0,
@@ -458,6 +478,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return {
       tree: 0,
       flowers: 0,
+      mushrooms: 0,
       fountain: 0,
       hydrant: 0,
       slide: 0,
@@ -1470,6 +1491,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     decorInventory: Record<DecorType, number>;
     placedDecorations: PlacedDecor[];
     starterProps: StarterPropsState;
+    selectedMushroomColor: MushroomColorId;
     isPlacingDecor: boolean;
     activeDecorType: DecorType | null;
     isClearingDecor: boolean;
@@ -1560,6 +1582,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     decorInventory: createEmptyDecorInventory(),
     placedDecorations: [],
     starterProps: createDefaultStarterProps(),
+    selectedMushroomColor: 'lavender',
     isPlacingDecor: false,
     activeDecorType: null,
     isClearingDecor: false,
@@ -3728,6 +3751,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return BASE_TILE_H * getScale();
   }
 
+  const MUSHROOM_COLOR_PALETTES: Record<
+    MushroomColorId,
+    { label: string; color: string; capDark: string; glow: string }
+  > = {
+    lavender: { label: 'Lavender', color: '#a29bfe', capDark: '#6c5ce7', glow: 'rgba(162, 155, 254, 0.42)' },
+    rose: { label: 'Rose', color: '#fd79a8', capDark: '#d6306e', glow: 'rgba(253, 121, 168, 0.42)' },
+    mint: { label: 'Mint', color: '#55efc4', capDark: '#00a383', glow: 'rgba(85, 239, 196, 0.42)' },
+    gold: { label: 'Gold', color: '#ffeaa7', capDark: '#e1a12b', glow: 'rgba(255, 234, 167, 0.44)' },
+    crimson: { label: 'Crimson', color: '#ff6b6b', capDark: '#c0392b', glow: 'rgba(255, 107, 107, 0.40)' },
+    sky: { label: 'Sky Blue', color: '#74b9ff', capDark: '#2980b9', glow: 'rgba(116, 185, 255, 0.42)' }
+  };
+
   const mushrooms: Array<{
     gx: number;
     gy: number;
@@ -3736,10 +3771,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     capDark: string;
     glow: string;
   }> = [
-    { gx: 2, gy: 2, label: 'Lavender Shrooms', color: '#a29bfe', capDark: '#6c5ce7', glow: 'rgba(162, 155, 254, 0.42)' },
-    { gx: 4, gy: 2, label: 'Rose Shrooms', color: '#fd79a8', capDark: '#d6306e', glow: 'rgba(253, 121, 168, 0.42)' },
-    { gx: 2, gy: 4, label: 'Mint Shrooms', color: '#55efc4', capDark: '#00a383', glow: 'rgba(85, 239, 196, 0.42)' },
-    { gx: 4, gy: 4, label: 'Gold Shrooms', color: '#ffeaa7', capDark: '#e1a12b', glow: 'rgba(255, 234, 167, 0.44)' }
+    { ...MUSHROOM_COLOR_PALETTES.lavender, gx: 2, gy: 2, label: 'Lavender Shrooms' },
+    { ...MUSHROOM_COLOR_PALETTES.rose, gx: 4, gy: 2, label: 'Rose Shrooms' },
+    { ...MUSHROOM_COLOR_PALETTES.mint, gx: 2, gy: 4, label: 'Mint Shrooms' },
+    { ...MUSHROOM_COLOR_PALETTES.gold, gx: 4, gy: 4, label: 'Gold Shrooms' }
   ];
 
   function isGrandDoghouseTile(gx: number, gy: number): boolean {
@@ -4058,16 +4093,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (!Array.isArray(state.placedDecorations)) {
           state.placedDecorations = [];
         } else {
-          state.placedDecorations = state.placedDecorations.filter((d): d is PlacedDecor => {
-            if (!d || typeof d.type !== 'string' || !(d.type in DECOR_CONFIG)) return false;
-            if (d.type === 'doghouseManor') return true;
-            if (!Number.isInteger(d.gx) || !Number.isInteger(d.gy)) return false;
-            const footprint = getDecorFootprint(d.type, d.gx, d.gy);
-            return footprint.every(
-              t => t.gx >= 0 && t.gx < activeGridSize && t.gy >= 0 && t.gy < activeGridSize
-            );
-          });
+          state.placedDecorations = state.placedDecorations
+            .filter((d): d is PlacedDecor => {
+              if (!d || typeof d.type !== 'string' || !(d.type in DECOR_CONFIG)) return false;
+              if (d.type === 'doghouseManor') return true;
+              if (!Number.isInteger(d.gx) || !Number.isInteger(d.gy)) return false;
+              const footprint = getDecorFootprint(d.type, d.gx, d.gy);
+              return footprint.every(
+                t => t.gx >= 0 && t.gx < activeGridSize && t.gy >= 0 && t.gy < activeGridSize
+              );
+            })
+            .map(d => {
+              if (d.type === 'mushrooms') {
+                const validColor: MushroomColorId =
+                  typeof d.color === 'string' && d.color in MUSHROOM_COLOR_PALETTES
+                    ? (d.color as MushroomColorId)
+                    : 'lavender';
+                return { type: d.type, gx: d.gx, gy: d.gy, color: validColor };
+              }
+              return { type: d.type, gx: d.gx, gy: d.gy };
+            });
         }
+        state.selectedMushroomColor =
+          typeof state.selectedMushroomColor === 'string' && state.selectedMushroomColor in MUSHROOM_COLOR_PALETTES
+            ? state.selectedMushroomColor
+            : 'lavender';
         const rawStarterProps = (state.starterProps && typeof state.starterProps === 'object')
           ? state.starterProps as Partial<StarterPropsState>
           : {};
@@ -5842,6 +5892,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   const DECOR_LABELS: Record<DecorType, string> = {
     flowers: 'Flower Patch',
+    mushrooms: 'Glowing Mushrooms',
     hydrant: 'Fire Hydrant',
     tree: 'Park Tree',
     lamp: 'Lamp Post',
@@ -5864,6 +5915,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     state.activeDecorType = null;
     const banner = document.getElementById('placementBanner');
     if (banner) banner.style.display = 'none';
+    const mushroomColorsBar = document.getElementById('mushroomPlacementColors');
+    if (mushroomColorsBar) mushroomColorsBar.style.display = 'none';
   }
 
   function stopSingleClearMode(): void {
@@ -6082,6 +6135,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   });
 
+  function syncMushroomColorUI(): void {
+    const activeColor: MushroomColorId =
+      state.selectedMushroomColor && state.selectedMushroomColor in MUSHROOM_COLOR_PALETTES
+        ? state.selectedMushroomColor
+        : 'lavender';
+    const palette = MUSHROOM_COLOR_PALETTES[activeColor];
+    document.querySelectorAll<HTMLButtonElement>('[data-mushroom-color]').forEach(btn => {
+      const isSelected = btn.dataset.mushroomColor === activeColor;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    });
+    const nameEl = document.getElementById('selectedMushroomColorName');
+    if (nameEl) nameEl.textContent = palette.label;
+    const thumbEl = document.getElementById('thumbDecorMushrooms');
+    if (thumbEl) {
+      const url = getMushroomShopArtDataUrl(activeColor, palette.color, palette.capDark, palette.glow);
+      const existingImg = thumbEl.querySelector<HTMLImageElement>('img.shop-art-img');
+      if (existingImg) {
+        if (existingImg.src !== url) existingImg.src = url;
+      } else {
+        thumbEl.innerHTML = `<img class="shop-art-img" src="${url}" alt="" />`;
+      }
+    }
+  }
+
   function startDecorPlacement(type: DecorType, message: string): void {
     stopTilePaintMode();
     stopSingleClearMode();
@@ -6090,7 +6168,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     closeMenu();
     const banner = document.getElementById('placementBanner');
     const bannerText = document.getElementById('placementBannerText');
+    const mushroomColorsBar = document.getElementById('mushroomPlacementColors');
     if (bannerText) bannerText.textContent = message;
+    if (mushroomColorsBar) {
+      mushroomColorsBar.style.display = type === 'mushrooms' ? 'flex' : 'none';
+    }
+    if (type === 'mushrooms') {
+      syncMushroomColorUI();
+    }
     if (banner) banner.style.display = 'flex';
     sfx.gather();
   }
@@ -6222,6 +6307,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         return;
       }
       startDecorPlacement(type, cfg.placePrompt);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-mushroom-color]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      initAudio();
+      const colorId = btn.dataset.mushroomColor as MushroomColorId | undefined;
+      if (!colorId || !(colorId in MUSHROOM_COLOR_PALETTES)) return;
+      state.selectedMushroomColor = colorId;
+      syncMushroomColorUI();
+      sfx.collect();
+      saveGame();
     });
   });
 
@@ -6748,6 +6845,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       decorInventory: createEmptyDecorInventory(),
       placedDecorations: [],
       starterProps: createDefaultStarterProps(),
+      selectedMushroomColor: 'lavender',
       isPlacingDecor: false,
       activeDecorType: null,
       isClearingDecor: false,
@@ -7379,8 +7477,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     hadMultiTouchInGesture = false;
     isRotating = false;
     rotatingPointerId = null;
-    isPaintingStroke = false;
-    lastPaintedTileKey = null;
     clearHoldTimer();
     if (zeroVelocity) {
       cameraVelocity = 0;
@@ -7471,10 +7567,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   });
 
-  let isPaintingStroke = false;
-  let lastPaintedTileKey: string | null = null;
-  let didPaintDuringStroke = false;
-
   function paintTileAtScreenPos(clientX: number, clientY: number): boolean {
     const rect = canvas.getBoundingClientRect();
     const clickX = clientX - rect.left;
@@ -7490,8 +7582,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const tx = Math.floor(gridPos.gx);
     const ty = Math.floor(gridPos.gy);
     const key = `${tx},${ty}`;
-    if (key === lastPaintedTileKey) return false;
-    lastPaintedTileKey = key;
 
     const brush = state.activeTileBrush || 'grass';
     const currentStyle: TileStyle = state.tileMap[key] || 'grass';
@@ -7502,7 +7592,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     } else {
       state.tileMap[key] = brush;
     }
-    didPaintDuringStroke = true;
 
     tileRipples.push({
       gx: tx,
@@ -7530,8 +7619,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       isRotating = false;
       rotatingPointerId = null;
       cameraVelocity = 0;
-      isPaintingStroke = false;
-      lastPaintedTileKey = null;
       if (activePointers.size === 2 || !pinchPointerIds) {
         syncPinchAnchor();
       }
@@ -7540,19 +7627,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     if (hadMultiTouchInGesture) {
       cameraVelocity = 0;
-      return;
-    }
-
-    if (state.isPaintingTiles) {
-      initAudio();
-      dismissOnboardingHint();
-      isRotating = false;
-      rotatingPointerId = null;
-      cameraVelocity = 0;
-      isPaintingStroke = true;
-      lastPaintedTileKey = null;
-      didPaintDuringStroke = false;
-      paintTileAtScreenPos(e.clientX, e.clientY);
       return;
     }
 
@@ -7568,7 +7642,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     holdPosition = { x: e.clientX, y: e.clientY };
 
     clearHoldTimer();
-    if (!state.isClearingDecor && !state.isPlacingDecor) {
+    if (!state.isClearingDecor && !state.isPlacingDecor && !state.isPaintingTiles) {
       holdTimer = setTimeout(() => {
         holdTimer = null;
         if (activePointers.size !== 1 || hadMultiTouchInGesture || dragTotalDist >= 12) return;
@@ -7651,11 +7725,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
-    if (state.isPaintingTiles && isPaintingStroke && activePointers.size === 1) {
-      paintTileAtScreenPos(e.clientX, e.clientY);
-      return;
-    }
-
     if (!isRotating || e.pointerId !== rotatingPointerId) return;
 
     const moveDist = Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY);
@@ -7717,17 +7786,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     clearHoldTimer();
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
 
-    if (isPaintingStroke) {
-      isPaintingStroke = false;
-      lastPaintedTileKey = null;
-      if (didPaintDuringStroke) {
-        didPaintDuringStroke = false;
-        updateUI();
-        saveGame();
-      }
-      return;
-    }
-
     if (wasMultiTouch) {
       cameraVelocity = 0;
       if (activePointers.size === 0) {
@@ -7783,11 +7841,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             return;
           }
           const placedType = state.activeDecorType;
-          state.placedDecorations.push({
+          const placedEntry: PlacedDecor = {
             type: placedType,
             gx: check.gx,
             gy: check.gy
-          });
+          };
+          if (placedType === 'mushrooms') {
+            placedEntry.color = state.selectedMushroomColor || 'lavender';
+          }
+          state.placedDecorations.push(placedEntry);
           invalidateNavCache();
           nudgeEntitiesOutsideObstacles();
           if (placedType === 'slide') {
@@ -7810,6 +7872,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           gridPos.gy >= 0 && gridPos.gy < gridSize
         ) {
           clearSingleTileAt(clampTileIndex(gridPos.gx), clampTileIndex(gridPos.gy));
+        }
+        return;
+      }
+
+      if (state.isPaintingTiles) {
+        if (paintTileAtScreenPos(e.clientX, e.clientY)) {
+          updateUI();
+          saveGame();
         }
         return;
       }
@@ -7935,15 +8005,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     clearPointer(e);
     clearHoldTimer();
     cameraVelocity = 0;
-    if (isPaintingStroke) {
-      isPaintingStroke = false;
-      lastPaintedTileKey = null;
-      if (didPaintDuringStroke) {
-        didPaintDuringStroke = false;
-        updateUI();
-        saveGame();
-      }
-    }
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     requestSave();
   };
@@ -8157,6 +8218,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             cx: dec.gx + 0.5,
             cy: dec.gy + 0.5,
             r: 0.28
+          });
+        } else if (dec.type === 'mushrooms') {
+          obstacles.push({
+            kind: 'circle',
+            key: `customMushroom:${dec.gx},${dec.gy}`,
+            cx: dec.gx + 0.5,
+            cy: dec.gy + 0.5,
+            r: 0.30
           });
         }
       });
@@ -14276,15 +14345,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.fill();
     ctx.restore();
 
-    // Soft mossy bed & shadow under cluster
+    // Soft ground shadow under cluster (lets underlying tile texture show cleanly on Sand, Moss, Cobble, etc.)
     ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
     ctx.beginPath();
     ctx.ellipse(0, 3.2, 14.5, 6.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#237a3b';
+    ctx.fillStyle = 'rgba(22, 16, 10, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, 1.8, 12.2, 5.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2.2, 10.8, 4.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     const cluster = [
@@ -15972,6 +16041,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
     });
+
+    syncMushroomColorUI();
 
     // Grand Doghouse Manor color upgrade selector (shown once upgraded to Manor)
     const manorColorSection = document.getElementById('manorColorSection');
@@ -18948,6 +19019,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             renderables.push({
               sortY: centeredY,
               draw: () => drawFlowerPatch(dec.gx, dec.gy)
+            });
+          } else if (dec.type === 'mushrooms') {
+            const palette = MUSHROOM_COLOR_PALETTES[dec.color || 'lavender'] || MUSHROOM_COLOR_PALETTES.lavender;
+            renderables.push({
+              sortY: centeredY,
+              draw: () =>
+                drawMushroomCluster({
+                  gx: dec.gx,
+                  gy: dec.gy,
+                  color: palette.color,
+                  capDark: palette.capDark,
+                  glow: palette.glow
+                })
             });
           } else if (dec.type === 'fountain') {
             renderables.push({

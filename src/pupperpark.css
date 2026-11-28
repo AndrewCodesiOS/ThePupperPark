@@ -545,16 +545,40 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   color: #fff;
   z-index: 50;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   backdrop-filter: blur(10px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
-.placement-banner > span {
+.placement-banner-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.placement-banner > span,
+.placement-banner-main > span {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.clear-decor-banner {
+  flex-direction: row;
+  align-items: center;
+}
+
+.placement-mushroom-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .placement-cancel-btn {
@@ -2110,7 +2134,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   }
 
   #tab-decor .shop-card,
-  #tab-decor .manor-card-main {
+  #tab-decor .manor-card-main,
+  #tab-decor .mushroom-card-top {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
@@ -2934,6 +2959,106 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
+}
+
+.mushroom-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mushroom-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.mushroom-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mushroom-color-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.mushroom-color-label strong {
+  color: #ffeaa7;
+  font-weight: 800;
+}
+
+.mushroom-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.mushroom-color-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 20, 42, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  touch-action: manipulation;
+}
+
+.mushroom-color-btn:active {
+  transform: scale(0.92);
+}
+
+.mushroom-color-btn.is-active {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 234, 167, 0.35), 0 0 10px rgba(255, 234, 167, 0.35);
+  transform: scale(1.08);
+}
+
+.mushroom-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: block;
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.55);
+}
+
+.mushroom-dot-lavender {
+  background: radial-gradient(circle at 32% 28%, #e4e1ff 0%, #a29bfe 45%, #6c5ce7 100%);
+}
+
+.mushroom-dot-rose {
+  background: radial-gradient(circle at 32% 28%, #ffd6e6 0%, #fd79a8 45%, #d6306e 100%);
+}
+
+.mushroom-dot-mint {
+  background: radial-gradient(circle at 32% 28%, #d6fff3 0%, #55efc4 45%, #00a383 100%);
+}
+
+.mushroom-dot-gold {
+  background: radial-gradient(circle at 32% 28%, #fffbe0 0%, #ffeaa7 45%, #e1a12b 100%);
+}
+
+.mushroom-dot-crimson {
+  background: radial-gradient(circle at 32% 28%, #ffd4d4 0%, #ff6b6b 45%, #c0392b 100%);
+}
+
+.mushroom-dot-sky {
+  background: radial-gradient(circle at 32% 28%, #daf0ff 0%, #74b9ff 45%, #2980b9 100%);
 }
 
 .manor-color-section {

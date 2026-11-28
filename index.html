@@ -338,8 +338,33 @@
 
   <!-- Placement Helper Banner -->
   <div id="placementBanner" class="placement-banner" style="display: none;">
-    <span id="placementBannerText">Tap any park tile to place your decoration!</span>
-    <button type="button" id="btnCancelPlacement" class="placement-cancel-btn">Cancel</button>
+    <div class="placement-banner-main">
+      <span id="placementBannerText">Tap any park tile to place your decoration!</span>
+      <button type="button" id="btnCancelPlacement" class="placement-cancel-btn">Cancel</button>
+    </div>
+    <div id="mushroomPlacementColors" class="placement-mushroom-colors" style="display: none;" role="radiogroup" aria-label="Mushroom color">
+      <span class="mushroom-color-label">Color:</span>
+      <div class="mushroom-color-swatches">
+        <button type="button" class="mushroom-color-btn is-active" data-mushroom-color="lavender" title="Lavender" aria-label="Lavender mushrooms">
+          <span class="mushroom-dot mushroom-dot-lavender"></span>
+        </button>
+        <button type="button" class="mushroom-color-btn" data-mushroom-color="rose" title="Rose" aria-label="Rose mushrooms">
+          <span class="mushroom-dot mushroom-dot-rose"></span>
+        </button>
+        <button type="button" class="mushroom-color-btn" data-mushroom-color="mint" title="Mint" aria-label="Mint mushrooms">
+          <span class="mushroom-dot mushroom-dot-mint"></span>
+        </button>
+        <button type="button" class="mushroom-color-btn" data-mushroom-color="gold" title="Gold" aria-label="Gold mushrooms">
+          <span class="mushroom-dot mushroom-dot-gold"></span>
+        </button>
+        <button type="button" class="mushroom-color-btn" data-mushroom-color="crimson" title="Crimson" aria-label="Crimson mushrooms">
+          <span class="mushroom-dot mushroom-dot-crimson"></span>
+        </button>
+        <button type="button" class="mushroom-color-btn" data-mushroom-color="sky" title="Sky Blue" aria-label="Sky Blue mushrooms">
+          <span class="mushroom-dot mushroom-dot-sky"></span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Single-Item Clear Helper Banner -->
@@ -652,6 +677,51 @@
               </div>
             </div>
 
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" id="thumbDecorMushrooms" data-pp-shop-art="decorMushrooms" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Glowing Mushrooms</h3>
+                    <p>Fairy-ring shrooms in 6 glowing colors. Each placed cluster gives +1% Magic Bone chance | +0.5 Cozy Floor. (Max 5)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorMushrooms">0</span> | Placed: <span id="countDecorMushrooms">0</span> / 5</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorMushrooms">
+                    <span class="btn-name">Buy Shrooms</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>100</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorMushrooms">
+                    <span class="btn-name">Place</span>
+                  </button>
+                </div>
+              </div>
+              <div class="mushroom-color-row" role="radiogroup" aria-label="Choose mushroom color to place">
+                <span class="mushroom-color-label">Place Color: <strong id="selectedMushroomColorName">Lavender</strong></span>
+                <div class="mushroom-color-swatches">
+                  <button type="button" class="mushroom-color-btn is-active" data-mushroom-color="lavender" title="Lavender" aria-label="Lavender mushrooms">
+                    <span class="mushroom-dot mushroom-dot-lavender"></span>
+                  </button>
+                  <button type="button" class="mushroom-color-btn" data-mushroom-color="rose" title="Rose" aria-label="Rose mushrooms">
+                    <span class="mushroom-dot mushroom-dot-rose"></span>
+                  </button>
+                  <button type="button" class="mushroom-color-btn" data-mushroom-color="mint" title="Mint" aria-label="Mint mushrooms">
+                    <span class="mushroom-dot mushroom-dot-mint"></span>
+                  </button>
+                  <button type="button" class="mushroom-color-btn" data-mushroom-color="gold" title="Gold" aria-label="Gold mushrooms">
+                    <span class="mushroom-dot mushroom-dot-gold"></span>
+                  </button>
+                  <button type="button" class="mushroom-color-btn" data-mushroom-color="crimson" title="Crimson" aria-label="Crimson mushrooms">
+                    <span class="mushroom-dot mushroom-dot-crimson"></span>
+                  </button>
+                  <button type="button" class="mushroom-color-btn" data-mushroom-color="sky" title="Sky Blue" aria-label="Sky Blue mushrooms">
+                    <span class="mushroom-dot mushroom-dot-sky"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div class="shop-card">
               <div class="shop-card-lead">
                 <div class="shop-art-thumb" data-pp-shop-art="decorHydrant" aria-hidden="true"></div>
@@ -912,7 +982,7 @@
 
           <div class="decor-subtab-panel" id="decor-sub-tiles">
             <div class="tile-info-banner">
-              Purely cosmetic ground styles | Unlock once with Magic Bones and tap or drag to paint freely across your park.
+              Purely cosmetic ground styles | Unlock once with Magic Bones, tap tiles to paint, and swipe to rotate your park.
             </div>
 
             <div class="shop-card">

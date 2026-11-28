@@ -1,5 +1,5 @@
 // Bump CACHE_NAME whenever you update production files
-const CACHE_NAME = 'pupperpark-v8.71';
+const CACHE_NAME = 'pupperpark-v8.73';
 
 const ASSETS_TO_CACHE = [
   './',

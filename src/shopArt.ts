@@ -13,6 +13,7 @@ export type ShopArtId =
   | 'treatFeast'
   | 'treatBacon'
   | 'decorFlowers'
+  | 'decorMushrooms'
   | 'decorHydrant'
   | 'decorTree'
   | 'decorLamp'
@@ -882,6 +883,11 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       });
 
       ctx.restore();
+      break;
+    }
+
+    case 'decorMushrooms': {
+      drawMushroomClusterShopArt(ctx, '#a29bfe', '#6c5ce7', 'rgba(162, 155, 254, 0.48)');
       break;
     }
 
@@ -1938,6 +1944,100 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
   }
 }
 
+function drawMushroomClusterShopArt(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  capDark: string,
+  glow: string
+): void {
+  drawParkBackdrop(ctx, '#1f234a', '#353e73', true);
+
+  ctx.save();
+  ctx.translate(32, 43);
+  ctx.scale(1.62, 1.62);
+
+  // Bioluminescent fairy-ring halo
+  const grad = ctx.createRadialGradient(0, -6, 2, 0, -6, 22);
+  grad.addColorStop(0, glow);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, -6, 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft ground shadow (no green patch)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3.0, 14.2, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(20, 14, 10, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2.0, 10.6, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const cluster = [
+    { x: -7.5, y: 1.5, s: 0.74, lean: -0.14 },
+    { x: 7.4, y: 2.2, s: 0.68, lean: 0.16 },
+    { x: 0, y: 0.5, s: 1.04, lean: -0.04 }
+  ];
+
+  cluster.forEach(o => {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.scale(o.s, o.s);
+    ctx.rotate(o.lean);
+
+    const stemGrad = ctx.createLinearGradient(-3, 0, 3, 0);
+    stemGrad.addColorStop(0, '#dcd6c8');
+    stemGrad.addColorStop(0.45, '#fffdf7');
+    stemGrad.addColorStop(1, '#c8c0b0');
+    ctx.fillStyle = stemGrad;
+    ctx.beginPath();
+    ctx.moveTo(-3.4, 1.0);
+    ctx.quadraticCurveTo(-2.2, -5.5, -2.1, -11.5);
+    ctx.lineTo(2.1, -11.5);
+    ctx.quadraticCurveTo(2.4, -5.5, 3.4, 1.0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ece6d8';
+    ctx.beginPath();
+    ctx.ellipse(0, -10.8, 7.8, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const capGrad = ctx.createRadialGradient(-2.6, -15.6, 1.2, 0, -12.5, 10.5);
+    capGrad.addColorStop(0, '#ffffff');
+    capGrad.addColorStop(0.22, color);
+    capGrad.addColorStop(1, capDark);
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, -11.2, 8.8, 7.2, 0, Math.PI, 0);
+    ctx.quadraticCurveTo(4.4, -9.2, 0, -9.4);
+    ctx.quadraticCurveTo(-4.4, -9.2, -8.8, -11.2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 245, 0.86)';
+    [
+      { sx: -3.8, sy: -14.2, r: 1.45 },
+      { sx: 2.2, sy: -15.6, r: 1.65 },
+      { sx: 5.0, sy: -12.8, r: 1.1 },
+      { sx: -0.8, sy: -12.4, r: 1.05 }
+    ].forEach(sp => {
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  });
+
+  ctx.restore();
+  drawSparkle(ctx, 16, 16, 2.8, '#fffef0', 0.85);
+  drawSparkle(ctx, 49, 14, 3.2, '#ffeaa7', 0.9);
+}
+
 export function getShopArtDataUrl(id: ShopArtId): string {
   const key = `shop:${id}`;
   const cached = SHOP_ART_CACHE.get(key);
@@ -1951,6 +2051,30 @@ export function getShopArtDataUrl(id: ShopArtId): string {
   if (ctx) {
     ctx.scale(size / 64, size / 64);
     drawShopArt(ctx, id);
+  }
+  const url = canvas.toDataURL('image/png');
+  SHOP_ART_CACHE.set(key, url);
+  return url;
+}
+
+export function getMushroomShopArtDataUrl(
+  colorId: string,
+  color: string,
+  capDark: string,
+  glow: string
+): string {
+  const key = `shop:decorMushrooms:${colorId}`;
+  const cached = SHOP_ART_CACHE.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  const size = 128;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.scale(size / 64, size / 64);
+    drawMushroomClusterShopArt(ctx, color, capDark, glow);
   }
   const url = canvas.toDataURL('image/png');
   SHOP_ART_CACHE.set(key, url);
