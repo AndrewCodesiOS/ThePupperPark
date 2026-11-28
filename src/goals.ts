@@ -859,8 +859,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'paintBrush',
     title: 'Groundskeeper',
-    desc: 'Unlock all 3 custom Ground Tile styles (Cobble, Sand, Clover).',
-    target: 3,
+    desc: 'Unlock all 4 custom Ground Tile styles (Cobble, Sand, Clover, Moss).',
+    target: 4,
     rewardMagic: 45,
     getValue: s => s.unlockedTilesCount
   },

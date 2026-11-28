@@ -3198,6 +3198,13 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
     linear-gradient(135deg, #27ae60 0%, #1d8a4b 100%);
 }
 
+.swatch-moss {
+  background:
+    radial-gradient(circle at 26% 24%, rgba(164, 206, 108, 0.65) 0%, rgba(164, 206, 108, 0) 68%),
+    radial-gradient(circle at 76% 78%, rgba(38, 66, 24, 0.62) 0%, rgba(38, 66, 24, 0) 68%),
+    linear-gradient(135deg, #6e9a49 0%, #557f38 52%, #3f6429 100%);
+}
+
 /* Treasures Gallery, Sets & Tap-to-Inspect Lightbox */
 .treasure-overview-card {
   border-color: rgba(255, 209, 102, 0.42);

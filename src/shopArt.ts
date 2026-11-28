@@ -24,6 +24,7 @@ export type ShopArtId =
   | 'tileCobble'
   | 'tileSand'
   | 'tileClover'
+  | 'tileMoss'
   | 'tileGrass';
 
 const INK = '#261738';
@@ -1623,6 +1624,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     case 'tileCobble':
     case 'tileSand':
     case 'tileClover':
+    case 'tileMoss':
     case 'tileGrass': {
       const tileStyle =
         id === 'tileCobble'
@@ -1631,7 +1633,9 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
             ? 'sand'
             : id === 'tileClover'
               ? 'clover'
-              : 'grass';
+              : id === 'tileMoss'
+                ? 'moss'
+                : 'grass';
       drawParkBackdrop(ctx, '#1b2c4e', '#2d4973', false);
 
       // Exact 2x2 isometric mini-patch matching drawIsometricTile & park earth rim
@@ -1820,6 +1824,66 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
             ctx.restore();
             traceTile();
             ctx.strokeStyle = 'rgba(255, 245, 215, 0.24)';
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+          } else if (tileStyle === 'moss') {
+            // Soft velvety Woodland Moss with organic fading grass tones
+            const gradFrom = isChecker ? top : left;
+            const gradTo = isChecker ? bottom : right;
+            const baseGrad = ctx.createLinearGradient(gradFrom.x, gradFrom.y, gradTo.x, gradTo.y);
+            if (isChecker) {
+              baseGrad.addColorStop(0, '#6e9a49');
+              baseGrad.addColorStop(0.52, '#57823a');
+              baseGrad.addColorStop(1, '#446b2e');
+            } else {
+              baseGrad.addColorStop(0, '#659143');
+              baseGrad.addColorStop(0.5, '#507a36');
+              baseGrad.addColorStop(1, '#3e6429');
+            }
+            ctx.fillStyle = baseGrad;
+            ctx.fill();
+
+            ctx.save();
+            ctx.clip();
+
+            const lightPt = toScreen(gx + (isChecker ? 0.26 : 0.36), gy + (isChecker ? 0.26 : 0.22));
+            const lightWash = ctx.createRadialGradient(lightPt.x, lightPt.y, 0, lightPt.x, lightPt.y, 11.5);
+            lightWash.addColorStop(0, 'rgba(164, 206, 108, 0.42)');
+            lightWash.addColorStop(0.58, 'rgba(136, 180, 86, 0.16)');
+            lightWash.addColorStop(1, 'rgba(136, 180, 86, 0)');
+            ctx.fillStyle = lightWash;
+            ctx.fillRect(lightPt.x - 12, lightPt.y - 12, 24, 24);
+
+            const shadePt = toScreen(gx + (isChecker ? 0.72 : 0.64), gy + (isChecker ? 0.70 : 0.76));
+            const shadeWash = ctx.createRadialGradient(shadePt.x, shadePt.y, 0, shadePt.x, shadePt.y, 10.5);
+            shadeWash.addColorStop(0, 'rgba(38, 66, 24, 0.36)');
+            shadeWash.addColorStop(0.6, 'rgba(38, 66, 24, 0.12)');
+            shadeWash.addColorStop(1, 'rgba(38, 66, 24, 0)');
+            ctx.fillStyle = shadeWash;
+            ctx.fillRect(shadePt.x - 11, shadePt.y - 11, 22, 22);
+
+            const wisps = [
+              { u: 0.32, v: 0.42, lit: true },
+              { u: 0.64, v: 0.56, lit: false }
+            ];
+            ctx.lineWidth = 0.9;
+            ctx.lineCap = 'round';
+            wisps.forEach(w => {
+              const pt = toScreen(gx + w.u, gy + w.v);
+              ctx.strokeStyle = w.lit ? 'rgba(174, 214, 118, 0.65)' : 'rgba(42, 72, 26, 0.50)';
+              ctx.beginPath();
+              ctx.moveTo(pt.x, pt.y);
+              ctx.lineTo(pt.x - 1.3, pt.y - 1.9);
+              ctx.moveTo(pt.x, pt.y);
+              ctx.lineTo(pt.x + 0.15, pt.y - 2.3);
+              ctx.moveTo(pt.x, pt.y);
+              ctx.lineTo(pt.x + 1.3, pt.y - 1.8);
+              ctx.stroke();
+            });
+
+            ctx.restore();
+            traceTile();
+            ctx.strokeStyle = 'rgba(176, 212, 122, 0.12)';
             ctx.lineWidth = 0.85;
             ctx.stroke();
           } else {

@@ -99,7 +99,7 @@ export type DecorType =
   | 'goldenHydrant'
   | 'doghouseManor';
 
-export type CustomTileStyle = 'cobble' | 'sand' | 'clover';
+export type CustomTileStyle = 'cobble' | 'sand' | 'clover' | 'moss';
 export type TileStyle = 'grass' | CustomTileStyle;
 export type ManorColorUpgradeId = 'ivory' | 'sage' | 'rose' | 'midnight';
 export type ManorColorId = 'classic' | ManorColorUpgradeId;
@@ -434,8 +434,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   };
 
-  const TILE_UNLOCK_COST = 300;
-  const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover'];
+  const TILE_UNLOCK_COST = 250;
+  const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover', 'moss'];
   const CUSTOM_TILE_CONFIG: Record<CustomTileStyle, {
     name: string;
     btnId: string;
@@ -443,13 +443,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }> = {
     cobble: { name: 'Cobblestone Path', btnId: 'btnTileCobble', statusId: 'statusTileCobble' },
     sand: { name: 'Sandy Dig Pit', btnId: 'btnTileSand', statusId: 'statusTileSand' },
-    clover: { name: 'Clover Meadow', btnId: 'btnTileClover', statusId: 'statusTileClover' }
+    clover: { name: 'Clover Meadow', btnId: 'btnTileClover', statusId: 'statusTileClover' },
+    moss: { name: 'Woodland Moss', btnId: 'btnTileMoss', statusId: 'statusTileMoss' }
   };
   const TILE_RIPPLE_COLORS: Record<TileStyle, string> = {
     grass: '#55efc4',
     cobble: '#dcd6cb',
     sand: '#f6d38b',
-    clover: '#7bed9f'
+    clover: '#7bed9f',
+    moss: '#9cc268'
   };
 
   function createEmptyDecorInventory(): Record<DecorType, number> {
@@ -476,7 +478,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return {
       cobble: false,
       sand: false,
-      clover: false
+      clover: false,
+      moss: false
     };
   }
 
@@ -4084,7 +4087,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.unlockedTiles = {
           cobble: Boolean(rawUnlockedTiles.cobble),
           sand: Boolean(rawUnlockedTiles.sand),
-          clover: Boolean(rawUnlockedTiles.clover)
+          clover: Boolean(rawUnlockedTiles.clover),
+          moss: Boolean(rawUnlockedTiles.moss)
         };
         const cleanTileMap: Record<string, CustomTileStyle> = {};
         if (state.tileMap && typeof state.tileMap === 'object') {
@@ -4096,7 +4100,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             if (
               Number.isInteger(gx) && Number.isInteger(gy) &&
               gx >= 0 && gx < activeGridSize && gy >= 0 && gy < activeGridSize &&
-              (val === 'cobble' || val === 'sand' || val === 'clover')
+              (val === 'cobble' || val === 'sand' || val === 'clover' || val === 'moss')
             ) {
               cleanTileMap[`${gx},${gy}`] = val;
             }
@@ -5851,7 +5855,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     grass: 'Lush Grass',
     cobble: 'Cobblestone',
     sand: 'Sandy Dig Pit',
-    clover: 'Clover Meadow'
+    clover: 'Clover Meadow',
+    moss: 'Woodland Moss'
   };
 
   function cancelDecorPlacement(): void {
@@ -11154,6 +11159,94 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
+    if (style === 'moss') {
+      // Soft velvety Woodland Moss with organic fading grass tones
+      const hashA = ((gx * 19 + gy * 31 + 7) % 11) / 10;
+      const hashB = ((gx * 29 + gy * 13 + 3) % 11) / 10;
+
+      // Directional fading base gradient anchored to tile corners (rotates smoothly with camera)
+      const gradFrom = (gx + gy) % 2 === 0 ? top : left;
+      const gradTo = (gx + gy) % 2 === 0 ? bottom : right;
+      const baseGrad = ctx.createLinearGradient(gradFrom.x, gradFrom.y, gradTo.x, gradTo.y);
+      if (isChecker) {
+        baseGrad.addColorStop(0, '#6e9a49');
+        baseGrad.addColorStop(0.52, '#57823a');
+        baseGrad.addColorStop(1, '#446b2e');
+      } else {
+        baseGrad.addColorStop(0, '#659143');
+        baseGrad.addColorStop(0.5, '#507a36');
+        baseGrad.addColorStop(1, '#3e6429');
+      }
+      ctx.fillStyle = baseGrad;
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+
+      // Wide feathered sunlit moss fade (dissolves to 0 alpha — no hard edges)
+      const lightPt = gridToScreen(gx + 0.18 + hashA * 0.36, gy + 0.16 + hashB * 0.34);
+      const lightR = (26 + hashA * 10) * scale;
+      const lightWash = ctx.createRadialGradient(lightPt.x, lightPt.y, 0, lightPt.x, lightPt.y, lightR);
+      lightWash.addColorStop(0, 'rgba(164, 206, 108, 0.36)');
+      lightWash.addColorStop(0.55, 'rgba(136, 180, 86, 0.15)');
+      lightWash.addColorStop(1, 'rgba(136, 180, 86, 0)');
+      ctx.fillStyle = lightWash;
+      ctx.fillRect(lightPt.x - lightR, lightPt.y - lightR, lightR * 2, lightR * 2);
+
+      // Wide feathered shaded woodland-moss fade for velvety depth
+      const shadePt = gridToScreen(gx + 0.52 + hashB * 0.34, gy + 0.54 + (1 - hashA) * 0.30);
+      const shadeR = (24 + hashB * 9) * scale;
+      const shadeWash = ctx.createRadialGradient(shadePt.x, shadePt.y, 0, shadePt.x, shadePt.y, shadeR);
+      shadeWash.addColorStop(0, 'rgba(38, 66, 24, 0.34)');
+      shadeWash.addColorStop(0.58, 'rgba(38, 66, 24, 0.12)');
+      shadeWash.addColorStop(1, 'rgba(38, 66, 24, 0)');
+      ctx.fillStyle = shadeWash;
+      ctx.fillRect(shadePt.x - shadeR, shadePt.y - shadeR, shadeR * 2, shadeR * 2);
+
+      // Gentle cross-tile moss sheen fade
+      const sheenGrad = ctx.createLinearGradient(left.x, left.y, right.x, right.y);
+      sheenGrad.addColorStop(0, 'rgba(182, 218, 126, 0.13)');
+      sheenGrad.addColorStop(0.55, 'rgba(182, 218, 126, 0)');
+      sheenGrad.addColorStop(1, 'rgba(36, 62, 22, 0.12)');
+      ctx.fillStyle = sheenGrad;
+      ctx.fill();
+
+      // Delicate low-pile soft grass/moss wisps for plush velvety texture
+      const wisps = [
+        { u: 0.24 + hashA * 0.12, v: 0.30 + hashB * 0.10, h: 2.5, lit: true },
+        { u: 0.62 - hashB * 0.10, v: 0.28 + hashA * 0.14, h: 2.2, lit: false },
+        { u: 0.36 + hashB * 0.14, v: 0.66 - hashA * 0.10, h: 2.6, lit: false },
+        { u: 0.72 - hashA * 0.12, v: 0.68 - hashB * 0.08, h: 2.3, lit: true }
+      ];
+      ctx.lineWidth = Math.max(0.85, 1.05 * scale);
+      ctx.lineCap = 'round';
+      wisps.forEach(w => {
+        const pt = gridToScreen(gx + w.u, gy + w.v);
+        const h = w.h * scale;
+        ctx.strokeStyle = w.lit ? 'rgba(170, 210, 114, 0.48)' : 'rgba(42, 72, 26, 0.38)';
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x - 1.7 * scale, pt.y - h * 0.85);
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x + 0.2 * scale, pt.y - h);
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x + 1.6 * scale, pt.y - h * 0.8);
+        ctx.stroke();
+      });
+
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.lineTo(bottom.x, bottom.y);
+      ctx.lineTo(left.x, left.y);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(176, 212, 122, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      return;
+    }
+
     // Clover Meadow
     ctx.fillStyle = isChecker ? '#2fa857' : '#28994d';
     ctx.fill();
@@ -11207,21 +11300,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function drawTileGrassTufts(): void {
     const scale = getScale();
     ctx.save();
-    ctx.strokeStyle = 'rgba(30, 130, 45, 0.55)';
-    ctx.lineWidth = Math.max(1, 1.4 * scale);
     ctx.lineCap = 'round';
     tileDetails.forEach(td => {
-      if (getTileStyle(td.gx, td.gy) !== 'grass') return;
-      td.tufts.forEach(t => {
-        const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
-        const h = t.h * scale;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - 2.5 * scale, p.y - h);
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
-        ctx.stroke();
-      });
+      const style = getTileStyle(td.gx, td.gy);
+      if (style === 'grass') {
+        ctx.strokeStyle = 'rgba(30, 130, 45, 0.55)';
+        ctx.lineWidth = Math.max(1, 1.4 * scale);
+        td.tufts.forEach(t => {
+          const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
+          const h = t.h * scale;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - 2.5 * scale, p.y - h);
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
+          ctx.stroke();
+        });
+      } else if (style === 'moss') {
+        ctx.lineWidth = Math.max(0.9, 1.15 * scale);
+        td.tufts.forEach((t, idx) => {
+          const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
+          const h = t.h * 0.72 * scale;
+          ctx.strokeStyle = idx % 2 === 0 ? 'rgba(156, 198, 102, 0.52)' : 'rgba(42, 74, 28, 0.44)';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - 2.0 * scale, p.y - h * 0.9);
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + 0.2 * scale, p.y - h);
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + 1.8 * scale, p.y - h * 0.82);
+          ctx.stroke();
+        });
+      }
     });
     ctx.restore();
   }
@@ -12990,10 +13100,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.ellipse(1.5, 4.5, 21, 9.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft moss tuft around root base
-    ctx.fillStyle = '#2b8a3e';
+    // Subtle dark contact shadow hugging the flared trunk roots (lets underlying tile texture show through)
+    ctx.fillStyle = 'rgba(22, 16, 10, 0.26)';
     ctx.beginPath();
-    ctx.ellipse(0, 2.2, 9.2, 3.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2.5, 8.2, 3.1, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Tapered organic bark trunk with flared roots & forked boughs
