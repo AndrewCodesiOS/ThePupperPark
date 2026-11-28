@@ -6858,6 +6858,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     performReset(0, 0);
   });
 
+  const devTestStatusEl = document.getElementById('devTestStatus');
+  let devTestStatusTimer: number | null = null;
+  document.getElementById('btnDevTestGrant')?.addEventListener('click', () => {
+    initAudio();
+    const grantBones = 10000000;
+    const grantMagic = 50000;
+    const prevBones = state.bones;
+    state.bones = Math.min(MAX_BONES, state.bones + grantBones);
+    const addedBones = Math.max(0, state.bones - prevBones);
+    state.magicBones += grantMagic;
+    state.lifetimeBones += addedBones + grantMagic;
+    state.lifetimeMagicBones += grantMagic;
+    playSound(660, 'triangle', 0.14, 0.06);
+    updateUI();
+    saveGameAt(Date.now());
+    if (devTestStatusEl) {
+      devTestStatusEl.textContent = `Added +${grantBones.toLocaleString()} Bones & +${grantMagic.toLocaleString()} Magic Bones!`;
+      devTestStatusEl.classList.remove('is-error');
+      devTestStatusEl.style.display = 'block';
+      if (devTestStatusTimer !== null) window.clearTimeout(devTestStatusTimer);
+      devTestStatusTimer = window.setTimeout(() => {
+        if (devTestStatusEl) devTestStatusEl.style.display = 'none';
+      }, 3000);
+    }
+  });
+
   const saveBackupStatusEl = document.getElementById('saveBackupStatus');
   let saveBackupStatusTimer: number | null = null;
   function showSaveBackupStatus(message: string, isError = false): void {
@@ -7181,6 +7207,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       x: originX + (rotX - rotY) * (tw / 2),
       y: originY + (rotX + rotY) * (th / 2)
     };
+  }
+
+  function getGridVectorScreenX(dgx: number, dgy: number): number {
+    const cosA = Math.cos(cameraAngle);
+    const sinA = Math.sin(cameraAngle);
+    const rotX = dgx * cosA - dgy * sinA;
+    const rotY = dgx * sinA + dgy * cosA;
+    return rotX - rotY;
+  }
+
+  function getGridVectorScreenY(dgx: number, dgy: number): number {
+    const cosA = Math.cos(cameraAngle);
+    const sinA = Math.sin(cameraAngle);
+    const rotX = dgx * cosA - dgy * sinA;
+    const rotY = dgx * sinA + dgy * cosA;
+    return rotX + rotY;
   }
 
   function screenToGrid(sx: number, sy: number): { gx: number; gy: number } {
@@ -8894,6 +8936,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
+      const dgx = gx - this.gx;
+      const dgy = gy - this.gy;
+      const dLen = Math.hypot(dgx, dgy);
+      if (dLen > 0.02) {
+        const ndx = dgx / dLen;
+        const ndy = dgy / dLen;
+        this.moveDirGx = ndx;
+        this.moveDirGy = ndy;
+        const headingScreenX = getGridVectorScreenX(ndx, ndy);
+        if (Math.abs(headingScreenX) > 0.12) {
+          this.facingRight = headingScreenX >= 0;
+        }
+      }
     }
 
     computeNavPath(force = false): boolean {
@@ -10253,22 +10308,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             }
           }
 
-          // Record normalized grid movement direction & face actual screen-space direction (debounced to prevent flicker)
+          // Record normalized grid movement direction & face actual camera-projected heading (FPS & zoom independent)
           const stepGx = this.gx - prevGx;
           const stepGy = this.gy - prevGy;
           const stepLen = Math.hypot(stepGx, stepGy);
-          if (stepLen > 0.004) {
-            this.moveDirGx = stepGx / stepLen;
-            this.moveDirGy = stepGy / stepLen;
+          if (stepLen > 0.0005) {
+            const dirBlend = Math.min(1, dt * 16);
+            const targetDirX = stepGx / stepLen;
+            const targetDirY = stepGy / stepLen;
+            this.moveDirGx += (targetDirX - this.moveDirGx) * dirBlend;
+            this.moveDirGy += (targetDirY - this.moveDirGy) * dirBlend;
+            const mLen = Math.hypot(this.moveDirGx, this.moveDirGy);
+            if (mLen > 1e-4) {
+              this.moveDirGx /= mLen;
+              this.moveDirGy /= mLen;
+            }
+          } else {
+            this.moveDirGx = steerX;
+            this.moveDirGy = steerY;
           }
-          const prevScreen = gridToScreen(prevGx, prevGy);
-          const nextScreen = gridToScreen(this.gx, this.gy);
-          const screenDeltaX = nextScreen.x - prevScreen.x;
-          if (Math.abs(screenDeltaX) > 0.65 && this.faceFlipCooldown <= 0) {
-            const wantRight = screenDeltaX >= 0;
+          const headingScreenX = getGridVectorScreenX(this.moveDirGx, this.moveDirGy);
+          if (Math.abs(headingScreenX) > 0.14 && this.faceFlipCooldown <= 0) {
+            const wantRight = headingScreenX >= 0;
             if (wantRight !== this.facingRight) {
               this.facingRight = wantRight;
-              this.faceFlipCooldown = 0.14;
+              this.faceFlipCooldown = 0.10;
             }
           }
 
@@ -10519,26 +10583,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         c.restore();
       }
 
-      if (isOnSlide) {
-        c.fillStyle = 'rgba(0, 0, 0, 0.18)';
-        c.beginPath();
-        c.ellipse(0, -this.slideElevation + 4.5, 11 * shadowScaleX, 4.2 * shadowScaleY, 0, 0, Math.PI * 2);
-        c.fill();
-      } else {
-        c.fillStyle = 'rgba(0, 0, 0, 0.34)';
-        c.beginPath();
-        const shadowOffsetX = isSitting ? (effectiveFacingRight ? -1.4 : 1.4) : 0;
-        const shadowRx = isGroundedRest ? 20 : isSitting ? 15.5 : 17;
-        const shadowRy = isGroundedRest ? 8.5 : isSitting ? 7.8 : 8;
-        c.ellipse(shadowOffsetX, 4, shadowRx * shadowScaleX, shadowRy * shadowScaleY, 0, 0, Math.PI * 2);
-        c.fill();
-      }
-
-      c.save();
-      if (!effectiveFacingRight) {
-        c.scale(-1, 1);
-      }
-
       let feastJump = 0;
       if (state.feastAnimTimer > 0 && !isGroundedRest && !isSitting && !isOnSlide && !isDipping) {
         feastJump = Math.abs(Math.sin(state.feastAnimTimer * Math.PI * 4)) * 14;
@@ -10563,13 +10607,52 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               : isDipping
                 ? petHop
                 : (this.state === 'WALK' ? Math.abs(Math.sin(this.animPhase)) * 3 : 0) + feastJump + petHop;
+
+      if (isOnSlide) {
+        c.fillStyle = 'rgba(18, 12, 8, 0.20)';
+        c.beginPath();
+        c.ellipse(0, -this.slideElevation + 4.5, 11 * shadowScaleX, 4.2 * shadowScaleY, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        const hopLift = Math.max(0, bounce);
+        const hopShrink = Math.max(0.72, 1 - hopLift * 0.018);
+        const shadowOffsetX = isSitting ? (effectiveFacingRight ? -1.2 : 1.2) : 0;
+        const baseRx = (isGroundedRest ? 20.5 : isSitting ? 16 : 17.5) * shadowScaleX * hopShrink;
+        const baseRy = (isGroundedRest ? 8.8 : isSitting ? 8.0 : 8.2) * shadowScaleY * hopShrink;
+        // Soft directional isometric drop shadow cast gently down-right (matching upper-left sun on Doghouse/Manor)
+        const outerX = shadowOffsetX + 1.5;
+        const outerY = 4.4;
+        const outerGrad = c.createRadialGradient(outerX, outerY, baseRx * 0.22, outerX, outerY, baseRx * 1.18);
+        outerGrad.addColorStop(0, `rgba(18, 22, 12, ${(0.34 * hopShrink).toFixed(3)})`);
+        outerGrad.addColorStop(0.68, `rgba(18, 22, 12, ${(0.18 * hopShrink).toFixed(3)})`);
+        outerGrad.addColorStop(1, 'rgba(18, 22, 12, 0)');
+        c.fillStyle = outerGrad;
+        c.beginPath();
+        c.ellipse(outerX, outerY, baseRx * 1.18, baseRy * 1.16, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Crisp inner contact shadow directly beneath paws to plant the pup on the isometric tile
+        c.fillStyle = `rgba(22, 14, 8, ${(0.24 * hopShrink).toFixed(3)})`;
+        c.beginPath();
+        c.ellipse(shadowOffsetX, 3.8, baseRx * 0.78, baseRy * 0.68, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      c.save();
+      if (!effectiveFacingRight) {
+        c.scale(-1, 1);
+      }
+
+      const isoWalkPitch = this.state === 'WALK'
+        ? Math.max(-0.052, Math.min(0.052, getGridVectorScreenY(this.moveDirGx, this.moveDirGy) * 0.036))
+        : 0;
       const poseTilt = isGroundedRest || isSitting
         ? 0
         : isOnSlide
           ? this.slideTilt
           : isDipping
             ? 0.05
-            : (this.state === 'DIG' ? 0.25 : 0);
+            : (this.state === 'DIG' ? 0.25 : isoWalkPitch);
 
       c.translate(0, -bounce);
       c.rotate(poseTilt);
@@ -11143,244 +11226,799 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.restore();
   }
 
+  interface IsoVec2 {
+    x: number;
+    y: number;
+  }
+
+  interface IsoProjector {
+    pt: (u: number, v: number, z?: number) => IsoVec2;
+    depth: (u: number, v: number) => number;
+    camU: number;
+    camV: number;
+    isVisible: (pts: IsoVec2[]) => boolean;
+    poly: (pts: IsoVec2[], fill: string | CanvasGradient, stroke?: string, lineWidth?: number) => void;
+    shadeAlpha: (nu: number, nv: number, maxShade?: number) => number;
+    drawShadedPoly: (
+      pts: IsoVec2[],
+      fill: string | CanvasGradient,
+      nu: number,
+      nv: number,
+      stroke?: string,
+      lineWidth?: number,
+      maxShade?: number
+    ) => void;
+    drawBox: (
+      u0: number,
+      u1: number,
+      v0: number,
+      v1: number,
+      z0: number,
+      z1: number,
+      opts: {
+        sideFill: string;
+        topFill?: string;
+        stroke: string;
+        lineWidth?: number;
+        maxShade?: number;
+      }
+    ) => void;
+  }
+
+  function createIsoProjector(): IsoProjector {
+    // Rotate local building axes 45° diagonally on the tile grid so the front doorway (+v)
+    // faces straight down into the park in the default diamond view (cameraAngle = 0)
+    const angle = cameraAngle - Math.PI / 4;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const halfW = BASE_TILE_W * 0.5;
+    const halfH = BASE_TILE_H * 0.5;
+    // Camera-facing direction in local (u, v) plane
+    const camU = cosA + sinA;
+    const camV = cosA - sinA;
+    // Screen upper-left directional light mapped into (u, v) space so lighting stays warm & consistent at all angles
+    const leftU = -(cosA - sinA);
+    const leftV = cosA + sinA;
+    const rawSunU = leftU * 0.84 + camU * 0.36;
+    const rawSunV = leftV * 0.84 + camV * 0.36;
+    const sunLen = Math.hypot(rawSunU, rawSunV) || 1;
+    const sunU = rawSunU / sunLen;
+    const sunV = rawSunV / sunLen;
+
+    const pt = (u: number, v: number, z = 0): IsoVec2 => {
+      const rx = u * cosA - v * sinA;
+      const ry = u * sinA + v * cosA;
+      return {
+        x: (rx - ry) * halfW,
+        y: (rx + ry) * halfH - z
+      };
+    };
+
+    const depth = (u: number, v: number): number => u * camU + v * camV;
+
+    const isVisible = (pts: IsoVec2[]): boolean => {
+      let area2 = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        area2 += a.x * b.y - b.x * a.y;
+      }
+      return area2 < -0.25;
+    };
+
+    const poly = (
+      pts: IsoVec2[],
+      fill: string | CanvasGradient,
+      stroke?: string,
+      lineWidth = 1.05
+    ): void => {
+      if (pts.length < 3) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    };
+
+    const shadeAlpha = (nu: number, nv: number, maxShade = 0.2): number => {
+      const nLen = Math.hypot(nu, nv) || 1;
+      const dot = (nu / nLen) * sunU + (nv / nLen) * sunV;
+      const t = Math.max(0, Math.min(1, (1 - dot) * 0.5));
+      return t * maxShade;
+    };
+
+    const drawShadedPoly = (
+      pts: IsoVec2[],
+      fill: string | CanvasGradient,
+      nu: number,
+      nv: number,
+      stroke?: string,
+      lineWidth = 1.05,
+      maxShade = 0.2
+    ): void => {
+      poly(pts, fill);
+      const sa = shadeAlpha(nu, nv, maxShade);
+      if (sa > 0.01) {
+        poly(pts, `rgba(26, 14, 8, ${sa.toFixed(3)})`);
+      }
+      if (stroke) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    };
+
+    const drawBox = (
+      u0: number,
+      u1: number,
+      v0: number,
+      v1: number,
+      z0: number,
+      z1: number,
+      opts: {
+        sideFill: string;
+        topFill?: string;
+        stroke: string;
+        lineWidth?: number;
+        maxShade?: number;
+      }
+    ): void => {
+      const lw = opts.lineWidth ?? 1;
+      const ms = opts.maxShade ?? 0.22;
+      const front = [pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1)];
+      const back = [pt(u1, v0, z0), pt(u0, v0, z0), pt(u0, v0, z1), pt(u1, v0, z1)];
+      const right = [pt(u1, v1, z0), pt(u1, v0, z0), pt(u1, v0, z1), pt(u1, v1, z1)];
+      const left = [pt(u0, v0, z0), pt(u0, v1, z0), pt(u0, v1, z1), pt(u0, v0, z1)];
+      if (isVisible(front)) drawShadedPoly(front, opts.sideFill, 0, 1, opts.stroke, lw, ms);
+      if (isVisible(back)) drawShadedPoly(back, opts.sideFill, 0, -1, opts.stroke, lw, ms);
+      if (isVisible(right)) drawShadedPoly(right, opts.sideFill, 1, 0, opts.stroke, lw, ms);
+      if (isVisible(left)) drawShadedPoly(left, opts.sideFill, -1, 0, opts.stroke, lw, ms);
+      if (opts.topFill) {
+        const top = [pt(u0, v1, z1), pt(u1, v1, z1), pt(u1, v0, z1), pt(u0, v0, z1)];
+        poly(top, opts.topFill, opts.stroke, lw);
+      }
+    };
+
+    return { pt, depth, camU, camV, isVisible, poly, shadeAlpha, drawShadedPoly, drawBox };
+  }
+
+  function drawIsoWallWindow(
+    iso: IsoProjector,
+    centerU: number,
+    centerV: number,
+    tanU: number,
+    tanV: number,
+    normU: number,
+    normV: number,
+    halfSpan: number,
+    centerZ: number,
+    halfH: number,
+    glowStrength: number,
+    opts: {
+      frameFill: string;
+      frameStroke: string;
+      muntinStroke: string;
+      withFlowerBox?: boolean;
+      boxFill?: string;
+      boxStroke?: string;
+      haloRadius?: number;
+    }
+  ): void {
+    const faceDot = normU * iso.camU + normV * iso.camV;
+    if (faceDot <= 0.14) return;
+
+    const cPt = iso.pt(centerU, centerV, centerZ);
+    const haloR = opts.haloRadius ?? 13.5;
+    const winHalo = ctx.createRadialGradient(cPt.x, cPt.y, 1, cPt.x, cPt.y, haloR);
+    winHalo.addColorStop(0, `rgba(255, 236, 158, ${0.52 * glowStrength * Math.min(1, faceDot)})`);
+    winHalo.addColorStop(1, 'rgba(255, 214, 112, 0)');
+    ctx.fillStyle = winHalo;
+    ctx.beginPath();
+    ctx.arc(cPt.x, cPt.y, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const framePadU = Math.max(0.022, halfSpan * 0.2);
+    const framePadZ = 1.7;
+    const wp = (s: number, dz: number, out = 0): IsoVec2 =>
+      iso.pt(centerU + tanU * s + normU * out, centerV + tanV * s + normV * out, centerZ + dz);
+
+    // Outer frame
+    const fSpan = halfSpan + framePadU;
+    const fH = halfH + framePadZ;
+    iso.poly(
+      [wp(-fSpan, -fH), wp(fSpan, -fH), wp(fSpan, fH), wp(-fSpan, fH)],
+      opts.frameFill,
+      opts.frameStroke,
+      0.95
+    );
+
+    // Glowing glass pane
+    const paneTop = iso.pt(centerU, centerV, centerZ + halfH);
+    const paneBot = iso.pt(centerU, centerV, centerZ - halfH);
+    const paneGrad = ctx.createLinearGradient(paneTop.x, paneTop.y, paneBot.x, paneBot.y);
+    paneGrad.addColorStop(0, '#fff7c4');
+    paneGrad.addColorStop(1, '#f6be4f');
+    iso.poly(
+      [wp(-halfSpan, -halfH), wp(halfSpan, -halfH), wp(halfSpan, halfH), wp(-halfSpan, halfH)],
+      paneGrad
+    );
+
+    // Muntin crossbars
+    ctx.strokeStyle = opts.muntinStroke;
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    const vTop = wp(0, halfH);
+    const vBot = wp(0, -halfH);
+    ctx.moveTo(vTop.x, vTop.y);
+    ctx.lineTo(vBot.x, vBot.y);
+    const hL = wp(-halfSpan, 0);
+    const hR = wp(halfSpan, 0);
+    ctx.moveTo(hL.x, hL.y);
+    ctx.lineTo(hR.x, hR.y);
+    ctx.stroke();
+
+    if (opts.withFlowerBox) {
+      const boxSpan = halfSpan + framePadU * 1.15;
+      const boxTopZ = -halfH - framePadZ + 0.5;
+      const boxBotZ = boxTopZ - 3.6;
+      const out = 0.045;
+      const boxFill = opts.boxFill ?? '#7c4820';
+      const boxStroke = opts.boxStroke ?? '#4a280e';
+      // Front face of flower box
+      iso.poly(
+        [wp(-boxSpan, boxBotZ, out), wp(boxSpan, boxBotZ, out), wp(boxSpan, boxTopZ, out), wp(-boxSpan, boxTopZ, out)],
+        boxFill,
+        boxStroke,
+        0.8
+      );
+      // Top soil ledge of flower box
+      iso.poly(
+        [wp(-boxSpan, boxTopZ, out), wp(boxSpan, boxTopZ, out), wp(boxSpan, boxTopZ, 0), wp(-boxSpan, boxTopZ, 0)],
+        '#5a3419',
+        boxStroke,
+        0.7
+      );
+      const blooms = ['#ff7675', '#ffeaa7', '#fd79a8', '#55efc4'];
+      const count = halfSpan >= 0.08 ? 4 : 3;
+      for (let b = 0; b < count; b++) {
+        const frac = -0.72 + (b / (count - 1)) * 1.44;
+        const bp = wp(boxSpan * frac, boxTopZ + 0.7, out * 0.6);
+        ctx.fillStyle = '#2ecc71';
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y + 0.4, 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = blooms[b % blooms.length];
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y - 0.35, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawIsoRoundWindow(
+    iso: IsoProjector,
+    centerU: number,
+    centerV: number,
+    tanU: number,
+    tanV: number,
+    normU: number,
+    normV: number,
+    radSpan: number,
+    centerZ: number,
+    radZ: number,
+    glowStrength: number,
+    opts: {
+      frameFill: string;
+      frameStroke: string;
+      muntinStroke: string;
+      haloRadius?: number;
+    }
+  ): void {
+    const faceDot = normU * iso.camU + normV * iso.camV;
+    if (faceDot <= 0.14) return;
+
+    const cPt = iso.pt(centerU, centerV, centerZ);
+    if (opts.haloRadius && opts.haloRadius > 0) {
+      const h = ctx.createRadialGradient(cPt.x, cPt.y, 0.8, cPt.x, cPt.y, opts.haloRadius);
+      h.addColorStop(0, `rgba(255, 240, 170, ${0.46 * glowStrength * Math.min(1, faceDot)})`);
+      h.addColorStop(1, 'rgba(255, 214, 112, 0)');
+      ctx.fillStyle = h;
+      ctx.beginPath();
+      ctx.arc(cPt.x, cPt.y, opts.haloRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const sampleRing = (rU: number, rZ: number): IsoVec2[] => {
+      const ring: IsoVec2[] = [];
+      const steps = 16;
+      for (let i = 0; i < steps; i++) {
+        const ang = (i / steps) * Math.PI * 2;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        ring.push(iso.pt(centerU + tanU * c * rU, centerV + tanV * c * rU, centerZ + s * rZ));
+      }
+      return ring;
+    };
+
+    iso.poly(sampleRing(radSpan * 1.28, radZ * 1.28), opts.frameFill, opts.frameStroke, 0.95);
+    iso.poly(sampleRing(radSpan, radZ), '#ffeaa7');
+
+    ctx.strokeStyle = opts.muntinStroke;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    const tPt = iso.pt(centerU, centerV, centerZ + radZ);
+    const bPt = iso.pt(centerU, centerV, centerZ - radZ);
+    const lPt = iso.pt(centerU - tanU * radSpan, centerV - tanV * radSpan, centerZ);
+    const rPt = iso.pt(centerU + tanU * radSpan, centerV + tanV * radSpan, centerZ);
+    ctx.moveTo(tPt.x, tPt.y);
+    ctx.lineTo(bPt.x, bPt.y);
+    ctx.moveTo(lPt.x, lPt.y);
+    ctx.lineTo(rPt.x, rPt.y);
+    ctx.stroke();
+  }
+
+  function drawIsoArchedDoorway(
+    iso: IsoProjector,
+    wallV: number,
+    zBase: number,
+    archCenterZ: number,
+    outerRadU: number,
+    outerRadZ: number,
+    innerRadU: number,
+    innerRadZ: number,
+    glowStrength: number,
+    opts: {
+      frameFill: string;
+      frameStroke?: string;
+      cushionFill: string;
+      cushionPiping: string;
+      innerWarmGlow?: boolean;
+    }
+  ): void {
+    if (iso.camV <= 0.1) return;
+    const buildArch = (rU: number, rZ: number): IsoVec2[] => {
+      const pts: IsoVec2[] = [iso.pt(-rU, wallV, zBase), iso.pt(rU, wallV, zBase)];
+      const segs = 14;
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI;
+        pts.push(iso.pt(Math.cos(ang) * rU, wallV, archCenterZ + Math.sin(ang) * rZ));
+      }
+      return pts;
+    };
+
+    iso.poly(buildArch(outerRadU, outerRadZ), opts.frameFill, opts.frameStroke, opts.frameStroke ? 0.95 : 0);
+    const innerPts = buildArch(innerRadU, innerRadZ);
+    iso.poly(innerPts, '#24140c');
+
+    if (opts.innerWarmGlow) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(innerPts[0].x, innerPts[0].y);
+      for (let i = 1; i < innerPts.length; i++) ctx.lineTo(innerPts[i].x, innerPts[i].y);
+      ctx.closePath();
+      ctx.clip();
+      const mid = iso.pt(0, wallV, (zBase + archCenterZ) * 0.52);
+      const warm = ctx.createRadialGradient(mid.x, mid.y, 1, mid.x, mid.y, innerRadZ * 1.15);
+      warm.addColorStop(0, `rgba(255, 200, 108, ${0.34 * glowStrength})`);
+      warm.addColorStop(1, 'rgba(36, 20, 12, 0)');
+      ctx.fillStyle = warm;
+      ctx.fillRect(mid.x - 24, mid.y - 24, 48, 48);
+      ctx.restore();
+    }
+
+    // Plush pillow cushion peeking inside the doorway
+    const cushPts: IsoVec2[] = [];
+    const cRadU = innerRadU * 0.84;
+    const cRadZ = Math.max(2.6, innerRadZ * 0.34);
+    cushPts.push(iso.pt(-cRadU, wallV, zBase + 0.4));
+    cushPts.push(iso.pt(cRadU, wallV, zBase + 0.4));
+    for (let i = 0; i <= 10; i++) {
+      const ang = (i / 10) * Math.PI;
+      cushPts.push(iso.pt(Math.cos(ang) * cRadU, wallV, zBase + 0.6 + Math.sin(ang) * cRadZ));
+    }
+    iso.poly(cushPts, opts.cushionFill);
+
+    const pipL = iso.pt(-cRadU * 0.56, wallV, zBase + 1.45);
+    const pipR = iso.pt(cRadU * 0.56, wallV, zBase + 1.45);
+    ctx.strokeStyle = opts.cushionPiping;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(pipL.x, pipL.y);
+    ctx.lineTo(pipR.x, pipR.y);
+    ctx.stroke();
+  }
+
+  function drawIsoBonePlaque(
+    iso: IsoProjector,
+    wallV: number,
+    centerZ: number,
+    halfU: number,
+    halfZ: number,
+    fill: string,
+    stroke: string
+  ): void {
+    if (iso.camV <= 0.16) return;
+    const foreshorten = Math.max(0.35, Math.min(1, iso.camV / Math.SQRT2));
+    const shaft = [
+      iso.pt(-halfU, wallV, centerZ - halfZ),
+      iso.pt(halfU, wallV, centerZ - halfZ),
+      iso.pt(halfU, wallV, centerZ + halfZ),
+      iso.pt(-halfU, wallV, centerZ + halfZ)
+    ];
+    iso.poly(shaft, fill, stroke, 0.75);
+    const knobR = halfZ * 0.88;
+    [-halfU, halfU].forEach(uEnd => {
+      [-halfZ * 0.72, halfZ * 0.72].forEach(zOff => {
+        const kp = iso.pt(uEnd, wallV, centerZ + zOff);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.ellipse(kp.x, kp.y, knobR * foreshorten, knobR, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    });
+  }
+
+  function drawIsoWallLantern(
+    iso: IsoProjector,
+    u: number,
+    v: number,
+    z: number,
+    glowStrength: number,
+    capColor: string,
+    bulbColor: string,
+    bulbRadius: number,
+    haloRadius: number
+  ): void {
+    const p = iso.pt(u, v, z);
+    const halo = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, haloRadius);
+    halo.addColorStop(0, `rgba(255, 245, 180, ${0.88 * glowStrength})`);
+    halo.addColorStop(1, 'rgba(255, 210, 105, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, haloRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = capColor;
+    ctx.fillRect(p.x - bulbRadius * 0.78, p.y - bulbRadius * 1.8, bulbRadius * 1.56, bulbRadius * 0.7);
+    ctx.fillStyle = bulbColor;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - bulbRadius * 0.35, bulbRadius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawDoghouse(): void {
     const pos = getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
     const scale = getScale();
     const glowStrength = Math.min(1, 0.28 + weatherWeights.twilight * 0.9 + weatherWeights.rain * 0.45);
+    const iso = createIsoProjector();
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
-    const cosA = Math.cos(cameraAngle);
-    const sinA = Math.sin(cameraAngle);
-    const viewingBack = (cosA + sinA) < 0;
+    // 1. Grounded soft isometric shadow following the rotated cabin footprint
+    const shadowPts = [
+      iso.pt(-0.44, 0.48, -0.8),
+      iso.pt(0.46, 0.48, -0.8),
+      iso.pt(0.46, -0.42, -0.8),
+      iso.pt(-0.44, -0.42, -0.8)
+    ];
+    iso.poly(shadowPts, 'rgba(0, 0, 0, 0.28)');
 
-    // Grounded soft shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    // Warm cozy lantern spill onto the front grass right in front of the doorway
+    const spillCenter = iso.pt(0, 0.56, 0);
+    const lanternGrad = ctx.createRadialGradient(spillCenter.x, spillCenter.y, 1.5, spillCenter.x, spillCenter.y, 26);
+    lanternGrad.addColorStop(0, `rgba(255, 232, 152, ${0.44 * glowStrength})`);
+    lanternGrad.addColorStop(0.55, `rgba(255, 206, 110, ${0.16 * glowStrength})`);
+    lanternGrad.addColorStop(1, 'rgba(255, 234, 167, 0)');
+    ctx.fillStyle = lanternGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 6.5, 29, 13.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(spillCenter.x, spillCenter.y, 26, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Warm wooden porch base deck
-    ctx.fillStyle = '#6c3e1b';
-    ctx.strokeStyle = '#47270f';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(-22.5, 0.5, 45, 5.2, 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (viewingBack) {
-      // Shaded rear cedar clapboard cabin
-      ctx.fillStyle = '#79461d';
-      ctx.strokeStyle = '#4e2c11';
-      ctx.lineWidth = 1.1;
+    // 2. True 3D wooden porch base deck
+    const porchU = 0.36;
+    const porchVBack = -0.35;
+    const porchVFront = 0.41;
+    const porchH = 3.8;
+    iso.drawBox(-porchU, porchU, porchVBack, porchVFront, 0, porchH, {
+      sideFill: '#6c3e1b',
+      topFill: '#875024',
+      stroke: '#47270f',
+      lineWidth: 1.0,
+      maxShade: 0.22
+    });
+    // Subtle porch deck plank lines
+    ctx.strokeStyle = 'rgba(64, 34, 12, 0.35)';
+    ctx.lineWidth = 0.7;
+    for (let pv = porchVBack + 0.14; pv < porchVFront - 0.05; pv += 0.14) {
+      const a = iso.pt(-porchU + 0.02, pv, porchH);
+      const b = iso.pt(porchU - 0.02, pv, porchH);
       ctx.beginPath();
-      ctx.roundRect(-20, -25, 40, 26.5, [2, 2, 0, 0]);
-      ctx.fill();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
       ctx.stroke();
+    }
 
-      // Horizontal clapboard siding grooves
-      ctx.strokeStyle = 'rgba(54, 28, 10, 0.48)';
-      ctx.lineWidth = 1;
-      for (let py = -20; py <= -4; py += 4.5) {
+    // 3. Main 3D Cedar Cabin Walls + Gables
+    const hu = 0.30;
+    const hv = 0.31;
+    const zBase = porchH;
+    const zWall = 26.5;
+    const zRidge = 44.5;
+    const roofOverU = 0.39;
+    const roofOverVBack = -0.39;
+    const roofOverVFront = 0.42;
+    const roofSlope = (zRidge - zWall) / hu;
+    const zEave = zRidge - roofSlope * roofOverU;
+
+    const drawClapboard = (uA: number, vA: number, uB: number, vB: number, zStart: number, zEnd: number): void => {
+      ctx.strokeStyle = 'rgba(62, 32, 10, 0.42)';
+      ctx.lineWidth = 0.85;
+      for (let z = zStart + 4.4; z < zEnd - 1.2; z += 4.4) {
+        const p1 = iso.pt(uA, vA, z);
+        const p2 = iso.pt(uB, vB, z);
         ctx.beginPath();
-        ctx.moveTo(-19.5, py);
-        ctx.lineTo(19.5, py);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
       }
+    };
 
-      // Corner wood trim posts
-      ctx.fillStyle = '#e7d7bf';
-      ctx.fillRect(-20.5, -25, 3, 26.5);
-      ctx.fillRect(17.5, -25, 3, 26.5);
+    const drawCornerPosts = (uA: number, vA: number, uB: number, vB: number): void => {
+      const du = uB - uA;
+      const dv = vB - vA;
+      const frac = 0.085;
+      const post1 = [
+        iso.pt(uA, vA, zBase),
+        iso.pt(uA + du * frac, vA + dv * frac, zBase),
+        iso.pt(uA + du * frac, vA + dv * frac, zWall),
+        iso.pt(uA, vA, zWall)
+      ];
+      const post2 = [
+        iso.pt(uB - du * frac, vB - dv * frac, zBase),
+        iso.pt(uB, vB, zBase),
+        iso.pt(uB, vB, zWall),
+        iso.pt(uB - du * frac, vB - dv * frac, zWall)
+      ];
+      iso.poly(post1, '#f2e5d0');
+      iso.poly(post2, '#f2e5d0');
+    };
 
-      // Pitched slate-blue shingled back roof
-      const backRoofGrad = ctx.createLinearGradient(0, -44, 0, -21);
-      backRoofGrad.addColorStop(0, '#4a7ba7');
-      backRoofGrad.addColorStop(1, '#2d5376');
-      ctx.fillStyle = backRoofGrad;
-      ctx.strokeStyle = '#1f3b54';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-27.5, -21.5);
-      ctx.lineTo(0, -43.5);
-      ctx.lineTo(27.5, -21.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+    // Side walls (+u Right, -u Left)
+    const rightWall = [
+      iso.pt(hu, hv, zBase),
+      iso.pt(hu, -hv, zBase),
+      iso.pt(hu, -hv, zWall),
+      iso.pt(hu, hv, zWall)
+    ];
+    if (iso.isVisible(rightWall)) {
+      iso.drawShadedPoly(rightWall, '#985a27', 1, 0, '#532c10', 1.05, 0.22);
+      drawClapboard(hu, hv, hu, -hv, zBase, zWall);
+      drawCornerPosts(hu, hv, hu, -hv);
+      drawIsoWallWindow(iso, hu, 0, 0, -1, 1, 0, 0.095, 15.8, 4.4, glowStrength, {
+        frameFill: '#f5ead6',
+        frameStroke: '#532c10',
+        muntinStroke: '#734018',
+        withFlowerBox: true,
+        boxFill: '#7c4820',
+        boxStroke: '#47270f',
+        haloRadius: 11.5
+      });
+    }
 
-      // Subtle shingle scallops
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 0.9;
-      for (let row = 0; row < 3; row++) {
-        const y = -25 - row * 5.2;
-        const halfW = 19 - row * 5.2;
-        ctx.beginPath();
-        ctx.moveTo(-halfW, y);
-        ctx.lineTo(halfW, y);
-        ctx.stroke();
-      }
+    const leftWall = [
+      iso.pt(-hu, -hv, zBase),
+      iso.pt(-hu, hv, zBase),
+      iso.pt(-hu, hv, zWall),
+      iso.pt(-hu, -hv, zWall)
+    ];
+    if (iso.isVisible(leftWall)) {
+      iso.drawShadedPoly(leftWall, '#985a27', -1, 0, '#532c10', 1.05, 0.22);
+      drawClapboard(-hu, -hv, -hu, hv, zBase, zWall);
+      drawCornerPosts(-hu, -hv, -hu, hv);
+      drawIsoWallWindow(iso, -hu, 0, 0, 1, -1, 0, 0.095, 15.8, 4.4, glowStrength, {
+        frameFill: '#f5ead6',
+        frameStroke: '#532c10',
+        muntinStroke: '#734018',
+        withFlowerBox: true,
+        boxFill: '#7c4820',
+        boxStroke: '#47270f',
+        haloRadius: 11.5
+      });
+    }
 
-      // Cream roof ridge cap
-      ctx.fillStyle = '#dfe8f0';
-      ctx.beginPath();
-      ctx.arc(0, -43.2, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Warm cozy porch lantern spill onto the front grass
-      const lanternGrad = ctx.createRadialGradient(0, 6, 2, 0, 6, 32);
-      lanternGrad.addColorStop(0, `rgba(255, 232, 152, ${0.46 * glowStrength})`);
-      lanternGrad.addColorStop(0.55, `rgba(255, 206, 110, ${0.18 * glowStrength})`);
-      lanternGrad.addColorStop(1, 'rgba(255, 234, 167, 0)');
-      ctx.fillStyle = lanternGrad;
-      ctx.beginPath();
-      ctx.ellipse(0, 6.5, 32, 15, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // Back wall + Back Gable (-v)
+    const backWall = [
+      iso.pt(hu, -hv, zBase),
+      iso.pt(-hu, -hv, zBase),
+      iso.pt(-hu, -hv, zWall),
+      iso.pt(hu, -hv, zWall)
+    ];
+    if (iso.isVisible(backWall)) {
+      iso.drawShadedPoly(backWall, '#8d5121', 0, -1, '#4e2c11', 1.05, 0.22);
+      drawClapboard(hu, -hv, -hu, -hv, zBase, zWall);
+      drawCornerPosts(hu, -hv, -hu, -hv);
+      const backGable = [
+        iso.pt(hu, -hv, zWall - 0.3),
+        iso.pt(-hu, -hv, zWall - 0.3),
+        iso.pt(0, -hv, zRidge)
+      ];
+      iso.drawShadedPoly(backGable, '#834a1e', 0, -1, '#4e2c11', 0.9, 0.22);
+      drawIsoRoundWindow(iso, 0, -hv, -1, 0, 0, -1, 0.075, 22.0, 4.4, glowStrength, {
+        frameFill: '#f2e5d0',
+        frameStroke: '#4e2c11',
+        muntinStroke: '#6c3e1b',
+        haloRadius: 10.5
+      });
+    }
 
-      // Cedar cabin main wall with warm top-to-bottom wood gradient
-      const wallGrad = ctx.createLinearGradient(-20, -25, 20, 2);
-      wallGrad.addColorStop(0, '#a86730');
-      wallGrad.addColorStop(0.55, '#915524');
-      wallGrad.addColorStop(1, '#754119');
-      ctx.fillStyle = wallGrad;
-      ctx.strokeStyle = '#532c10';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.roundRect(-20, -25, 40, 26.5, [2, 2, 0, 0]);
-      ctx.fill();
-      ctx.stroke();
+    // Front wall + Front Gable (+v)
+    const frontWall = [
+      iso.pt(-hu, hv, zBase),
+      iso.pt(hu, hv, zBase),
+      iso.pt(hu, hv, zWall),
+      iso.pt(-hu, hv, zWall)
+    ];
+    const showFront = iso.isVisible(frontWall);
+    if (showFront) {
+      iso.drawShadedPoly(frontWall, '#a2612b', 0, 1, '#532c10', 1.05, 0.2);
+      drawClapboard(-hu, hv, hu, hv, zBase, zWall);
+      drawCornerPosts(-hu, hv, hu, hv);
+      const frontGable = [
+        iso.pt(-hu, hv, zWall - 0.3),
+        iso.pt(hu, hv, zWall - 0.3),
+        iso.pt(0, hv, zRidge)
+      ];
+      iso.drawShadedPoly(frontGable, '#945624', 0, 1, '#532c10', 0.9, 0.2);
 
-      // Horizontal cedar clapboard plank lines
-      ctx.strokeStyle = 'rgba(65, 34, 12, 0.42)';
-      ctx.lineWidth = 0.9;
-      for (let py = -20.5; py <= -3.5; py += 4.5) {
-        ctx.beginPath();
-        ctx.moveTo(-19.5, py);
-        ctx.lineTo(19.5, py);
-        ctx.stroke();
-      }
-
-      // Cream corner trim boards
-      ctx.fillStyle = '#f2e5d0';
-      ctx.fillRect(-20.4, -24.5, 2.9, 26);
-      ctx.fillRect(17.5, -24.5, 2.9, 26);
-
-      // Cream doorway frame arch
-      ctx.fillStyle = '#f5ead6';
-      ctx.beginPath();
-      ctx.arc(0, -10.5, 11.4, Math.PI, 0);
-      ctx.lineTo(11.4, 1.8);
-      ctx.lineTo(-11.4, 1.8);
-      ctx.closePath();
-      ctx.fill();
-
-      // Dark cozy cabin interior
-      ctx.fillStyle = '#24150d';
-      ctx.beginPath();
-      ctx.arc(0, -10.2, 9.4, Math.PI, 0);
-      ctx.lineTo(9.4, 1.8);
-      ctx.lineTo(-9.4, 1.8);
-      ctx.closePath();
-      ctx.fill();
-
-      // Peek of cozy red cushion inside doorway
-      ctx.fillStyle = '#c0392b';
-      ctx.beginPath();
-      ctx.ellipse(0, 0.8, 7.6, 2.4, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#f5cd79';
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(-4, 0.4);
-      ctx.lineTo(4, 0.4);
-      ctx.stroke();
-
-      // Pitched overhanging roof shadow under eaves
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.35)';
-      ctx.beginPath();
-      ctx.moveTo(-22, -21.5);
-      ctx.lineTo(0, -37.5);
-      ctx.lineTo(22, -21.5);
-      ctx.lineTo(20, -18.5);
-      ctx.lineTo(0, -33.5);
-      ctx.lineTo(-20, -18.5);
-      ctx.closePath();
-      ctx.fill();
-
-      // Slate-blue pitched shingle roof
-      const roofGrad = ctx.createLinearGradient(-24, -44, 24, -20);
-      roofGrad.addColorStop(0, '#5a90be');
-      roofGrad.addColorStop(0.5, '#3d709c');
-      roofGrad.addColorStop(1, '#2b5274');
-      ctx.fillStyle = roofGrad;
-      ctx.strokeStyle = '#1e3a52';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-28, -21);
-      ctx.lineTo(0, -44);
-      ctx.lineTo(28, -21);
-      ctx.lineTo(24.5, -18.5);
-      ctx.lineTo(0, -38.8);
-      ctx.lineTo(-24.5, -18.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner gable wood triangle
-      ctx.fillStyle = '#8b5122';
-      ctx.beginPath();
-      ctx.moveTo(-21, -21);
-      ctx.lineTo(0, -38.2);
-      ctx.lineTo(21, -21);
-      ctx.closePath();
-      ctx.fill();
-
-      // Cream bargeboard trim along roof edge
-      ctx.strokeStyle = '#f5ead6';
-      ctx.lineWidth = 2.0;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-25.5, -20.0);
-      ctx.lineTo(0, -41.0);
-      ctx.lineTo(25.5, -20.0);
-      ctx.stroke();
-
-      // Miniature bone nameplate mounted on the gable
-      ctx.fillStyle = '#fff5dc';
-      ctx.strokeStyle = '#6c3e1b';
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.roundRect(-5.2, -29.2, 10.4, 3.6, 1.5);
-      ctx.fill();
-      ctx.stroke();
-      [-5.2, 5.2].forEach(bx => {
-        ctx.beginPath();
-        ctx.arc(bx, -28.6, 1.6, 0, Math.PI * 2);
-        ctx.arc(bx, -26.2, 1.6, 0, Math.PI * 2);
-        ctx.fill();
+      // Arched doorway + dark cozy interior + red cushion
+      drawIsoArchedDoorway(iso, hv, zBase, 14.5, 0.165, 9.8, 0.135, 8.1, glowStrength, {
+        frameFill: '#f5ead6',
+        cushionFill: '#c0392b',
+        cushionPiping: '#f5cd79',
+        innerWarmGlow: true
       });
 
-      // Tiny warm glowing porch lantern hanging to the right of the door
-      const lx = 14.2;
-      const ly = -14.2;
-      const bulbHalo = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9);
-      bulbHalo.addColorStop(0, `rgba(255, 244, 175, ${0.85 * glowStrength})`);
-      bulbHalo.addColorStop(1, 'rgba(255, 210, 105, 0)');
-      ctx.fillStyle = bulbHalo;
-      ctx.beginPath();
-      ctx.arc(lx, ly, 9, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#2d3436';
-      ctx.fillRect(lx - 1.5, ly - 3.6, 3.0, 1.4);
-      ctx.fillStyle = '#ffeaa7';
-      ctx.beginPath();
-      ctx.arc(lx, ly - 0.8, 2.0, 0, Math.PI * 2);
-      ctx.fill();
+      // Miniature bone nameplate mounted cleanly on the front gable
+      drawIsoBonePlaque(iso, hv, 30.8, 0.088, 1.85, '#fff5dc', '#6c3e1b');
     }
+
+    // Hanging porch lantern right of the doorway when front wall is visible
+    if (iso.camV > 0.08) {
+      drawIsoWallLantern(iso, 0.22, hv + 0.035, 18.2, glowStrength, '#2d3436', '#ffeaa7', 1.9, 8.5);
+    }
+
+    // 4. True 3D Pitched Slate-Blue Shingled Roof (sorted far slope -> near slope)
+    const fasciaDrop = 2.4;
+    const drawDoghouseRoofSlope = (side: 'left' | 'right'): void => {
+      const isRight = side === 'right';
+      const eaveU = isRight ? roofOverU : -roofOverU;
+      const pts = isRight
+        ? [
+            iso.pt(eaveU, roofOverVFront, zEave),
+            iso.pt(eaveU, roofOverVBack, zEave),
+            iso.pt(0, roofOverVBack, zRidge),
+            iso.pt(0, roofOverVFront, zRidge)
+          ]
+        : [
+            iso.pt(eaveU, roofOverVBack, zEave),
+            iso.pt(eaveU, roofOverVFront, zEave),
+            iso.pt(0, roofOverVFront, zRidge),
+            iso.pt(0, roofOverVBack, zRidge)
+          ];
+      if (!iso.isVisible(pts)) return;
+
+      // Side eave fascia thickness
+      const fasciaPts = isRight
+        ? [
+            iso.pt(eaveU, roofOverVFront, zEave - fasciaDrop),
+            iso.pt(eaveU, roofOverVBack, zEave - fasciaDrop),
+            iso.pt(eaveU, roofOverVBack, zEave),
+            iso.pt(eaveU, roofOverVFront, zEave)
+          ]
+        : [
+            iso.pt(eaveU, roofOverVBack, zEave - fasciaDrop),
+            iso.pt(eaveU, roofOverVFront, zEave - fasciaDrop),
+            iso.pt(eaveU, roofOverVFront, zEave),
+            iso.pt(eaveU, roofOverVBack, zEave)
+          ];
+      if (iso.isVisible(fasciaPts)) {
+        iso.drawShadedPoly(fasciaPts, '#284a68', isRight ? 1 : -1, 0, '#1b354c', 0.9, 0.22);
+      }
+
+      const topPt = iso.pt(0, 0, zRidge);
+      const botPt = iso.pt(eaveU, 0, zEave);
+      const roofGrad = ctx.createLinearGradient(topPt.x, topPt.y, botPt.x, botPt.y);
+      roofGrad.addColorStop(0, '#5a90be');
+      roofGrad.addColorStop(0.55, '#3d709c');
+      roofGrad.addColorStop(1, '#2b5274');
+      iso.drawShadedPoly(pts, roofGrad, isRight ? 1 : -1, 0, '#1e3a52', 1.15, 0.24);
+
+      // 3D shingle rows running parallel to the ridge
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 0.85;
+      for (let r = 1; r <= 3; r++) {
+        const t = r / 4;
+        const ru = eaveU * t;
+        const rz = zRidge + (zEave - zRidge) * t;
+        const a = iso.pt(ru, roofOverVBack + 0.03, rz);
+        const b = iso.pt(ru, roofOverVFront - 0.03, rz);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    };
+
+    const farRoof: 'left' | 'right' = iso.camU >= 0 ? 'left' : 'right';
+    const nearRoof: 'left' | 'right' = iso.camU >= 0 ? 'right' : 'left';
+    drawDoghouseRoofSlope(farRoof);
+    drawDoghouseRoofSlope(nearRoof);
+
+    // Cream bargeboard trim along the visible front or back gable roof overhang
+    const drawGableBargeboard = (vEdge: number): void => {
+      const pL = iso.pt(-roofOverU, vEdge, zEave);
+      const pMid = iso.pt(0, vEdge, zRidge);
+      const pR = iso.pt(roofOverU, vEdge, zEave);
+      ctx.strokeStyle = '#1e3a52';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pL.x, pL.y + 0.8);
+      ctx.lineTo(pMid.x, pMid.y + 0.8);
+      ctx.lineTo(pR.x, pR.y + 0.8);
+      ctx.stroke();
+      ctx.strokeStyle = '#f5ead6';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(pL.x, pL.y + 0.6);
+      ctx.lineTo(pMid.x, pMid.y + 0.6);
+      ctx.lineTo(pR.x, pR.y + 0.6);
+      ctx.stroke();
+    };
+    if (iso.camV >= 0) {
+      drawGableBargeboard(roofOverVFront);
+    } else {
+      drawGableBargeboard(roofOverVBack);
+    }
+
+    // Cream ridge cap beam along roof spine
+    const rBack = iso.pt(0, roofOverVBack, zRidge + 0.4);
+    const rFront = iso.pt(0, roofOverVFront, zRidge + 0.4);
+    ctx.strokeStyle = '#1e3a52';
+    ctx.lineWidth = 3.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(rBack.x, rBack.y);
+    ctx.lineTo(rFront.x, rFront.y);
+    ctx.stroke();
+    ctx.strokeStyle = '#eef4f8';
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.moveTo(rBack.x, rBack.y);
+    ctx.lineTo(rFront.x, rFront.y);
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -11389,414 +12027,697 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const pos = gridToScreen(1.0, 1.0);
     const scale = getScale();
     const glowStrength = Math.min(1, 0.34 + weatherWeights.twilight * 0.9 + weatherWeights.rain * 0.45);
-    const cosA = Math.cos(cameraAngle);
-    const sinA = Math.sin(cameraAngle);
-    const viewingBack = (cosA + sinA) < 0;
     const palette = MANOR_COLOR_PALETTES[state.manorColor || 'classic'] || MANOR_COLOR_PALETTES.classic;
+    const iso = createIsoProjector();
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
-    // Grand soft estate ground shadow spanning the 2x2 footprint
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-    ctx.beginPath();
-    ctx.ellipse(0, 14, 62, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Flagstone & wrap-around veranda foundation
-    ctx.fillStyle = palette.foundationFill;
-    ctx.strokeStyle = palette.foundationStroke;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.roundRect(-52, 4, 104, 12, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Upper porch deck planking
-    ctx.fillStyle = palette.porchFill;
-    ctx.strokeStyle = palette.porchStroke;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.roundRect(-49, 1, 98, 7, 2.5);
-    ctx.fill();
-    ctx.stroke();
+    // 1. Grand isometric ground shadow spanning the rotated 2x2 footprint
+    const shadowPts = [
+      iso.pt(-0.82, 0.78, -1.0),
+      iso.pt(0.82, 0.78, -1.0),
+      iso.pt(0.82, -0.66, -1.0),
+      iso.pt(-0.82, -0.66, -1.0)
+    ];
+    iso.poly(shadowPts, 'rgba(0, 0, 0, 0.32)');
 
     // Warm golden ambient spill onto the front lawn
-    if (!viewingBack) {
-      const porchGlow = ctx.createRadialGradient(0, 14, 4, 0, 14, 58);
-      porchGlow.addColorStop(0, `rgba(255, 232, 152, ${0.44 * glowStrength})`);
-      porchGlow.addColorStop(0.55, `rgba(255, 206, 110, ${0.16 * glowStrength})`);
-      porchGlow.addColorStop(1, 'rgba(255, 234, 167, 0)');
-      ctx.fillStyle = porchGlow;
-      ctx.beginPath();
-      ctx.ellipse(0, 14, 58, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
+    const lawnGlowPos = iso.pt(0, 0.94, 0);
+    const porchGlow = ctx.createRadialGradient(lawnGlowPos.x, lawnGlowPos.y, 3, lawnGlowPos.x, lawnGlowPos.y, 46);
+    porchGlow.addColorStop(0, `rgba(255, 232, 152, ${0.42 * glowStrength})`);
+    porchGlow.addColorStop(0.55, `rgba(255, 206, 110, ${0.15 * glowStrength})`);
+    porchGlow.addColorStop(1, 'rgba(255, 234, 167, 0)');
+    ctx.fillStyle = porchGlow;
+    ctx.beginPath();
+    ctx.ellipse(lawnGlowPos.x, lawnGlowPos.y, 46, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helper for the 2-tier grand front porch steps (depth-sorted relative to veranda)
+    const drawFrontSteps = (): void => {
+      // Bottom step (outer)
+      iso.drawBox(-0.26, 0.26, 0.68, 0.85, 0, 2.8, {
+        sideFill: palette.porchFill,
+        topFill: palette.stepBottomFill,
+        stroke: palette.porchStroke,
+        lineWidth: 0.95,
+        maxShade: 0.2
+      });
+      // Top step (inner)
+      iso.drawBox(-0.22, 0.22, 0.64, 0.76, 2.8, 5.6, {
+        sideFill: palette.porchFill,
+        topFill: palette.stepTopFill,
+        stroke: palette.porchStroke,
+        lineWidth: 0.95,
+        maxShade: 0.2
+      });
+    };
+
+    // If viewing from behind, steps sit behind the veranda so draw them first
+    if (iso.camV < 0) {
+      drawFrontSteps();
     }
 
-    // Cozy brick chimney rising from the left roof slope + animated smoke puffs
-    const chimX = -30;
-    const chimTopY = -66;
-    ctx.fillStyle = palette.chimneyFill;
-    ctx.strokeStyle = palette.chimneyStroke;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.roundRect(chimX - 5.5, chimTopY, 11, 24, 1.5);
-    ctx.fill();
-    ctx.stroke();
-    // Brick mortar stripes & cap
-    ctx.strokeStyle = 'rgba(245, 224, 205, 0.35)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(chimX - 5, chimTopY + 6);
-    ctx.lineTo(chimX + 5, chimTopY + 6);
-    ctx.moveTo(chimX - 5, chimTopY + 12);
-    ctx.lineTo(chimX + 5, chimTopY + 12);
-    ctx.stroke();
-    ctx.fillStyle = palette.chimneyCapFill;
-    ctx.strokeStyle = palette.chimneyStroke;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(chimX - 7, chimTopY - 3, 14, 3.8, 1.2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Gentle rising chimney smoke wisps
-    for (let i = 0; i < 3; i++) {
-      const cyc = (fountainAnimPhase * 0.24 + i / 3) % 1;
-      const sx = chimX + Math.sin(cyc * Math.PI * 2 + i) * 4.5 + cyc * 5;
-      const sy = chimTopY - 6 - cyc * 24;
-      const sr = 2.6 + cyc * 4.2;
-      const sa = (1 - cyc) * 0.36;
-      ctx.fillStyle = `rgba(235, 242, 250, ${sa})`;
+    // 2. Flagstone foundation & upper wooden wrap-around veranda deck
+    iso.drawBox(-0.74, 0.74, -0.60, 0.68, 0, 4.4, {
+      sideFill: palette.foundationFill,
+      topFill: palette.foundationFill,
+      stroke: palette.foundationStroke,
+      lineWidth: 1.15,
+      maxShade: 0.22
+    });
+    const zDeck = 8.0;
+    iso.drawBox(-0.71, 0.71, -0.57, 0.64, 4.4, zDeck, {
+      sideFill: palette.porchFill,
+      topFill: palette.stepTopFill,
+      stroke: palette.porchStroke,
+      lineWidth: 1.05,
+      maxShade: 0.2
+    });
+    // Veranda deck planks
+    ctx.strokeStyle = 'rgba(42, 22, 10, 0.26)';
+    ctx.lineWidth = 0.7;
+    for (let pv = -0.46; pv <= 0.54; pv += 0.16) {
+      const a = iso.pt(-0.69, pv, zDeck);
+      const b = iso.pt(0.69, pv, zDeck);
       ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Left & Right side wing walls
-    const wingColors = viewingBack ? palette.wingBack : palette.wingFront;
-    const wingGrad = ctx.createLinearGradient(-44, -36, 44, 2);
-    wingGrad.addColorStop(0, wingColors[0]);
-    wingGrad.addColorStop(0.55, wingColors[1]);
-    wingGrad.addColorStop(1, wingColors[2]);
-    ctx.fillStyle = wingGrad;
-    ctx.strokeStyle = palette.wallStroke;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-45, -34, 90, 36.5, [2.5, 2.5, 0, 0]);
-    ctx.fill();
-    ctx.stroke();
-
-    // Clapboard siding lines across wings
-    ctx.strokeStyle = palette.clapboardStroke;
-    ctx.lineWidth = 0.85;
-    for (let py = -29; py <= -3; py += 5) {
-      ctx.beginPath();
-      ctx.moveTo(-44, py);
-      ctx.lineTo(44, py);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
 
-    // Corner pillars & decorative base wainscoting
-    ctx.fillStyle = palette.trimFill;
-    ctx.fillRect(-45.5, -34, 3.4, 36.5);
-    ctx.fillRect(42.1, -34, 3.4, 36.5);
-    ctx.fillStyle = palette.trimWainscot;
-    ctx.fillRect(-44.5, -3.2, 89, 2.6);
+    if (iso.camV >= 0) {
+      drawFrontSteps();
+    }
 
-    // Side wing multi-pane glowing windows (visible on both front & back!)
-    const drawManorWindow = (wx: number, wy: number, w: number, h: number, withFlowerBox: boolean) => {
-      const winHalo = ctx.createRadialGradient(wx, wy, 1, wx, wy, 16);
-      winHalo.addColorStop(0, `rgba(255, 236, 158, ${0.55 * glowStrength})`);
-      winHalo.addColorStop(1, 'rgba(255, 214, 112, 0)');
-      ctx.fillStyle = winHalo;
-      ctx.beginPath();
-      ctx.arc(wx, wy, 16, 0, Math.PI * 2);
-      ctx.fill();
+    // Shared architectural constants for cleanly separated 3D volumes
+    const wingOuterU = 0.66;
+    const pavHalfU = 0.30;
+    const wallHalfV = 0.46;
+    const zWingWall = 33.5;
+    const zWingEave = 31.5;
+    const zWingRidge = 44.5;
+    const wingRoofOuterU = 0.74;
+    const wingRoofHalfV = 0.54;
 
-      ctx.fillStyle = palette.doorFrameFill;
-      ctx.strokeStyle = palette.trimStroke;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(wx - w / 2 - 1.8, wy - h / 2 - 1.8, w + 3.6, h + 3.6, 2);
-      ctx.fill();
-      ctx.stroke();
+    const zPavWall = 49.0;
+    const zPavRidge = 72.0;
+    const pavRoofOverU = 0.36;
+    const pavRoofHalfV = 0.56;
+    const pavSlope = (zPavRidge - zPavWall) / pavHalfU;
+    const zPavEave = zPavRidge - pavSlope * pavRoofOverU; // ~44.4 (sits cleanly above wing ridge!)
 
-      const paneGrad = ctx.createLinearGradient(wx, wy - h / 2, wx, wy + h / 2);
-      paneGrad.addColorStop(0, '#fff7c4');
-      paneGrad.addColorStop(1, '#f6be4f');
-      ctx.fillStyle = paneGrad;
-      ctx.fillRect(wx - w / 2, wy - h / 2, w, h);
-
-      // Window muntin crossbars
-      ctx.strokeStyle = palette.muntinStroke;
-      ctx.lineWidth = 1.05;
-      ctx.beginPath();
-      ctx.moveTo(wx, wy - h / 2);
-      ctx.lineTo(wx, wy + h / 2);
-      ctx.moveTo(wx - w / 2, wy);
-      ctx.lineTo(wx + w / 2, wy);
-      ctx.stroke();
-
-      if (withFlowerBox) {
-        // Tiny wooden flower box with colorful blossoms
-        ctx.fillStyle = palette.porchFill;
-        ctx.strokeStyle = palette.porchStroke;
-        ctx.lineWidth = 0.85;
+    const drawWallSiding = (
+      uA: number,
+      vA: number,
+      uB: number,
+      vB: number,
+      zStart: number,
+      zEnd: number,
+      showWainscot = true
+    ): void => {
+      ctx.strokeStyle = palette.clapboardStroke;
+      ctx.lineWidth = 0.8;
+      for (let z = zStart + 4.8; z < zEnd - 1.5; z += 4.8) {
+        const p1 = iso.pt(uA, vA, z);
+        const p2 = iso.pt(uB, vB, z);
         ctx.beginPath();
-        ctx.roundRect(wx - w / 2 - 2.4, wy + h / 2 + 1.2, w + 4.8, 4.2, 1.2);
-        ctx.fill();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
-        const blooms = ['#ff7675', '#ffeaa7', '#fd79a8', '#55efc4'];
-        for (let b = 0; b < 4; b++) {
-          const bx = wx - w / 2 - 0.5 + b * ((w + 1) / 3);
-          ctx.fillStyle = '#2ecc71';
-          ctx.beginPath();
-          ctx.arc(bx, wy + h / 2 + 0.8, 1.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = blooms[b % blooms.length];
-          ctx.beginPath();
-          ctx.arc(bx, wy + h / 2 + 0.2, 1.25, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      }
+      if (showWainscot) {
+        const wPoly = [
+          iso.pt(uA, vA, zStart + 0.6),
+          iso.pt(uB, vB, zStart + 0.6),
+          iso.pt(uB, vB, zStart + 3.2),
+          iso.pt(uA, vA, zStart + 3.2)
+        ];
+        iso.poly(wPoly, palette.trimWainscot);
       }
     };
 
-    drawManorWindow(-32.5, -17.5, 11.5, 11.5, !viewingBack);
-    drawManorWindow(32.5, -17.5, 11.5, 11.5, !viewingBack);
+    const drawPillarStrip = (uA: number, vA: number, uB: number, vB: number, zStart: number, zEnd: number, frac: number, fill: string): void => {
+      const du = uB - uA;
+      const dv = vB - vA;
+      iso.poly(
+        [
+          iso.pt(uA, vA, zStart),
+          iso.pt(uA + du * frac, vA + dv * frac, zStart),
+          iso.pt(uA + du * frac, vA + dv * frac, zEnd),
+          iso.pt(uA, vA, zEnd)
+        ],
+        fill
+      );
+    };
 
-    // Wide lower wing roof spanning the entire 2x2 manor
-    const wideRoofGrad = ctx.createLinearGradient(-56, -54, 56, -30);
-    wideRoofGrad.addColorStop(0, palette.wideRoof[0]);
-    wideRoofGrad.addColorStop(0.5, palette.wideRoof[1]);
-    wideRoofGrad.addColorStop(1, palette.wideRoof[2]);
-    ctx.fillStyle = wideRoofGrad;
-    ctx.strokeStyle = palette.roofStroke;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.moveTo(-55, -31.5);
-    ctx.lineTo(-34, -52);
-    ctx.lineTo(34, -52);
-    ctx.lineTo(55, -31.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Brick chimney + animated rising smoke wisps (positioned on the Left Wing roof!)
+    const drawChimney = (): void => {
+      const cU0 = -0.59;
+      const cU1 = -0.47;
+      const cV0 = -0.19;
+      const cV1 = -0.06;
+      const cZ0 = 38.0;
+      const cZ1 = 65.5;
+      iso.drawBox(cU0, cU1, cV0, cV1, cZ0, cZ1, {
+        sideFill: palette.chimneyFill,
+        topFill: palette.chimneyStroke,
+        stroke: palette.chimneyStroke,
+        lineWidth: 1.0,
+        maxShade: 0.22
+      });
 
-    // Subtle shingle rows along side roof slopes
-    ctx.strokeStyle = palette.roofShingleHighlight;
-    ctx.lineWidth = 0.85;
-    for (let row = 0; row < 3; row++) {
-      const y = -36 - row * 5;
-      const inset = row * 6.2;
-      ctx.beginPath();
-      ctx.moveTo(-49 + inset, y);
-      ctx.lineTo(49 - inset, y);
-      ctx.stroke();
-    }
+      // Brick mortar lines on visible chimney faces
+      ctx.strokeStyle = 'rgba(245, 224, 205, 0.32)';
+      ctx.lineWidth = 0.75;
+      const drawMortar = (uA: number, vA: number, uB: number, vB: number): void => {
+        for (let mz = 47; mz <= 62; mz += 5) {
+          const p1 = iso.pt(uA, vA, mz);
+          const p2 = iso.pt(uB, vB, mz);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+      };
+      if (iso.camV > 0) drawMortar(cU0, cV1, cU1, cV1);
+      else drawMortar(cU1, cV0, cU0, cV0);
+      if (iso.camU > 0) drawMortar(cU1, cV1, cU1, cV0);
+      else drawMortar(cU0, cV0, cU0, cV1);
 
-    // Center projecting 2-story Grand Pavilion
-    const pavColors = viewingBack ? palette.pavBack : palette.pavFront;
-    const pavGrad = ctx.createLinearGradient(-22, -48, 22, 4);
-    pavGrad.addColorStop(0, pavColors[0]);
-    pavGrad.addColorStop(0.55, pavColors[1]);
-    pavGrad.addColorStop(1, pavColors[2]);
-    ctx.fillStyle = pavGrad;
-    ctx.strokeStyle = palette.wallStroke;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-22, -45, 44, 48.5, [2, 2, 0, 0]);
-    ctx.fill();
-    ctx.stroke();
+      // Overhanging stone chimney cap
+      iso.drawBox(cU0 - 0.025, cU1 + 0.025, cV0 - 0.025, cV1 + 0.025, cZ1, cZ1 + 3.0, {
+        sideFill: palette.chimneyCapFill,
+        topFill: palette.chimneyCapFill,
+        stroke: palette.chimneyStroke,
+        lineWidth: 0.95,
+        maxShade: 0.16
+      });
 
-    // Center pavilion clapboard lines & columns
-    ctx.strokeStyle = palette.clapboardStroke;
-    ctx.lineWidth = 0.85;
-    for (let py = -40; py <= -2; py += 5) {
-      ctx.beginPath();
-      ctx.moveTo(-21, py);
-      ctx.lineTo(21, py);
-      ctx.stroke();
-    }
-    ctx.fillStyle = palette.doorFrameFill;
-    ctx.fillRect(-22.8, -44.5, 3.6, 48);
-    ctx.fillRect(19.2, -44.5, 3.6, 48);
+      // Gentle rising chimney smoke wisps anchored at the true 3D chimney flue top
+      const flueTop = iso.pt((cU0 + cU1) * 0.5, (cV0 + cV1) * 0.5, cZ1 + 3.5);
+      for (let i = 0; i < 3; i++) {
+        const cyc = (fountainAnimPhase * 0.24 + i / 3) % 1;
+        const sx = flueTop.x + Math.sin(cyc * Math.PI * 2 + i) * 4.2 + cyc * 4.8;
+        const sy = flueTop.y - 3 - cyc * 23;
+        const sr = 2.5 + cyc * 4.0;
+        const sa = (1 - cyc) * 0.35;
+        ctx.fillStyle = `rgba(235, 242, 250, ${sa})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
 
-    if (viewingBack) {
-      // Grand rear stained-glass dormer window
-      drawManorWindow(0, -24, 16, 15, false);
+    // Wing drawer (Left or Right wing: walls + windows + hipped wing roof)
+    const drawManorWing = (side: 'left' | 'right'): void => {
+      const isRight = side === 'right';
+      const u0 = isRight ? pavHalfU : -wingOuterU;
+      const u1 = isRight ? wingOuterU : -pavHalfU;
+      const winCenterU = isRight ? (pavHalfU + wingOuterU) * 0.5 : -(pavHalfU + wingOuterU) * 0.5;
+
+      // Front wall of wing (+v)
+      const wFront = [
+        iso.pt(u0, wallHalfV, zDeck),
+        iso.pt(u1, wallHalfV, zDeck),
+        iso.pt(u1, wallHalfV, zWingWall),
+        iso.pt(u0, wallHalfV, zWingWall)
+      ];
+      if (iso.isVisible(wFront)) {
+        iso.drawShadedPoly(wFront, palette.wingFront[1], 0, 1, palette.wallStroke, 1.05, 0.18);
+        drawWallSiding(u0, wallHalfV, u1, wallHalfV, zDeck, zWingWall);
+        if (isRight) {
+          drawPillarStrip(u1, wallHalfV, u0, wallHalfV, zDeck, zWingWall, 0.12, palette.trimFill);
+        } else {
+          drawPillarStrip(u0, wallHalfV, u1, wallHalfV, zDeck, zWingWall, 0.12, palette.trimFill);
+        }
+        drawIsoWallWindow(iso, winCenterU, wallHalfV, 1, 0, 0, 1, 0.095, 21.2, 5.2, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.trimStroke,
+          muntinStroke: palette.muntinStroke,
+          withFlowerBox: true,
+          boxFill: palette.porchFill,
+          boxStroke: palette.porchStroke,
+          haloRadius: 13.5
+        });
+      }
+
+      // Back wall of wing (-v)
+      const wBack = [
+        iso.pt(u1, -wallHalfV, zDeck),
+        iso.pt(u0, -wallHalfV, zDeck),
+        iso.pt(u0, -wallHalfV, zWingWall),
+        iso.pt(u1, -wallHalfV, zWingWall)
+      ];
+      if (iso.isVisible(wBack)) {
+        iso.drawShadedPoly(wBack, palette.wingBack[1], 0, -1, palette.wallStroke, 1.05, 0.18);
+        drawWallSiding(u1, -wallHalfV, u0, -wallHalfV, zDeck, zWingWall);
+        if (isRight) {
+          drawPillarStrip(u1, -wallHalfV, u0, -wallHalfV, zDeck, zWingWall, 0.12, palette.trimFill);
+        } else {
+          drawPillarStrip(u0, -wallHalfV, u1, -wallHalfV, zDeck, zWingWall, 0.12, palette.trimFill);
+        }
+        drawIsoWallWindow(iso, winCenterU, -wallHalfV, -1, 0, 0, -1, 0.095, 21.2, 5.2, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.trimStroke,
+          muntinStroke: palette.muntinStroke,
+          withFlowerBox: false,
+          haloRadius: 13
+        });
+      }
+
+      // Outer end wall of wing (+u for right wing, -u for left wing)
+      const outerU = isRight ? wingOuterU : -wingOuterU;
+      const wOuter = isRight
+        ? [
+            iso.pt(outerU, wallHalfV, zDeck),
+            iso.pt(outerU, -wallHalfV, zDeck),
+            iso.pt(outerU, -wallHalfV, zWingWall),
+            iso.pt(outerU, wallHalfV, zWingWall)
+          ]
+        : [
+            iso.pt(outerU, -wallHalfV, zDeck),
+            iso.pt(outerU, wallHalfV, zDeck),
+            iso.pt(outerU, wallHalfV, zWingWall),
+            iso.pt(outerU, -wallHalfV, zWingWall)
+          ];
+      if (iso.isVisible(wOuter)) {
+        iso.drawShadedPoly(wOuter, palette.wingFront[1], isRight ? 1 : -1, 0, palette.wallStroke, 1.05, 0.2);
+        if (isRight) {
+          drawWallSiding(outerU, wallHalfV, outerU, -wallHalfV, zDeck, zWingWall);
+          drawPillarStrip(outerU, wallHalfV, outerU, -wallHalfV, zDeck, zWingWall, 0.08, palette.trimFill);
+          drawPillarStrip(outerU, -wallHalfV, outerU, wallHalfV, zDeck, zWingWall, 0.08, palette.trimFill);
+        } else {
+          drawWallSiding(outerU, -wallHalfV, outerU, wallHalfV, zDeck, zWingWall);
+          drawPillarStrip(outerU, -wallHalfV, outerU, wallHalfV, zDeck, zWingWall, 0.08, palette.trimFill);
+          drawPillarStrip(outerU, wallHalfV, outerU, -wallHalfV, zDeck, zWingWall, 0.08, palette.trimFill);
+        }
+        // Rich manor side-elevation double window with flower box!
+        drawIsoWallWindow(
+          iso,
+          outerU,
+          0,
+          0,
+          isRight ? -1 : 1,
+          isRight ? 1 : -1,
+          0,
+          0.145,
+          21.4,
+          5.6,
+          glowStrength,
+          {
+            frameFill: palette.doorFrameFill,
+            frameStroke: palette.trimStroke,
+            muntinStroke: palette.muntinStroke,
+            withFlowerBox: true,
+            boxFill: palette.porchFill,
+            boxStroke: palette.porchStroke,
+            haloRadius: 14.5
+          }
+        );
+      }
+
+      // Hipped Wing Roof (3 visible-capable exterior faces: front slope, back slope, outer hip triangle)
+      const rOuterU = isRight ? wingRoofOuterU : -wingRoofOuterU;
+      const rInnerU = isRight ? pavHalfU - 0.02 : -pavHalfU + 0.02;
+      const rHipU = isRight ? 0.44 : -0.44;
+
+      const wingRoofFaces: Array<{
+        pts: IsoVec2[];
+        nu: number;
+        nv: number;
+        d: number;
+        shingle?: { uA0: number; vA0: number; uB0: number; vB0: number; uA1: number; vA1: number; uB1: number; vB1: number };
+      }> = [];
+
+      // Front roof slope (+v)
+      const fPts = isRight
+        ? [
+            iso.pt(rInnerU, wingRoofHalfV, zWingEave),
+            iso.pt(rOuterU, wingRoofHalfV, zWingEave),
+            iso.pt(rHipU, 0, zWingRidge),
+            iso.pt(rInnerU, 0, zWingRidge)
+          ]
+        : [
+            iso.pt(rOuterU, wingRoofHalfV, zWingEave),
+            iso.pt(rInnerU, wingRoofHalfV, zWingEave),
+            iso.pt(rInnerU, 0, zWingRidge),
+            iso.pt(rHipU, 0, zWingRidge)
+          ];
+      wingRoofFaces.push({
+        pts: fPts,
+        nu: 0,
+        nv: 1,
+        d: iso.depth((rInnerU + rOuterU) * 0.5, wingRoofHalfV * 0.5),
+        shingle: {
+          uA0: isRight ? rInnerU : rOuterU,
+          vA0: wingRoofHalfV,
+          uB0: isRight ? rOuterU : rInnerU,
+          vB0: wingRoofHalfV,
+          uA1: isRight ? rInnerU : rHipU,
+          vA1: 0,
+          uB1: isRight ? rHipU : rInnerU,
+          vB1: 0
+        }
+      });
+
+      // Back roof slope (-v)
+      const bPts = isRight
+        ? [
+            iso.pt(rOuterU, -wingRoofHalfV, zWingEave),
+            iso.pt(rInnerU, -wingRoofHalfV, zWingEave),
+            iso.pt(rInnerU, 0, zWingRidge),
+            iso.pt(rHipU, 0, zWingRidge)
+          ]
+        : [
+            iso.pt(rInnerU, -wingRoofHalfV, zWingEave),
+            iso.pt(rOuterU, -wingRoofHalfV, zWingEave),
+            iso.pt(rHipU, 0, zWingRidge),
+            iso.pt(rInnerU, 0, zWingRidge)
+          ];
+      wingRoofFaces.push({
+        pts: bPts,
+        nu: 0,
+        nv: -1,
+        d: iso.depth((rInnerU + rOuterU) * 0.5, -wingRoofHalfV * 0.5),
+        shingle: {
+          uA0: isRight ? rOuterU : rInnerU,
+          vA0: -wingRoofHalfV,
+          uB0: isRight ? rInnerU : rOuterU,
+          vB0: -wingRoofHalfV,
+          uA1: isRight ? rHipU : rInnerU,
+          vA1: 0,
+          uB1: isRight ? rInnerU : rHipU,
+          vB1: 0
+        }
+      });
+
+      // Outer hip triangle (+u or -u)
+      const hipPts = isRight
+        ? [
+            iso.pt(rOuterU, wingRoofHalfV, zWingEave),
+            iso.pt(rOuterU, -wingRoofHalfV, zWingEave),
+            iso.pt(rHipU, 0, zWingRidge)
+          ]
+        : [
+            iso.pt(rOuterU, -wingRoofHalfV, zWingEave),
+            iso.pt(rOuterU, wingRoofHalfV, zWingEave),
+            iso.pt(rHipU, 0, zWingRidge)
+          ];
+      wingRoofFaces.push({
+        pts: hipPts,
+        nu: isRight ? 1 : -1,
+        nv: 0,
+        d: iso.depth((rOuterU * 2 + rHipU) / 3, 0)
+      });
+
+      wingRoofFaces.sort((a, b) => a.d - b.d);
+      wingRoofFaces.forEach(face => {
+        if (!iso.isVisible(face.pts)) return;
+        const pTop = iso.pt(rHipU, 0, zWingRidge);
+        const pBot = iso.pt(rOuterU, face.nv !== 0 ? face.nv * wingRoofHalfV : 0, zWingEave);
+        const rg = ctx.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
+        rg.addColorStop(0, palette.wideRoof[0]);
+        rg.addColorStop(0.55, palette.wideRoof[1]);
+        rg.addColorStop(1, palette.wideRoof[2]);
+        iso.drawShadedPoly(face.pts, rg, face.nu, face.nv, palette.roofStroke, 1.1, 0.22);
+
+        if (face.shingle) {
+          const sh = face.shingle;
+          ctx.strokeStyle = palette.roofShingleHighlight;
+          ctx.lineWidth = 0.8;
+          for (let row = 1; row <= 2; row++) {
+            const t = row / 3;
+            const z = zWingEave + (zWingRidge - zWingEave) * t;
+            const p1 = iso.pt(sh.uA0 + (sh.uA1 - sh.uA0) * t, sh.vA0 + (sh.vA1 - sh.vA0) * t, z);
+            const p2 = iso.pt(sh.uB0 + (sh.uB1 - sh.uB0) * t, sh.vB0 + (sh.vB1 - sh.vB0) * t, z);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+      });
+    };
+
+    // Center 2-Story Grand Pavilion Walls + Doorway / Rear Dormer + Gables
+    const drawCenterPavilionWalls = (): void => {
+      // Side walls of upper/lower center pavilion (+u and -u)
+      const pRight = [
+        iso.pt(pavHalfU, wallHalfV, zDeck),
+        iso.pt(pavHalfU, -wallHalfV, zDeck),
+        iso.pt(pavHalfU, -wallHalfV, zPavWall),
+        iso.pt(pavHalfU, wallHalfV, zPavWall)
+      ];
+      if (iso.isVisible(pRight)) {
+        iso.drawShadedPoly(pRight, palette.pavFront[1], 1, 0, palette.wallStroke, 1.05, 0.2);
+        drawWallSiding(pavHalfU, wallHalfV, pavHalfU, -wallHalfV, zDeck, zPavWall, false);
+      }
+      const pLeft = [
+        iso.pt(-pavHalfU, -wallHalfV, zDeck),
+        iso.pt(-pavHalfU, wallHalfV, zDeck),
+        iso.pt(-pavHalfU, wallHalfV, zPavWall),
+        iso.pt(-pavHalfU, -wallHalfV, zPavWall)
+      ];
+      if (iso.isVisible(pLeft)) {
+        iso.drawShadedPoly(pLeft, palette.pavFront[1], -1, 0, palette.wallStroke, 1.05, 0.2);
+        drawWallSiding(-pavHalfU, -wallHalfV, -pavHalfU, wallHalfV, zDeck, zPavWall, false);
+      }
+
+      // Back wall of Center Pavilion (-v) + Rear Stained-Glass Dormer + Rear Gable
+      const pBack = [
+        iso.pt(pavHalfU, -wallHalfV, zDeck),
+        iso.pt(-pavHalfU, -wallHalfV, zDeck),
+        iso.pt(-pavHalfU, -wallHalfV, zPavWall),
+        iso.pt(pavHalfU, -wallHalfV, zPavWall)
+      ];
+      if (iso.isVisible(pBack)) {
+        iso.drawShadedPoly(pBack, palette.pavBack[1], 0, -1, palette.wallStroke, 1.1, 0.18);
+        drawWallSiding(pavHalfU, -wallHalfV, -pavHalfU, -wallHalfV, zDeck, zPavWall);
+        drawPillarStrip(pavHalfU, -wallHalfV, -pavHalfU, -wallHalfV, zDeck, zPavWall, 0.09, palette.doorFrameFill);
+        drawPillarStrip(-pavHalfU, -wallHalfV, pavHalfU, -wallHalfV, zDeck, zPavWall, 0.09, palette.doorFrameFill);
+
+        // Rear gable triangle
+        const backGable = [
+          iso.pt(pavHalfU, -wallHalfV, zPavWall - 0.3),
+          iso.pt(-pavHalfU, -wallHalfV, zPavWall - 0.3),
+          iso.pt(0, -wallHalfV, zPavRidge)
+        ];
+        iso.drawShadedPoly(backGable, palette.gableBack, 0, -1, palette.wallStroke, 0.9, 0.18);
+
+        // Grand rear stained-glass window
+        drawIsoWallWindow(iso, 0, -wallHalfV, -1, 0, 0, -1, 0.125, 25.5, 7.2, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.trimStroke,
+          muntinStroke: palette.muntinStroke,
+          withFlowerBox: false,
+          haloRadius: 16
+        });
+
+        // Second-story rear round oculus window
+        drawIsoRoundWindow(iso, 0, -wallHalfV, -1, 0, 0, -1, 0.078, 55.8, 4.6, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.trimStroke,
+          muntinStroke: palette.muntinStroke,
+          haloRadius: 11
+        });
+      }
+
+      // Front wall of Center Pavilion (+v) + Grand Arched Entrance + Lanterns + Gilded Bone + Oculus
+      const pFront = [
+        iso.pt(-pavHalfU, wallHalfV, zDeck),
+        iso.pt(pavHalfU, wallHalfV, zDeck),
+        iso.pt(pavHalfU, wallHalfV, zPavWall),
+        iso.pt(-pavHalfU, wallHalfV, zPavWall)
+      ];
+      if (iso.isVisible(pFront)) {
+        iso.drawShadedPoly(pFront, palette.pavFront[1], 0, 1, palette.wallStroke, 1.1, 0.16);
+        drawWallSiding(-pavHalfU, wallHalfV, pavHalfU, wallHalfV, zDeck, zPavWall);
+        drawPillarStrip(-pavHalfU, wallHalfV, pavHalfU, wallHalfV, zDeck, zPavWall, 0.09, palette.doorFrameFill);
+        drawPillarStrip(pavHalfU, wallHalfV, -pavHalfU, wallHalfV, zDeck, zPavWall, 0.09, palette.doorFrameFill);
+
+        // Front gable pediment triangle
+        const frontGable = [
+          iso.pt(-pavHalfU, wallHalfV, zPavWall - 0.3),
+          iso.pt(pavHalfU, wallHalfV, zPavWall - 0.3),
+          iso.pt(0, wallHalfV, zPavRidge)
+        ];
+        iso.drawShadedPoly(frontGable, palette.gableFront, 0, 1, palette.wallStroke, 0.9, 0.16);
+
+        // Grand arched doorway with warm inner glow & plush bed
+        drawIsoArchedDoorway(iso, wallHalfV, zDeck, 21.8, 0.185, 11.8, 0.152, 9.8, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.doorFrameStroke,
+          cushionFill: palette.cushionFill,
+          cushionPiping: '#ffd55a',
+          innerWarmGlow: true
+        });
+
+        // Twin glowing brass porch lanterns flanking the grand entrance
+        if (iso.camV > 0.12) {
+          [-0.225, 0.225].forEach(lu => {
+            drawIsoWallLantern(iso, lu, wallHalfV + 0.035, 25.0, glowStrength, '#c88a1e', '#fff2a8', 2.15, 9.8);
+          });
+        }
+
+        // Gilded royal bone nameplate mounted below the upper gable
+        drawIsoBonePlaque(iso, wallHalfV, 43.2, 0.115, 2.2, '#ffd55a', '#6c3e1b');
+
+        // Second-story glowing round oculus dormer window in upper gable
+        drawIsoRoundWindow(iso, 0, wallHalfV, 1, 0, 0, 1, 0.078, 55.8, 4.6, glowStrength, {
+          frameFill: palette.doorFrameFill,
+          frameStroke: palette.trimStroke,
+          muntinStroke: palette.muntinStroke,
+          haloRadius: 11.5
+        });
+      }
+    };
+
+    // 3. Draw Left Wing, Center Pavilion Walls, and Right Wing in exact back-to-front order along u
+    if (iso.camU >= 0) {
+      drawManorWing('left');
+      drawChimney();
+      drawCenterPavilionWalls();
+      drawManorWing('right');
     } else {
-      // Grand arched doorway frame
-      ctx.fillStyle = palette.doorFrameFill;
-      ctx.strokeStyle = palette.doorFrameStroke;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, -14.5, 14.2, Math.PI, 0);
-      ctx.lineTo(14.2, 3.5);
-      ctx.lineTo(-14.2, 3.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Deep cozy manor interior with warm inner glow
-      ctx.fillStyle = '#24140c';
-      ctx.beginPath();
-      ctx.arc(0, -14.2, 11.8, Math.PI, 0);
-      ctx.lineTo(11.8, 3.5);
-      ctx.lineTo(-11.8, 3.5);
-      ctx.closePath();
-      ctx.fill();
-
-      const innerWarm = ctx.createRadialGradient(0, -6, 1, 0, -6, 12);
-      innerWarm.addColorStop(0, `rgba(255, 200, 108, ${0.32 * glowStrength})`);
-      innerWarm.addColorStop(1, 'rgba(36, 20, 12, 0)');
-      ctx.fillStyle = innerWarm;
-      ctx.fillRect(-11.5, -24, 23, 27);
-
-      // Plush pillow bed inside doorway with golden piping
-      ctx.fillStyle = palette.cushionFill;
-      ctx.beginPath();
-      ctx.ellipse(0, 2.2, 10.2, 3.4, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffd55a';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(-6.5, 1.4);
-      ctx.lineTo(6.5, 1.4);
-      ctx.stroke();
-
-      // Front porch steps leading onto the grass
-      ctx.fillStyle = palette.stepTopFill;
-      ctx.strokeStyle = palette.porchStroke;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(-16.5, 4.5, 33, 4.4, 1.5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = palette.stepBottomFill;
-      ctx.beginPath();
-      ctx.roundRect(-19, 8.6, 38, 4.2, 1.5);
-      ctx.fill();
-      ctx.stroke();
-
-      // Twin glowing brass porch lanterns flanking the grand entrance
-      [-17.2, 17.2].forEach(lx => {
-        const ly = -18.5;
-        const lHalo = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 10.5);
-        lHalo.addColorStop(0, `rgba(255, 245, 180, ${0.9 * glowStrength})`);
-        lHalo.addColorStop(1, 'rgba(255, 210, 105, 0)');
-        ctx.fillStyle = lHalo;
-        ctx.beginPath();
-        ctx.arc(lx, ly, 10.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#c88a1e';
-        ctx.fillRect(lx - 1.8, ly - 4.2, 3.6, 1.6);
-        ctx.fillStyle = '#fff2a8';
-        ctx.beginPath();
-        ctx.arc(lx, ly - 0.8, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      drawManorWing('right');
+      drawCenterPavilionWalls();
+      drawManorWing('left');
     }
 
-    // Tall central pitched grand manor gable roof
-    const mainRoofGrad = ctx.createLinearGradient(-32, -74, 32, -40);
-    mainRoofGrad.addColorStop(0, palette.mainRoof[0]);
-    mainRoofGrad.addColorStop(0.5, palette.mainRoof[1]);
-    mainRoofGrad.addColorStop(1, palette.mainRoof[2]);
-    ctx.fillStyle = mainRoofGrad;
-    ctx.strokeStyle = palette.roofStroke;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(-33, -42);
-    ctx.lineTo(0, -74);
-    ctx.lineTo(33, -42);
-    ctx.lineTo(28.5, -39);
-    ctx.lineTo(0, -67.5);
-    ctx.lineTo(-28.5, -39);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // 4. Tall Central Grand Manor Cross-Gable Roof (sits strictly above wing roofs!)
+    const pavFasciaDrop = 2.6;
+    const drawPavilionRoofSlope = (side: 'left' | 'right'): void => {
+      const isRight = side === 'right';
+      const eaveU = isRight ? pavRoofOverU : -pavRoofOverU;
+      const pts = isRight
+        ? [
+            iso.pt(eaveU, pavRoofHalfV, zPavEave),
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave),
+            iso.pt(0, -pavRoofHalfV, zPavRidge),
+            iso.pt(0, pavRoofHalfV, zPavRidge)
+          ]
+        : [
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave),
+            iso.pt(eaveU, pavRoofHalfV, zPavEave),
+            iso.pt(0, pavRoofHalfV, zPavRidge),
+            iso.pt(0, -pavRoofHalfV, zPavRidge)
+          ];
+      if (!iso.isVisible(pts)) return;
 
-    // Inner gable pediment triangle
-    ctx.fillStyle = viewingBack ? palette.gableBack : palette.gableFront;
-    ctx.beginPath();
-    ctx.moveTo(-25, -42);
-    ctx.lineTo(0, -66.8);
-    ctx.lineTo(25, -42);
-    ctx.closePath();
-    ctx.fill();
+      // Eave fascia
+      const fascia = isRight
+        ? [
+            iso.pt(eaveU, pavRoofHalfV, zPavEave - pavFasciaDrop),
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave - pavFasciaDrop),
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave),
+            iso.pt(eaveU, pavRoofHalfV, zPavEave)
+          ]
+        : [
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave - pavFasciaDrop),
+            iso.pt(eaveU, pavRoofHalfV, zPavEave - pavFasciaDrop),
+            iso.pt(eaveU, pavRoofHalfV, zPavEave),
+            iso.pt(eaveU, -pavRoofHalfV, zPavEave)
+          ];
+      if (iso.isVisible(fascia)) {
+        iso.drawShadedPoly(fascia, palette.mainRoof[2], isRight ? 1 : -1, 0, palette.roofStroke, 0.95, 0.22);
+      }
 
-    // Decorative bargeboard trim along the main peak
-    ctx.strokeStyle = palette.doorFrameFill;
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-30.5, -40.8);
-    ctx.lineTo(0, -70.4);
-    ctx.lineTo(30.5, -40.8);
-    ctx.stroke();
+      const pTop = iso.pt(0, 0, zPavRidge);
+      const pBot = iso.pt(eaveU, 0, zPavEave);
+      const mg = ctx.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
+      mg.addColorStop(0, palette.mainRoof[0]);
+      mg.addColorStop(0.55, palette.mainRoof[1]);
+      mg.addColorStop(1, palette.mainRoof[2]);
+      iso.drawShadedPoly(pts, mg, isRight ? 1 : -1, 0, palette.roofStroke, 1.2, 0.22);
 
-    // Second-story glowing round oculus dormer window in upper gable
-    ctx.fillStyle = palette.doorFrameFill;
-    ctx.strokeStyle = palette.trimStroke;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, -53.5, 6.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#ffeaa7';
-    ctx.beginPath();
-    ctx.arc(0, -53.5, 4.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = palette.muntinStroke;
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(0, -58);
-    ctx.lineTo(0, -49);
-    ctx.moveTo(-4.5, -53.5);
-    ctx.lineTo(4.5, -53.5);
-    ctx.stroke();
-
-    // Gilded royal bone nameplate mounted below the upper gable (front view)
-    if (!viewingBack) {
-      ctx.fillStyle = '#ffd55a';
-      ctx.strokeStyle = '#6c3e1b';
+      // Subtle shingle rows
+      ctx.strokeStyle = palette.roofShingleHighlight;
       ctx.lineWidth = 0.85;
-      ctx.beginPath();
-      ctx.roundRect(-7.4, -40.8, 14.8, 4.6, 1.8);
-      ctx.fill();
-      ctx.stroke();
-      [-7.4, 7.4].forEach(bx => {
+      for (let r = 1; r <= 3; r++) {
+        const t = r / 4;
+        const ru = eaveU * t;
+        const rz = zPavRidge + (zPavEave - zPavRidge) * t;
+        const a = iso.pt(ru, -pavRoofHalfV + 0.04, rz);
+        const b = iso.pt(ru, pavRoofHalfV - 0.04, rz);
         ctx.beginPath();
-        ctx.arc(bx, -40.0, 2.0, 0, Math.PI * 2);
-        ctx.arc(bx, -37.0, 2.0, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    };
 
-    // Gleaming 24k gold roof spire & miniature paw finial crowning the peak
+    const farPavSlope: 'left' | 'right' = iso.camU >= 0 ? 'left' : 'right';
+    const nearPavSlope: 'left' | 'right' = iso.camU >= 0 ? 'right' : 'left';
+    drawPavilionRoofSlope(farPavSlope);
+    drawPavilionRoofSlope(nearPavSlope);
+
+    // Decorative cream bargeboard along the visible front or back main gable peak
+    const vBarge = iso.camV >= 0 ? pavRoofHalfV : -pavRoofHalfV;
+    const bL = iso.pt(-pavRoofOverU, vBarge, zPavEave);
+    const bMid = iso.pt(0, vBarge, zPavRidge);
+    const bR = iso.pt(pavRoofOverU, vBarge, zPavEave);
+    ctx.strokeStyle = palette.roofStroke;
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bL.x, bL.y + 0.9);
+    ctx.lineTo(bMid.x, bMid.y + 0.9);
+    ctx.lineTo(bR.x, bR.y + 0.9);
+    ctx.stroke();
+    ctx.strokeStyle = palette.doorFrameFill;
+    ctx.lineWidth = 2.15;
+    ctx.beginPath();
+    ctx.moveTo(bL.x, bL.y + 0.7);
+    ctx.lineTo(bMid.x, bMid.y + 0.7);
+    ctx.lineTo(bR.x, bR.y + 0.7);
+    ctx.stroke();
+
+    // Main ridge beam
+    const prBack = iso.pt(0, -pavRoofHalfV, zPavRidge + 0.4);
+    const prFront = iso.pt(0, pavRoofHalfV, zPavRidge + 0.4);
+    ctx.strokeStyle = palette.roofStroke;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(prBack.x, prBack.y);
+    ctx.lineTo(prFront.x, prFront.y);
+    ctx.stroke();
+    ctx.strokeStyle = palette.doorFrameFill;
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.moveTo(prBack.x, prBack.y);
+    ctx.lineTo(prFront.x, prFront.y);
+    ctx.stroke();
+
+    // Gleaming 24k gold roof spire & miniature orb crowning the exact 3D peak center
+    const spireBase = iso.pt(0, 0, zPavRidge + 0.2);
+    const spireTip = iso.pt(0, 0, zPavRidge + 11.5);
     ctx.strokeStyle = '#7c440e';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(0, -72.5);
-    ctx.lineTo(0, -83.5);
+    ctx.moveTo(spireBase.x, spireBase.y);
+    ctx.lineTo(spireTip.x, spireTip.y);
     ctx.stroke();
     ctx.strokeStyle = '#ffe169';
     ctx.lineWidth = 1.3;
     ctx.stroke();
 
-    // Golden orb + tiny twinkling sparkle on spire tip
     ctx.fillStyle = '#ffd55a';
     ctx.strokeStyle = '#7c440e';
     ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(0, -84.5, 3.1, 0, Math.PI * 2);
+    ctx.arc(spireTip.x, spireTip.y - 1.0, 3.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     const spireGlint = 0.5 + 0.5 * Math.sin(fountainAnimPhase * 1.4);
-    drawMiniSparkle(0, -86.5, 2.2 + spireGlint * 1.6, '#fff9c4', 0.45 + spireGlint * 0.5);
+    drawMiniSparkle(spireTip.x, spireTip.y - 3.0, 2.2 + spireGlint * 1.6, '#fff9c4', 0.45 + spireGlint * 0.5);
+
+    // If viewing from the Left side (camU < 0), chimney stands in front of the center roof
+    if (iso.camU < 0) {
+      drawChimney();
+    }
 
     ctx.restore();
   }
@@ -16522,8 +17443,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           duck.vz = 68 + Math.random() * 18;
           duck.squash = 0.26;
           duck.wobble = 0.55;
-          if (Math.abs(dx - dy) > 0.05) {
-            duck.facingRight = (dx - dy) >= 0;
+          const duckLaunchScreenX = getGridVectorScreenX(dx, dy);
+          if (Math.abs(duckLaunchScreenX) > 0.05) {
+            duck.facingRight = duckLaunchScreenX >= 0;
           }
           duck.isMoved = true;
           duck.ricochetCount = 0;
@@ -16866,8 +17788,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         duck.squash = Math.max(duck.squash, 0.30);
         duck.wobble = Math.max(duck.wobble, 0.62);
         duck.quackPhase += 1.4;
-        if (Math.abs(duck.vx - duck.vy) > 0.05) {
-          duck.facingRight = (duck.vx - duck.vy) >= 0;
+        const duckImpactScreenX = getGridVectorScreenX(duck.vx, duck.vy);
+        if (Math.abs(duckImpactScreenX) > 0.05) {
+          duck.facingRight = duckImpactScreenX >= 0;
         }
         duck.isMoved = true;
       };
@@ -17296,8 +18219,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           duck.squash = Math.max(duck.squash, Math.min(0.38, 0.22 + impactSpeed * 0.04));
           duck.wobble = Math.max(duck.wobble, Math.min(0.85, 0.50 + impactSpeed * 0.08));
           duck.vz = Math.max(duck.vz, 48 + Math.min(34, impactSpeed * 6));
-          if (Math.abs(duck.vx - duck.vy) > 0.05) {
-            duck.facingRight = (duck.vx - duck.vy) >= 0;
+          const duckRicochetScreenX = getGridVectorScreenX(duck.vx, duck.vy);
+          if (Math.abs(duckRicochetScreenX) > 0.05) {
+            duck.facingRight = duckRicochetScreenX >= 0;
           }
 
           if (duck.soundCooldown <= 0) {
@@ -17412,8 +18336,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
 
           const curSpeed = Math.hypot(duck.vx, duck.vy);
-          if (curSpeed > 0.35 && Math.abs(duck.vx - duck.vy) > 0.08) {
-            duck.facingRight = (duck.vx - duck.vy) >= 0;
+          const duckMoveScreenX = getGridVectorScreenX(duck.vx, duck.vy);
+          if (curSpeed > 0.35 && Math.abs(duckMoveScreenX) > 0.08) {
+            duck.facingRight = duckMoveScreenX >= 0;
           }
           if (curSpeed > 0.6) {
             duck.wobble = Math.max(duck.wobble, Math.min(0.45, curSpeed * 0.09));

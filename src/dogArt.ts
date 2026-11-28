@@ -45,14 +45,14 @@ export function shadeHex(hex: string, amount: number): string {
     return `rgb(${nr}, ${ng}, ${nb})`;
   }
   const f = 1 + amount;
-  // Blend gently toward deep warm indigo-brown shadow instead of flat black
-  const nr = clampByte(r * f + 14 * -amount * 0.45);
-  const ng = clampByte(g * f + 10 * -amount * 0.45);
-  const nb = clampByte(b * f + 22 * -amount * 0.55);
+  // Blend gently toward deep warm espresso-umber shadow matching the park's isometric lighting
+  const nr = clampByte(r * f + 22 * -amount * 0.34);
+  const ng = clampByte(g * f + 12 * -amount * 0.32);
+  const nb = clampByte(b * f + 9 * -amount * 0.28);
   return `rgb(${nr}, ${ng}, ${nb})`;
 }
 
-const SOFT_OUTLINE = 'rgba(24, 18, 30, 0.28)';
+const SOFT_OUTLINE = 'rgba(42, 22, 12, 0.56)';
 
 function fillShadedEllipse(
   c: CanvasRenderingContext2D,
@@ -65,7 +65,7 @@ function fillShadedEllipse(
   botCol: string,
   strokeCol: string | null = SOFT_OUTLINE
 ): void {
-  const g = c.createLinearGradient(cx, cy - ry, cx, cy + ry);
+  const g = c.createLinearGradient(cx - rx * 0.24, cy - ry, cx + rx * 0.24, cy + ry);
   g.addColorStop(0, topCol);
   g.addColorStop(1, botCol);
   c.fillStyle = g;
@@ -74,7 +74,8 @@ function fillShadedEllipse(
   c.fill();
   if (strokeCol) {
     c.strokeStyle = strokeCol;
-    c.lineWidth = 0.9;
+    c.lineWidth = 1.05;
+    c.lineJoin = 'round';
     c.stroke();
   }
 }
@@ -149,10 +150,12 @@ function drawRoundedLeg(
   c.ellipse(x + 0.9, pawCenterY, ankleW + 1.15, Math.max(1.7, pawH * 0.62), 0, 0, Math.PI * 2);
   c.fill();
 
-  // Subtle silhouette stroke around lower leg & paw
+  // Crisp silhouette stroke around lower leg & paw matching park ink weight
   const outline = opts.outlineColor ?? SOFT_OUTLINE;
   c.strokeStyle = outline;
-  c.lineWidth = 0.8;
+  c.lineWidth = 0.95;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
   c.beginPath();
   c.moveTo(x - halfW, yTop + 1.5);
   c.lineTo(x - ankleW, yBot - 1.2);
@@ -271,12 +274,12 @@ function drawSeatedHindHaunch(
 
 function drawFarPairLegs(c: CanvasRenderingContext2D, cfg: FourLegsConfig): void {
   if (cfg.isSleeping) return;
-  const farLeg = cfg.farLegCol ?? shadeHex(cfg.legCol, -0.24);
-  const farPaw = cfg.farPawCol ?? shadeHex(cfg.pawCol, -0.18);
+  const farLeg = cfg.farLegCol ?? shadeHex(cfg.legCol, -0.28);
+  const farPaw = cfg.farPawCol ?? shadeHex(cfg.pawCol, -0.22);
   const farOpts: LegOptions = {
     ...cfg.opts,
-    bandColor: cfg.opts?.bandColor ? shadeHex(cfg.opts.bandColor, -0.22) : undefined,
-    featherColor: cfg.opts?.featherColor ? shadeHex(cfg.opts.featherColor, -0.16) : undefined
+    bandColor: cfg.opts?.bandColor ? shadeHex(cfg.opts.bandColor, -0.25) : undefined,
+    featherColor: cfg.opts?.featherColor ? shadeHex(cfg.opts.featherColor, -0.2) : undefined
   };
   if (activePoseSitting) {
     drawSeatedHindHaunch(c, cfg.backX, cfg.yTop, cfg.w * 0.92, cfg.h, farLeg, farPaw, cfg.pawH, true);
