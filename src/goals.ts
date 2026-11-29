@@ -52,6 +52,7 @@ export interface GoalSnapshot {
   bestCheckInStreak: number;
   totalDailyGoalsClaimed: number;
   totalDailyBonusesClaimed: number;
+  prestigeLevel: number;
 }
 
 export interface AchievementDef {
@@ -219,7 +220,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'bones',
     icon: 'vault',
     title: 'Vault Overflow',
-    desc: 'Fill your bone stash all the way to the 50,000,000 Bone Cap.',
+    desc: 'Fill your bone stash all the way to your current Bone Cap.',
     target: 1,
     rewardMagic: 125,
     getValue: s => (s.boneCapReached || s.bones >= 50000000 ? 1 : 0)
@@ -873,6 +874,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 1,
     rewardMagic: 40,
     getValue: s => Math.min(1, s.unlockedManorColorsCount)
+  },
+  {
+    id: 'ach_prestige_1',
+    category: 'park',
+    icon: 'starMedal',
+    title: 'Star Park Founder',
+    desc: 'Prestige your park for the first time after building Grand Manor and 8×8 Expansion.',
+    target: 1,
+    rewardMagic: 125,
+    getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
+  },
+  {
+    id: 'ach_prestige_3',
+    category: 'park',
+    icon: 'ribbonMedal',
+    title: 'Three-Star Estate',
+    desc: 'Reach Park Prestige Rank ★ 3.',
+    target: 3,
+    rewardMagic: 225,
+    getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
+  },
+  {
+    id: 'ach_prestige_5',
+    category: 'park',
+    icon: 'crown',
+    title: 'Five-Star Sanctuary',
+    desc: 'Reach Park Prestige Rank ★ 5.',
+    target: 5,
+    rewardMagic: 350,
+    getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
   },
 
   // ════════════════════════════════════════════════════════════════

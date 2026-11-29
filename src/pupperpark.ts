@@ -49,6 +49,25 @@ import {
 } from './goals';
 import { MAGIC_SPARK_INLINE_SVG, getGoalIconDataUrl } from './goalIcons';
 import {
+  getEffectiveBoneCap,
+  getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
+  getEffectiveSpawnShinyOdds as computeEffectiveSpawnShinyOdds,
+  getPrestigeBoneMult,
+  getPrestigeMagicMult,
+  getPrestigeShinyBoost,
+  normalizePrestigeLevel,
+  scaleMagicDrop,
+  scaleMagicReward
+} from './economy';
+import {
+  buildPrestigedState,
+  canPrestigePark,
+  canRecruitNewDog,
+  getPrestigePreview,
+  getSafeMaxActiveDogs
+} from './prestige';
+import { sanitizePrestigeFields } from './saveSanitizer';
+import {
   HUD_BONE_PRESETS,
   UiIconId,
   boneInlineHtml,
@@ -753,10 +772,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   };
 
   const STARTER_SHINY_ODDS = 1 / 325;
-  const SPAWN_SHINY_ODDS = 1 / 650;
-  const REROLL_SHINY_ODDS = 1 / 1300;
-  const MANOR_REROLL_SHINY_ODDS = 1 / 916;
-  const MANOR_SPAWN_SHINY_ODDS = 1 / 458;
   const SHINY_MAGIC_BONE_BONUS = 1;
   const REROLL_STEP_COST = 25;
   const REROLL_MAX_COST = 250;
@@ -1565,6 +1580,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     everEcstatic: boolean;
     claimedAchievements: Record<string, boolean>;
     dailyGoals: DailyGoalsState;
+    prestigeLevel: number;
+    totalPrestiges: number;
     lastSaveTime: number;
     [key: string]: unknown;
   }
@@ -1656,6 +1673,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     everEcstatic: false,
     claimedAchievements: {},
     dailyGoals: createEmptyDailyGoalsState(),
+    prestigeLevel: 0,
+    totalPrestiges: 0,
     lastSaveTime: Date.now()
   };
 
@@ -2771,7 +2790,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getMaxDogs(): number {
-    return state.parkExpanded ? EXPANDED_MAX_DOGS : BASE_MAX_DOGS;
+    return getSafeMaxActiveDogs(
+      state.parkExpanded,
+      Array.isArray(state.roster) ? state.roster.length : 0,
+      BASE_MAX_DOGS,
+      EXPANDED_MAX_DOGS
+    );
+  }
+
+  function getCurrentBoneCap(): number {
+    return getEffectiveBoneCap(state.prestigeLevel);
   }
 
   const rainSplashes = Array.from({ length: 12 }, () => ({
@@ -2845,8 +2873,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function showBoneCapCongratsModal(): void {
     const modal = document.getElementById('boneCapModal');
     const text = document.getElementById('boneCapModalText');
+    const boneCap = getCurrentBoneCap();
     if (text) {
-      text.textContent = `Congratulations! You reached the maximum cap of ${MAX_BONES.toLocaleString()} Bones. Spend some bones on dogs, toys, or treats to collect more bones!`;
+      text.textContent = `Congratulations! You reached the maximum cap of ${boneCap.toLocaleString()} Bones. Spend some bones on dogs, toys, or treats to collect more bones!`;
     }
     if (modal) {
       modal.style.display = 'flex';
@@ -2875,13 +2904,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.lifetimeBones = 0;
     }
 
-    const currentBones = Math.max(0, Math.min(MAX_BONES, Number(state.bones) || 0));
-    const spaceLeft = Math.max(0, MAX_BONES - currentBones);
+    const boneCap = getCurrentBoneCap();
+    const currentBones = Math.max(0, Math.min(boneCap, Number(state.bones) || 0));
+    const spaceLeft = Math.max(0, boneCap - currentBones);
     const actualAdded = Math.min(safeRefund, spaceLeft);
     state.bones = currentBones + actualAdded;
     state.lifetimeBones += actualAdded;
-    if (state.bones >= MAX_BONES) {
-      state.bones = MAX_BONES;
+    if (state.bones >= boneCap) {
+      state.bones = boneCap;
       triggerBoneCapMessageOnce();
     }
     return actualAdded;
@@ -2963,13 +2993,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.lifetimeBones = 0;
     }
 
+    const boneCap = getCurrentBoneCap();
     const currentBones = Math.max(0, Number(state.bones) || 0);
-    if (currentBones >= MAX_BONES) {
+    if (currentBones >= boneCap) {
       triggerBoneCapMessageOnce();
       return 0;
     }
 
-    const spaceLeft = MAX_BONES - currentBones;
+    const spaceLeft = boneCap - currentBones;
     const added = Math.min(amount, spaceLeft);
     state.bones = currentBones + added;
     state.lifetimeBones += added;
@@ -2977,8 +3008,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       recordDailyProgress('bonesEarned', added);
     }
 
-    if (state.bones >= MAX_BONES) {
-      state.bones = MAX_BONES;
+    if (state.bones >= boneCap) {
+      state.bones = boneCap;
       triggerBoneCapMessageOnce();
     }
 
@@ -3006,7 +3037,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function spendRegularBones(cost: number): void {
     const amt = Math.max(0, Number(cost) || 0);
     state.bones = Math.max(0, (Number(state.bones) || 0) - amt);
-    if (state.bones < MAX_BONES) {
+    if (state.bones < getCurrentBoneCap()) {
       state.boneCapReachedNotified = false;
     }
   }
@@ -3061,7 +3092,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const effectiveSpeed = typeof overrides?.speedMultOverride === 'number'
       ? overrides.speedMultOverride
       : getEffectiveSpeedMultiplier();
-    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * workBonus * boneMult * decorMult * moodBoneMult * (1 + packTraits.packBoneAura);
+    const prestigeBoneMult = getPrestigeBoneMult(state.prestigeLevel);
+    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * workBonus * boneMult * decorMult * moodBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
   }
 
   function getAverageBonesPerDig(overrides?: { digPowerOverride?: number; speedMultOverride?: number }): number {
@@ -3322,8 +3354,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const rawBones = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
       const bonesPerRegularDig = Math.max(1, Math.round(rawBones * 10) / 10);
 
-      const magicPerDrop = 1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0);
-      const extraMagicRate = trait.extraMagicChance || 0;
+      const prestigeMagicMult = getPrestigeMagicMult(state.prestigeLevel);
+      const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
+      const extraMagicRate = (trait.extraMagicChance || 0) * prestigeMagicMult;
       let dogBonesPerMin = 0;
       if (kongActive) {
         dogBonesPerMin = digsPerMin * bonesPerRegularDig;
@@ -3363,8 +3396,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function rollOfflineTreasure(): OfflineTreasureResult | null {
     const result = rollSingleWeightedTreasure(state.perks);
     if (result.kind === 'jackpot') {
-      addMagicBones(result.magicBones, false);
-      return result;
+      const scaledJackpot = scaleMagicReward(result.magicBones, state.prestigeLevel);
+      addMagicBones(scaledJackpot, false);
+      return { ...result, magicBones: scaledJackpot };
     }
     state.perks.push(createSavedPerkRecord(result.def, result.newRank));
     return result;
@@ -3786,7 +3820,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveRerollShinyOdds(): number {
-    return hasGrandDoghousePlaced() ? MANOR_REROLL_SHINY_ODDS : REROLL_SHINY_ODDS;
+    return computeEffectiveRerollShinyOdds(hasGrandDoghousePlaced(), state.prestigeLevel);
   }
 
   function formatRerollShinyOddsLabel(odds = getEffectiveRerollShinyOdds()): string {
@@ -3795,7 +3829,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveSpawnShinyOdds(): number {
-    return hasGrandDoghousePlaced() ? MANOR_SPAWN_SHINY_ODDS : SPAWN_SHINY_ODDS;
+    return computeEffectiveSpawnShinyOdds(hasGrandDoghousePlaced(), state.prestigeLevel);
   }
 
   function getWaterBowlPos(): { gx: number; gy: number } {
@@ -4006,6 +4040,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       try {
         const parsed = JSON.parse(saved);
         state = { ...state, ...parsed };
+        const sanitizedPrestige = sanitizePrestigeFields(state);
+        state.prestigeLevel = sanitizedPrestige.prestigeLevel;
+        state.totalPrestiges = sanitizedPrestige.totalPrestiges;
+        const loadedBoneCap = getCurrentBoneCap();
         state.magicChance = BASE_MAGIC_CHANCE;
         if (typeof state.lifetimeBones !== 'number' || Number.isNaN(state.lifetimeBones)) {
           state.lifetimeBones = Math.max(0, state.bones || 0);
@@ -4014,8 +4052,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           state.boneCapEverShown = Boolean(state.boneCapReachedNotified);
         }
         if (typeof state.boneCapReachedNotified !== 'boolean') {
-          state.boneCapReachedNotified = state.boneCapEverShown || (state.bones || 0) >= MAX_BONES;
-        } else if ((state.bones || 0) < MAX_BONES) {
+          state.boneCapReachedNotified = state.boneCapEverShown || (state.bones || 0) >= loadedBoneCap;
+        } else if ((state.bones || 0) < loadedBoneCap) {
           state.boneCapReachedNotified = false;
         }
         if (typeof state.showNameTags !== 'boolean') {
@@ -4388,7 +4426,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const shouldResetBreedCosts = rawEconomyVersion < BREED_ECONOMY_VERSION;
         if (shouldResetBreedCosts) {
           migratedBreedEconomy = true;
-          if ((state.bones || 0) < MAX_BONES) {
+          if ((state.bones || 0) < getCurrentBoneCap()) {
             state.boneCapEverShown = false;
             state.boneCapReachedNotified = false;
           }
@@ -4430,10 +4468,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       });
     }
 
+    const activeBoneCap = getCurrentBoneCap();
     if (typeof state.bones !== 'number' || Number.isNaN(state.bones) || state.bones < 0) {
       state.bones = 0;
-    } else if (state.bones > MAX_BONES) {
-      state.bones = MAX_BONES;
+    } else if (state.bones > activeBoneCap) {
+      state.bones = activeBoneCap;
     }
     if (typeof state.magicBones !== 'number' || Number.isNaN(state.magicBones) || state.magicBones < 0) {
       state.magicBones = 0;
@@ -6411,9 +6450,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const rowClass = isDone
           ? 'manor-offering-tier-row is-done'
           : (isActive ? 'manor-offering-tier-row is-active' : 'manor-offering-tier-row');
+        const scaledTierMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
         const rightContent = isDone
           ? '<span class="manor-offering-tier-badge">Completed</span>'
-          : magicInlineHtml(`+${tier.magic.toLocaleString()}`);
+          : magicInlineHtml(`+${scaledTierMagic.toLocaleString()}`);
         return `
           <div class="${rowClass}">
             <div class="manor-offering-tier-left">
@@ -6444,7 +6484,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (btn) btn.disabled = true;
     } else {
       const tier = MANOR_DAILY_OFFERINGS[used];
-      if (rewardEl) setHtmlIfChanged(rewardEl, `Offer for ${magicInlineHtml(`+${tier.magic.toLocaleString()}`)}`);
+      const scaledMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
+      if (rewardEl) setHtmlIfChanged(rewardEl, `Offer for ${magicInlineHtml(`+${scaledMagic.toLocaleString()}`)}`);
       if (costEl) {
         costEl.style.display = '';
         setHtmlIfChanged(costEl, boneInlineHtml(tier.bones.toLocaleString()));
@@ -6479,8 +6520,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
+    const scaledMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
     spendRegularBones(tier.bones);
-    addMagicBones(tier.magic, false);
+    addMagicBones(scaledMagic, false);
     state.manorOfferingsUsed = used + 1;
     sfx.shiny();
 
@@ -6501,7 +6543,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           size: 2.5 + Math.random() * 1.8
         });
       }
-      addFloatingText(manorCenter.x, manorCenter.y - 62 * s, `+${tier.magic} Offering!`, '#ffeaa7', 'center', 'magic');
+      addFloatingText(manorCenter.x, manorCenter.y - 62 * s, `+${scaledMagic} Offering!`, '#ffeaa7', 'center', 'magic');
     }
 
     updateUI();
@@ -6919,6 +6961,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       everEcstatic: false,
       claimedAchievements: {},
       dailyGoals: createEmptyDailyGoalsState(getLocalDateKey(resetNow)),
+      prestigeLevel: 0,
+      totalPrestiges: 0,
       lastSaveTime: resetNow
     };
 
@@ -6942,6 +6986,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (resetConfirmModal) resetConfirmModal.style.display = 'none';
     if (retireConfirmModal) retireConfirmModal.style.display = 'none';
     if (rerollModal) rerollModal.style.display = 'none';
+    const prestigeModalEl = document.getElementById('prestigeModal');
+    if (prestigeModalEl) prestigeModalEl.style.display = 'none';
     const perkModalEl = document.getElementById('perkModal');
     if (perkModalEl) perkModalEl.style.display = 'none';
     const offlineModalEl = document.getElementById('offlineModal');
@@ -6957,6 +7003,209 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGameAt(resetNow);
   }
 
+  function formatCompactBoneCap(cap: number): string {
+    if (cap >= 1_000_000_000) {
+      const b = cap / 1_000_000_000;
+      return `${Number.isInteger(b) ? b : b.toFixed(2)}B`;
+    }
+    const m = cap / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+
+  function closePrestigeModal(): void {
+    const modal = document.getElementById('prestigeModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  function renderPrestigeModal(): void {
+    const preview = getPrestigePreview(state);
+    const titleEl = document.getElementById('prestigeModalTitle');
+    if (titleEl) titleEl.textContent = `Prestige to Rank ★ ${preview.nextLevel}`;
+
+    const setEl = (id: string, text: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setEl('prestigeNowBones', `${preview.currentBonuses.boneMult.toFixed(2)}×`);
+    setEl('prestigeNextBones', `${preview.nextBonuses.boneMult.toFixed(2)}×`);
+    setEl('prestigeNowMagic', `${preview.currentBonuses.magicMult.toFixed(2)}×`);
+    setEl('prestigeNextMagic', `${preview.nextBonuses.magicMult.toFixed(2)}×`);
+    setEl('prestigeNowCap', formatCompactBoneCap(preview.currentBonuses.boneCap));
+    setEl('prestigeNextCap', formatCompactBoneCap(preview.nextBonuses.boneCap));
+    setEl('prestigeNowShiny', `${preview.currentBonuses.shinyBoost.toFixed(2)}×`);
+    setEl('prestigeNextShiny', `${preview.nextBonuses.shinyBoost.toFixed(2)}×`);
+    setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel}`);
+
+    const shinyHeading = document.getElementById('prestigeShinyHeading');
+    const shinyList = document.getElementById('prestigeShinyList');
+    if (shinyHeading) {
+      shinyHeading.textContent = preview.shinyDogsToKeep.length > 0
+        ? `Shiny Dogs Carrying Over at Level 1 (${preview.shinyDogsToKeep.length})`
+        : 'Starting Pack for Next Prestige';
+    }
+    if (shinyList) {
+      shinyList.replaceChildren();
+      if (preview.shinyDogsToKeep.length > 0) {
+        preview.shinyDogsToKeep.forEach(dog => {
+          const breedLabel = BREED_BY_KEY[dog.breed]?.name || dog.breed;
+          const row = document.createElement('div');
+          row.className = 'prestige-shiny-item';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = `★ ${dog.name} (${breedLabel})`;
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'prestige-shiny-meta';
+          metaSpan.textContent = 'Level 1 · Kept';
+          row.append(nameSpan, metaSpan);
+          shinyList.appendChild(row);
+        });
+      } else {
+        const row = document.createElement('div');
+        row.className = 'prestige-shiny-item';
+        const span = document.createElement('span');
+        span.textContent = 'No Shiny Dogs in pack yet — you will start fresh with Level 1 Biscuit (Australian Shepherd).';
+        row.appendChild(span);
+        shinyList.appendChild(row);
+      }
+    }
+
+    const confirmBtn = document.getElementById('btnConfirmPrestige') as HTMLButtonElement | null;
+    if (confirmBtn) {
+      confirmBtn.disabled = !preview.eligibility.canPrestige;
+    }
+  }
+
+  function openPrestigeModal(): void {
+    initAudio();
+    if (!canPrestigePark(state).canPrestige) {
+      sfx.thud();
+      return;
+    }
+    renderPrestigeModal();
+    const modal = document.getElementById('prestigeModal');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  function executeParkPrestige(): void {
+    initAudio();
+    if (!canPrestigePark(state).canPrestige) {
+      sfx.thud();
+      return;
+    }
+    const now = Date.now();
+    cancelDecorPlacement();
+    stopTilePaintMode();
+    stopSingleClearMode();
+    closePrestigeModal();
+    closeManorOfferingModal();
+    closeTreasureInspector();
+    stopDraftTreasureAnimations();
+
+    pendingRetireDogId = null;
+    pendingRerollDogId = null;
+    queuedAwayProgress = null;
+    activeOfflineModalSummary = null;
+    cameraAngle = 0;
+    cameraVelocity = 0;
+    userZoom = 1;
+    lastReturnHandledAt = now;
+
+    const buildDefaultCostsMap = (): Record<string, number> => {
+      const costs: Record<string, number> = {};
+      Object.keys(BREED_CONFIG).forEach(b => {
+        costs[b] = BREED_CONFIG[b].cost;
+      });
+      Object.keys(TOY_CONFIG).forEach(t => {
+        costs[t] = TOY_CONFIG[t].baseCost;
+      });
+      Object.keys(TREAT_CONFIG).forEach(tr => {
+        costs[tr] = TREAT_CONFIG[tr].baseCost;
+      });
+      return costs;
+    };
+
+    state = buildPrestigedState<GameState, RosterEntry>({
+      nowMs: now,
+      todayDateKey: getLocalDateKey(now),
+      baseDigPower: BASE_DIG_POWER,
+      baseSpeedMultiplier: BASE_SPEED_MULTIPLIER,
+      baseIdleMultiplier: BASE_IDLE_MULTIPLIER,
+      baseMagicChance: BASE_MAGIC_CHANCE,
+      baseHappinessFloor: HAPPINESS_BASE_FLOOR,
+      createStarterPup: () => {
+        const starterShinyRoll = rollStarterShiny();
+        return createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit');
+      },
+      createEmptyDecorInventory: () => createEmptyDecorInventory(),
+      createInitialDogCounts: () => createInitialDogCounts(),
+      createDefaultStarterProps: () => createDefaultStarterProps(),
+      createDefaultCosts: buildDefaultCostsMap,
+      rebuildNamePool: usedNames => buildShuffledNamePool(usedNames),
+      prevState: state
+    });
+
+    rebuildTileDetails();
+    syncBreedCountsFromRoster();
+    rebuildCanvasDogsFromRoster();
+    resize(true);
+    droppedBones.length = 0;
+    worldTreats.length = 0;
+    particles.length = 0;
+    barkPopups.length = 0;
+    floatingTexts.length = 0;
+    tileRipples.length = 0;
+
+    closeMenu();
+    sfx.shiny();
+    for (let i = 0; i < 32; i++) {
+      const ang = (Math.PI * 2 * i) / 32 + Math.random() * 0.15;
+      const spd = 48 + Math.random() * 95;
+      particles.push({
+        x: viewportW * 0.5,
+        y: viewportH * 0.44,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 30,
+        life: 0.9 + Math.random() * 0.45,
+        maxLife: 1.35,
+        color: i % 3 === 0 ? '#ffeaa7' : (i % 3 === 1 ? '#fdcb6e' : '#55efc4'),
+        size: 3.2 + Math.random() * 2.4
+      });
+    }
+    addFloatingText(
+      viewportW * 0.5,
+      viewportH * 0.36,
+      `Park Prestiged! ★ ${state.prestigeLevel}`,
+      '#ffeaa7',
+      'center'
+    );
+    addFloatingText(
+      viewportW * 0.5,
+      viewportH * 0.42,
+      'Star Park Bonuses Active!',
+      '#55efc4',
+      'center'
+    );
+
+    updateUI();
+    renderRosterTab();
+    saveGameAt(now);
+  }
+
+  document.getElementById('btnOpenPrestigeModal')?.addEventListener('click', openPrestigeModal);
+  document.getElementById('btnClosePrestigeModal')?.addEventListener('click', () => {
+    initAudio();
+    closePrestigeModal();
+  });
+  document.getElementById('btnCancelPrestige')?.addEventListener('click', () => {
+    initAudio();
+    closePrestigeModal();
+  });
+  document.getElementById('btnConfirmPrestige')?.addEventListener('click', executeParkPrestige);
+  document.getElementById('prestigeModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) {
+      closePrestigeModal();
+    }
+  });
+
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
     performReset(0, 0);
   });
@@ -6968,7 +7217,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const grantBones = 10000000;
     const grantMagic = 50000;
     const prevBones = state.bones;
-    state.bones = Math.min(MAX_BONES, state.bones + grantBones);
+    state.bones = Math.min(getCurrentBoneCap(), state.bones + grantBones);
     const addedBones = Math.max(0, state.bones - prevBones);
     state.magicBones += grantMagic;
     state.lifetimeBones += addedBones + grantMagic;
@@ -7978,7 +8227,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             groundY: clickY + 5,
             age: 0,
             isMagic: true,
-            value: 1
+            value: scaleMagicDrop(1, state.prestigeLevel)
           });
         } else {
           droppedBones.push({
@@ -7989,7 +8238,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             groundY: clickY + 5,
             age: 0,
             isMagic: naturalMagic,
-            value: naturalMagic ? 1 : tapBones
+            value: naturalMagic ? scaleMagicDrop(1, state.prestigeLevel) : tapBones
           });
         }
         state.totalDigsCount = (Number(state.totalDigsCount) || 0) + 1;
@@ -10527,7 +10776,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const rawAmount = getEffectiveDigPower() * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
       const amount = Math.max(1, Math.round(rawAmount * 10) / 10);
-      const magicYield = 1 + (this.isShiny ? SHINY_MAGIC_BONE_BONUS : 0);
+      const baseMagicYield = 1 + (this.isShiny ? SHINY_MAGIC_BONE_BONUS : 0);
+      const magicYield = scaleMagicDrop(baseMagicYield, state.prestigeLevel);
       const boneValue = this.isMagicDig ? magicYield : amount;
 
       state.totalDigsCount = (Number(state.totalDigsCount) || 0) + 1;
@@ -10574,11 +10824,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           groundY: pos.y + 4,
           age: 0,
           isMagic: true,
-          value: magicYield
+          value: scaleMagicDrop(baseMagicYield, state.prestigeLevel)
         });
       }
 
       if (!this.isMagicDig && trait.extraMagicChance && Math.random() < trait.extraMagicChance) {
+        const extraMagicAmt = scaleMagicDrop(1, state.prestigeLevel);
         droppedBones.push({
           x: pos.x + 8,
           y: pos.y - 10,
@@ -10587,9 +10838,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           groundY: pos.y + 4,
           age: 0,
           isMagic: true,
-          value: 1
+          value: extraMagicAmt
         });
-        addFloatingText(pos.x, pos.y - 46 * scale, '+1 Bonus!', '#ffeaa7', 'center', 'magic');
+        addFloatingText(pos.x, pos.y - 46 * scale, `+${extraMagicAmt} Bonus!`, '#ffeaa7', 'center', 'magic');
         for (let i = 0; i < 4; i++) {
           particles.push({
             x: pos.x + (Math.random() - 0.5) * 14 * scale,
@@ -10897,23 +11148,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         subtitleEl.textContent = 'Every relic in your gallery has reached Rank V (MAX)!';
       }
       const jackpotCard = document.createElement('div');
+      const scaledJackpotMagic = scaleMagicReward(MAXED_TREASURE_JACKPOT_MAGIC, state.prestigeLevel);
       jackpotCard.className = 'perk-jackpot-card';
       jackpotCard.innerHTML = `
         <h3>Master Collector Jackpot</h3>
-        <p>Your pack unearthed a golden vault chest overflowing with <strong>${magicInlineHtml(`+${MAXED_TREASURE_JACKPOT_MAGIC.toLocaleString()}`)} Magic Bones</strong>!</p>
+        <p>Your pack unearthed a golden vault chest overflowing with <strong>${magicInlineHtml(`+${scaledJackpotMagic.toLocaleString()}`)} Magic Bones</strong>!</p>
       `;
       const claimBtn = document.createElement('button');
       claimBtn.type = 'button';
       claimBtn.className = 'action-btn';
       claimBtn.style.cssText = 'width: 100%; max-width: 240px; padding: 11px;';
-      claimBtn.innerHTML = `<span class="pp-inline-pair"><span>Claim +${MAXED_TREASURE_JACKPOT_MAGIC.toLocaleString()}</span>${uiIconHtml('magicBone')}</span>`;
+      claimBtn.innerHTML = `<span class="pp-inline-pair"><span>Claim +${scaledJackpotMagic.toLocaleString()}</span>${uiIconHtml('magicBone')}</span>`;
       claimBtn.addEventListener('click', () => {
         stopDraftTreasureAnimations();
-        addMagicBones(MAXED_TREASURE_JACKPOT_MAGIC, false);
+        addMagicBones(scaledJackpotMagic, false);
         state.isDraftingPerk = false;
         modal.style.display = 'none';
         sfx.shiny();
-        addFloatingText(viewportW / 2, viewportH * 0.34, `+${MAXED_TREASURE_JACKPOT_MAGIC} Vault Jackpot!`, '#ffeaa7', 'center', 'magic');
+        addFloatingText(viewportW / 2, viewportH * 0.34, `+${scaledJackpotMagic.toLocaleString()} Vault Jackpot!`, '#ffeaa7', 'center', 'magic');
         updateUI();
         saveGame();
         flushQueuedAwayProgressIfReady();
@@ -15014,7 +15266,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function recruitDog(breed: string): void {
     initAudio();
-    if (getTotalDogs() >= getMaxDogs()) return;
+    if (!canRecruitNewDog(state.parkExpanded, getTotalDogs(), BASE_MAX_DOGS, EXPANDED_MAX_DOGS)) return;
     const normBreed = normalizeBreedKey(breed);
     const cfg = BREED_CONFIG[normBreed];
     const cost = state.costs[normBreed];
@@ -15956,9 +16208,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const total = getTotalDogs();
     const maxDogs = getMaxDogs();
-    const atDogCap = total >= maxDogs;
+    const atDogCap = !canRecruitNewDog(state.parkExpanded, total, BASE_MAX_DOGS, EXPANDED_MAX_DOGS);
     const miniDogsEl = document.getElementById('miniDogs');
     if (miniDogsEl) miniDogsEl.textContent = `${total}/${maxDogs}`;
+
+    const prestigeLevel = normalizePrestigeLevel(state.prestigeLevel);
+    const hudPrestigeRankEl = document.getElementById('hudPrestigeRank');
+    const hudPrestigeLevelEl = document.getElementById('hudPrestigeLevel');
+    if (hudPrestigeRankEl) {
+      hudPrestigeRankEl.style.display = prestigeLevel > 0 ? 'inline-flex' : 'none';
+    }
+    if (hudPrestigeLevelEl) {
+      hudPrestigeLevelEl.textContent = String(prestigeLevel);
+    }
 
     const nameTagLabel = document.getElementById('nameTagSettingLabel');
     if (nameTagLabel) nameTagLabel.textContent = state.showNameTags ? 'ON' : 'OFF';
@@ -16097,8 +16359,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (offeringBtn) offeringBtn.disabled = true;
       } else {
         const tier = MANOR_DAILY_OFFERINGS[usedOfferings];
+        const scaledTierMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
         if (offeringDescEl) offeringDescEl.textContent = `Offering ${usedOfferings + 1} of ${maxOfferings}: Trade surplus Bones at the Manor altar for Magic Bones.`;
-        if (offeringRewardEl) setHtmlIfChanged(offeringRewardEl, magicInlineHtml(`+${tier.magic.toLocaleString()}`));
+        if (offeringRewardEl) setHtmlIfChanged(offeringRewardEl, magicInlineHtml(`+${scaledTierMagic.toLocaleString()}`));
         if (offeringCostEl) {
           offeringCostEl.style.display = '';
           setHtmlIfChanged(offeringCostEl, boneInlineHtml(tier.bones.toLocaleString()));
@@ -16130,6 +16393,46 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           state.bones < PARK_EXPANSION_BONE_COST ||
           state.magicBones < PARK_EXPANSION_MAGIC_COST;
       }
+    }
+
+    // Park Prestige card UI sync
+    const prestigePreview = getPrestigePreview(state);
+    const prestigeRankEl = document.getElementById('prestigeCurrentRank');
+    if (prestigeRankEl) {
+      prestigeRankEl.textContent = `Rank ★ ${prestigePreview.currentLevel}`;
+    }
+    const manorStatusEl = document.getElementById('prestigeManorStatus');
+    if (manorStatusEl) {
+      manorStatusEl.textContent = prestigePreview.eligibility.hasManor ? 'Ready' : 'Incomplete';
+      manorStatusEl.classList.toggle('is-ready', prestigePreview.eligibility.hasManor);
+      manorStatusEl.classList.toggle('is-incomplete', !prestigePreview.eligibility.hasManor);
+    }
+    const expandStatusEl = document.getElementById('prestigeExpandStatus');
+    if (expandStatusEl) {
+      expandStatusEl.textContent = prestigePreview.eligibility.hasExpansion ? 'Ready' : 'Incomplete';
+      expandStatusEl.classList.toggle('is-ready', prestigePreview.eligibility.hasExpansion);
+      expandStatusEl.classList.toggle('is-incomplete', !prestigePreview.eligibility.hasExpansion);
+    }
+    const nextPreviewEl = document.getElementById('prestigeNextPreview');
+    if (nextPreviewEl) {
+      const nb = prestigePreview.nextBonuses;
+      nextPreviewEl.textContent = `Next Rank (★ ${prestigePreview.nextLevel}): ${nb.boneMult.toFixed(2)}× Bones · ${nb.magicMult.toFixed(2)}× Magic · ${formatCompactBoneCap(nb.boneCap)} Bone Cap · ${nb.shinyBoost.toFixed(2)}× Shiny Odds`;
+    }
+    const btnOpenPrestige = document.getElementById('btnOpenPrestigeModal') as HTMLButtonElement | null;
+    const btnOpenPrestigeLabel = document.getElementById('btnOpenPrestigeLabel');
+    const btnOpenPrestigeSub = document.getElementById('btnOpenPrestigeSub');
+    if (btnOpenPrestige) {
+      btnOpenPrestige.disabled = !prestigePreview.eligibility.canPrestige;
+    }
+    if (btnOpenPrestigeLabel) {
+      btnOpenPrestigeLabel.textContent = prestigePreview.eligibility.canPrestige
+        ? `Prestige to ★ ${prestigePreview.nextLevel}`
+        : 'Prestige Park';
+    }
+    if (btnOpenPrestigeSub) {
+      btnOpenPrestigeSub.textContent = prestigePreview.eligibility.canPrestige
+        ? `${prestigePreview.shinyDogsToKeep.length} Shiny Kept`
+        : 'Requires Milestones';
     }
 
     // Custom Ground Tiles UI sync
@@ -16301,6 +16604,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         auraItems.length > 0 ? auraItems.join('') : '<span class="pack-aura-empty">None active</span>'
       );
     }
+    const statPrestigeLevelEl = document.getElementById('statPrestigeLevel');
+    if (statPrestigeLevelEl) {
+      statPrestigeLevelEl.textContent = `★ ${prestigeLevel}`;
+    }
+    const statPrestigeBonusesEl = document.getElementById('statPrestigeBonuses');
+    if (statPrestigeBonusesEl) {
+      const pBone = getPrestigeBoneMult(prestigeLevel);
+      const pMagic = getPrestigeMagicMult(prestigeLevel);
+      const pCap = formatCompactBoneCap(getCurrentBoneCap());
+      const pShiny = getPrestigeShinyBoost(prestigeLevel);
+      statPrestigeBonusesEl.textContent = prestigeLevel > 0
+        ? `${pBone.toFixed(2)}× Bones | ${pMagic.toFixed(2)}× Magic | ${pCap} Cap | ${pShiny.toFixed(2)}× Shiny`
+        : `Base (${pCap} Cap)`;
+    }
     const startDateEl = document.getElementById('statStartDate');
     if (startDateEl) {
       const startTs = typeof state.startDate === 'number' && Number.isFinite(state.startDate) && state.startDate > 0
@@ -16383,7 +16700,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       lifetimeBones: Math.max(0, Number(state.lifetimeBones) || 0),
       lifetimeMagicBones: Math.max(0, Number(state.lifetimeMagicBones) || 0),
       bones: Math.max(0, Number(state.bones) || 0),
-      boneCapReached: Boolean(state.boneCapEverShown) || (Number(state.bones) || 0) >= MAX_BONES,
+      boneCapReached: Boolean(state.boneCapEverShown) || (Number(state.bones) || 0) >= getCurrentBoneCap(),
       totalDigs: Math.max(0, Number(state.totalDigsCount) || 0),
       totalTaps: Math.max(0, Number(state.totalTapsCount) || 0),
       rosterCount: state.roster.length,
@@ -16426,7 +16743,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalCheckIns: Math.max(0, Number(state.totalCheckInsCount) || 0),
       bestCheckInStreak: Math.max(Number(state.bestCheckInStreak) || 0, Number(state.checkInStreak) || 0),
       totalDailyGoalsClaimed: Math.max(0, Number(state.totalDailyGoalsClaimed) || 0),
-      totalDailyBonusesClaimed: Math.max(0, Number(state.totalDailyBonusesClaimed) || 0)
+      totalDailyBonusesClaimed: Math.max(0, Number(state.totalDailyBonusesClaimed) || 0),
+      prestigeLevel: normalizePrestigeLevel(state.prestigeLevel)
     };
   }
 
@@ -16475,10 +16793,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function awardGoalMagicPopup(magicAmount: number, label: string): void {
     if (magicAmount <= 0) return;
-    addMagicBones(magicAmount, false);
+    const scaledMagic = scaleMagicReward(magicAmount, state.prestigeLevel);
+    addMagicBones(scaledMagic, false);
     sfx.shiny();
     const anchor = getCurrencyPillAnchor(true);
-    addFloatingText(anchor.textX, anchor.textY, `+${magicAmount.toLocaleString()} ${label}`, '#ffeaa7', 'left', 'magic');
+    addFloatingText(anchor.textX, anchor.textY, `+${scaledMagic.toLocaleString()} ${label}`, '#ffeaa7', 'left', 'magic');
   }
 
   function claimDailyGoal(goalId: string): void {
@@ -17040,6 +17359,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (isModalCurrentlyOpen('rerollModal')) {
       closeRerollModal();
+      return true;
+    }
+    if (isModalCurrentlyOpen('prestigeModal')) {
+      closePrestigeModal();
       return true;
     }
     if (isModalCurrentlyOpen('manorOfferingModal')) {

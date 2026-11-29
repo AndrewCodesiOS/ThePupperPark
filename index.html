@@ -311,6 +311,10 @@
           <span class="bone-icon bone-hud-icon" data-pp-icon="hudMagicBone" aria-hidden="true"></span>
           <span id="magicBoneCount" class="hud-value">0</span>
         </div>
+        <div id="hudPrestigeRank" class="hud-prestige-rank" style="display: none;" title="Park Prestige Rank" aria-label="Park Prestige Rank">
+          <span class="hud-prestige-star" aria-hidden="true">★</span>
+          <span id="hudPrestigeLevel" class="hud-prestige-num">0</span>
+        </div>
       </div>
     </div>
 
@@ -939,6 +943,38 @@
               </button>
             </div>
 
+            <div id="parkPrestigeCard" class="shop-card shop-card-gold shop-card-prestige">
+              <div class="prestige-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorPrestige" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <div class="prestige-title-row">
+                      <h3>Park Prestige</h3>
+                      <span id="prestigeCurrentRank" class="prestige-rank-label">Rank ★ 0</span>
+                    </div>
+                    <p>Start a fresh park with permanent Star Park multipliers, a raised Bone Cap, and boosted Shiny odds. All your Shiny Dogs auto-carry over at Level 1, along with Treasures, Achievements, Ground Tiles, and Manor Colors.</p>
+                  </div>
+                </div>
+                <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
+                  <span class="btn-name" id="btnOpenPrestigeLabel">Prestige Park</span>
+                  <span class="btn-cost" id="btnOpenPrestigeSub">Requires Milestones</span>
+                </button>
+              </div>
+              <div class="prestige-requirements" aria-label="Prestige unlock requirements">
+                <div class="prestige-req-row">
+                  <span class="prestige-req-name">Grand Doghouse Manor</span>
+                  <strong id="prestigeManorStatus" class="prestige-req-state is-incomplete">Incomplete</strong>
+                </div>
+                <div class="prestige-req-row">
+                  <span class="prestige-req-name">Park Expansion (8×8)</span>
+                  <strong id="prestigeExpandStatus" class="prestige-req-state is-incomplete">Incomplete</strong>
+                </div>
+              </div>
+              <div id="prestigeNextPreview" class="prestige-next-preview">
+                Next Rank (★ 1): 1.25× Bones · 1.15× Magic · 75M Bone Cap · 1.15× Shiny Odds
+              </div>
+            </div>
+
             <div class="shop-card shop-card-vertical">
               <div class="shop-info">
                 <h3>Park Landmarks</h3>
@@ -1135,6 +1171,8 @@
               <span>Pack Auras</span>
               <div id="statPackAuras" class="pack-auras-grid">None active</div>
             </div>
+            <div class="stat-box"><span>Park Prestige</span> <strong id="statPrestigeLevel">★ 0</strong></div>
+            <div class="stat-box"><span>Prestige Bonuses</span> <strong id="statPrestigeBonuses">Base (50M Cap)</strong></div>
             <div class="stat-box"><span>Start Date</span> <strong id="statStartDate">--</strong></div>
             <div class="stat-box"><span>Total Active Time</span> <strong id="statActiveTime">0s</strong></div>
           </div>
@@ -1402,6 +1440,82 @@
         <span class="btn-name" id="manorOfferingModalRewardLabel">+125 Magic</span>
         <span class="btn-cost" id="manorOfferingModalCostLabel"><span class="pp-inline-pair"><span>250,000</span><span data-pp-icon="bone"></span></span></span>
       </button>
+    </div>
+  </div>
+
+  <!-- Park Prestige Confirmation Modal -->
+  <div id="prestigeModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="prestigeModalTitle">
+    <div class="modal-window prestige-modal-window">
+      <div class="prestige-modal-head">
+        <div>
+          <h2 id="prestigeModalTitle" class="prestige-modal-title">Prestige to Rank ★ 1</h2>
+          <p class="prestige-modal-sub">Reopen your park with permanent Star Park bonuses.</p>
+        </div>
+        <button type="button" id="btnClosePrestigeModal" class="close-btn" aria-label="Close Prestige dialog">✕</button>
+      </div>
+
+      <div class="prestige-compare-table" aria-label="Permanent bonus comparison">
+        <div class="prestige-compare-row prestige-compare-head">
+          <span>Permanent Bonus</span>
+          <span>Now</span>
+          <span>Next</span>
+        </div>
+        <div class="prestige-compare-row">
+          <span>Bone Payout</span>
+          <strong id="prestigeNowBones">1.00×</strong>
+          <strong id="prestigeNextBones" class="is-gain">1.25×</strong>
+        </div>
+        <div class="prestige-compare-row">
+          <span>Magic Bone Rewards</span>
+          <strong id="prestigeNowMagic">1.00×</strong>
+          <strong id="prestigeNextMagic" class="is-gain">1.15×</strong>
+        </div>
+        <div class="prestige-compare-row">
+          <span>Max Bone Cap</span>
+          <strong id="prestigeNowCap">50M</strong>
+          <strong id="prestigeNextCap" class="is-gain">75M</strong>
+        </div>
+        <div class="prestige-compare-row">
+          <span>Shiny Odds Boost</span>
+          <strong id="prestigeNowShiny">1.00×</strong>
+          <strong id="prestigeNextShiny" class="is-gain">1.15×</strong>
+        </div>
+      </div>
+
+      <div class="prestige-shiny-section">
+        <div class="prestige-section-heading" id="prestigeShinyHeading">Shiny Dogs Carrying Over (Level 1)</div>
+        <div id="prestigeShinyList" class="prestige-shiny-list"></div>
+      </div>
+
+      <div class="prestige-summary-grid">
+        <div class="prestige-summary-col is-kept">
+          <div class="prestige-summary-title">Kept Permanently</div>
+          <ul>
+            <li>All Shiny Dogs (reset to Level 1)</li>
+            <li>Treasures &amp; Relic Ranks</li>
+            <li>Achievements &amp; Daily Streak</li>
+            <li>Unlocked Ground Tiles &amp; Manor Colors</li>
+            <li>Lifetime Stats &amp; Prestige Rank</li>
+          </ul>
+        </div>
+        <div class="prestige-summary-col is-reset">
+          <div class="prestige-summary-title">Resets for New Run</div>
+          <ul>
+            <li>Bones, Magic Bones &amp; Active Treats</li>
+            <li>Non-Shiny Pups &amp; Shop Prices</li>
+            <li>Park Toys &amp; Fresh Boost Timers</li>
+            <li>Decor Inventory &amp; Painted Tiles</li>
+            <li>Park Size (back to 7×7)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="prestige-modal-actions">
+        <button type="button" id="btnCancelPrestige" class="action-btn prestige-cancel-btn">Cancel</button>
+        <button type="button" id="btnConfirmPrestige" class="action-btn prestige-confirm-btn">
+          <span class="btn-name" id="btnConfirmPrestigeLabel">Prestige to ★ 1</span>
+        </button>
+      </div>
     </div>
   </div>
 

@@ -22,6 +22,7 @@ export type ShopArtId =
   | 'decorGoldenHydrant'
   | 'decorDoghouseManor'
   | 'decorExpansion'
+  | 'decorPrestige'
   | 'tileCobble'
   | 'tileSand'
   | 'tileClover'
@@ -1939,6 +1940,84 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
           }
         }
       }
+      break;
+    }
+    case 'decorPrestige': {
+      drawParkBackdrop(ctx, '#1b1440', '#382a6e', true);
+      drawGroundShadow(ctx, 32, 52, 16, 4.5);
+
+      // Warm golden radial aura behind crest
+      const aura = ctx.createRadialGradient(32, 28, 3, 32, 28, 25);
+      aura.addColorStop(0, 'rgba(255, 234, 167, 0.55)');
+      aura.addColorStop(0.55, 'rgba(253, 203, 110, 0.18)');
+      aura.addColorStop(1, 'rgba(253, 203, 110, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(32, 28, 25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Royal crest shield base
+      const shieldGrad = ctx.createLinearGradient(16, 12, 48, 48);
+      shieldGrad.addColorStop(0, '#ffeaa7');
+      shieldGrad.addColorStop(0.45, '#fdcb6e');
+      shieldGrad.addColorStop(1, '#c78a16');
+      ctx.fillStyle = shieldGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(32, 9);
+      ctx.lineTo(48, 16);
+      ctx.lineTo(46, 33);
+      ctx.quadraticCurveTo(44, 44, 32, 50);
+      ctx.quadraticCurveTo(20, 44, 18, 33);
+      ctx.lineTo(16, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner deep indigo enamel
+      const innerGrad = ctx.createLinearGradient(20, 15, 44, 44);
+      innerGrad.addColorStop(0, '#30235f');
+      innerGrad.addColorStop(1, '#1a1238');
+      ctx.fillStyle = innerGrad;
+      ctx.beginPath();
+      ctx.moveTo(32, 13.5);
+      ctx.lineTo(43.8, 18.8);
+      ctx.lineTo(42.2, 32);
+      ctx.quadraticCurveTo(40.8, 40.5, 32, 45.2);
+      ctx.quadraticCurveTo(23.2, 40.5, 21.8, 32);
+      ctx.lineTo(20.2, 18.8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Five-point prestige star
+      const cx = 32;
+      const cy = 28.5;
+      const outerR = 11.2;
+      const innerR = 4.9;
+      const starGrad = ctx.createLinearGradient(cx, cy - outerR, cx, cy + outerR);
+      starGrad.addColorStop(0, '#fff9db');
+      starGrad.addColorStop(0.55, '#ffe066');
+      starGrad.addColorStop(1, '#e19c16');
+      ctx.fillStyle = starGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+        const r = i % 2 === 0 ? outerR : innerR;
+        const px = cx + Math.cos(angle) * r;
+        const py = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      drawSparkle(ctx, 13, 14, 4.2, '#fff8c9', 0.95);
+      drawSparkle(ctx, 51, 13, 3.6, '#81ecec', 0.9);
+      drawSparkle(ctx, 50, 42, 3.2, '#ffeaa7', 0.85);
       break;
     }
   }

@@ -4901,6 +4901,328 @@ html.pwa-resuming .pwa-snapshot-cover {
   color: #fab1a0;
 }
 
+/* ── Park Prestige HUD, Decor Card & Confirmation Modal ── */
+.hud-prestige-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(13, 11, 26, 0.85);
+  letter-spacing: 0.01em;
+}
+
+.hud-prestige-star {
+  color: #fdcb6e;
+  font-size: 0.96rem;
+  line-height: 1;
+}
+
+.shop-card-prestige {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.prestige-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prestige-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.prestige-rank-label {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+}
+
+.prestige-action-btn {
+  flex-shrink: 0;
+  min-width: 128px;
+  min-height: 46px;
+  background: linear-gradient(135deg, #f39c12 0%, #ffeaa7 100%);
+  color: #1f142e;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.prestige-action-btn .btn-name,
+.prestige-action-btn .btn-cost {
+  color: #1f142e;
+}
+
+.prestige-action-btn:disabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+}
+
+.prestige-action-btn:disabled .btn-name,
+.prestige-action-btn:disabled .btn-cost {
+  color: #94a3b8;
+}
+
+.prestige-requirements {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 234, 167, 0.16);
+}
+
+.prestige-req-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(13, 11, 26, 0.36);
+  font-size: 0.8rem;
+}
+
+.prestige-req-name {
+  color: #d7deee;
+  font-weight: 600;
+}
+
+.prestige-req-state {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.prestige-req-state.is-ready {
+  color: #55efc4;
+}
+
+.prestige-req-state.is-incomplete {
+  color: #fab1a0;
+}
+
+.prestige-next-preview {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.prestige-modal-window {
+  width: min(94vw, 460px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.prestige-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prestige-modal-title {
+  margin: 0;
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+}
+
+.prestige-modal-sub {
+  margin: 3px 0 0;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+
+.prestige-compare-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(13, 11, 26, 0.48);
+  border: 1px solid rgba(255, 234, 167, 0.22);
+}
+
+.prestige-compare-row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.75fr 0.75fr;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.prestige-compare-row:last-child {
+  border-bottom: none;
+}
+
+.prestige-compare-head {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  padding-top: 0;
+}
+
+.prestige-compare-row > :nth-child(2),
+.prestige-compare-row > :nth-child(3) {
+  text-align: right;
+}
+
+.prestige-compare-row strong.is-gain {
+  color: #55efc4;
+}
+
+.prestige-shiny-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prestige-section-heading {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #ffeaa7;
+}
+
+.prestige-shiny-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+}
+
+.prestige-shiny-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prestige-shiny-meta {
+  color: #ffeaa7;
+  font-weight: 700;
+  font-size: 0.76rem;
+}
+
+.prestige-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prestige-summary-col {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(13, 11, 26, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.prestige-summary-col.is-kept {
+  border-color: rgba(85, 239, 196, 0.28);
+}
+
+.prestige-summary-col.is-reset {
+  border-color: rgba(250, 177, 160, 0.26);
+}
+
+.prestige-summary-title {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 6px;
+}
+
+.prestige-summary-col.is-kept .prestige-summary-title {
+  color: #55efc4;
+}
+
+.prestige-summary-col.is-reset .prestige-summary-title {
+  color: #fab1a0;
+}
+
+.prestige-summary-col ul {
+  margin: 0;
+  padding-left: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.prestige-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.prestige-cancel-btn {
+  flex: 1;
+  min-height: 46px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.prestige-confirm-btn {
+  flex: 1.4;
+  min-height: 46px;
+  background: linear-gradient(135deg, #f39c12 0%, #ffeaa7 100%);
+  color: #1f142e;
+}
+
+.prestige-confirm-btn .btn-name {
+  color: #1f142e;
+  font-weight: 800;
+}
+
+@media (max-width: 520px) {
+  .prestige-card-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .prestige-action-btn {
+    width: 100%;
+  }
+  .prestige-requirements,
+  .prestige-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
