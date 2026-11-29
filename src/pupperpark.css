@@ -14,7 +14,8 @@
   --border-hud: rgba(162, 155, 254, 0.35);
   --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --app-height: 100%;
+  --app-height: 100dvh;
+  --text-scale: 1;
 }
 
 * {
@@ -41,7 +42,8 @@ html {
   color: #f8f9fc;
   width: 100%;
   height: var(--app-height);
-  min-height: 100%;
+  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -56,7 +58,8 @@ body {
   position: relative;
   width: 100%;
   height: var(--app-height);
-  min-height: 100%;
+  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: visible;
@@ -202,25 +205,38 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   align-items: center;
   gap: 8px;
   backdrop-filter: blur(10px);
-  font-size: 1.08rem;
+  font-size: clamp(0.86rem, 2.6vw, 1.08rem);
   font-weight: 800;
   color: #fff;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-value {
+  font-size: clamp(0.86rem, 2.6vw, 1.08rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .bone-icon {
   font-size: 1.02rem;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 .hud-rate {
   color: var(--mint);
-  font-size: 0.76rem;
+  font-size: clamp(0.68rem, 1.9vw, 0.76rem);
   font-weight: 700;
   padding-left: 6px;
   border-left: 1px solid rgba(255, 255, 255, 0.16);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
@@ -253,10 +269,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   border: 1px solid var(--border-hud);
   color: #f8f9fc;
   font-family: var(--font-body);
-  font-size: 0.76rem;
+  font-size: clamp(0.68rem, 1.9vw, 0.76rem);
   font-weight: 700;
   padding: 6px 13px;
   min-height: 36px;
+  max-width: 100%;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -266,6 +283,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
   touch-action: manipulation;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
   transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s, background-color 0.16s;
 }
@@ -502,7 +521,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   bottom: 0;
   width: 100%;
   height: var(--app-height);
-  min-height: 100%;
+  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   display: block;
   cursor: grab;
   touch-action: none;
@@ -1012,7 +1032,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 .mini-stat {
-  font-size: 0.88rem;
+  font-size: clamp(0.76rem, 2.2vw, 0.88rem);
   font-weight: 700;
   color: #eef1f7;
   display: flex;
@@ -1020,6 +1040,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   gap: 4px;
   font-variant-numeric: tabular-nums;
   padding-right: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .whistle-btn {
@@ -1076,10 +1099,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 /* Slide-Up Bottom Drawer Menu */
 .drawer-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: var(--app-height);
+  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   background: rgba(0, 0, 0, 0);
   z-index: 100;
   pointer-events: none;
@@ -1096,7 +1120,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   width: 100%;
   height: 52%;
   max-height: calc(100% - max(24px, env(safe-area-inset-top, 0px) + 8px));
-  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
   display: flex;
@@ -1182,13 +1206,16 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   color: #c7c3fc;
   padding: 8px 13px;
   min-height: 38px;
+  max-width: 150px;
   border-radius: 10px;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: clamp(0.74rem, 2vw, 0.82rem);
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s, border-color 0.16s;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   flex-shrink: 0;
   touch-action: manipulation;
 }
@@ -2357,7 +2384,8 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   bottom: 0;
   width: 100%;
   height: var(--app-height);
-  min-height: 100%;
+  min-height: -webkit-fill-available;
+  min-height: 100dvh;
   background: rgba(13, 11, 26, 0.78);
   display: none;
   justify-content: center;
@@ -5451,6 +5479,236 @@ html.pwa-resuming .pwa-snapshot-cover {
   .prestige-summary-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ==========================================
+   Accessibility Text Scaling (--text-scale)
+   Scoped strictly to readable body copy, modal descriptions,
+   goal text, and breed bios/traits while keeping HUD & nav locked.
+   ========================================== */
+
+.text-scale-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.text-scale-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(162, 155, 254, 0.24);
+  background: rgba(13, 11, 26, 0.56);
+  color: #cfd6e8;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.text-scale-btn:hover {
+  border-color: rgba(162, 155, 254, 0.55);
+  background: rgba(108, 92, 231, 0.18);
+}
+
+.text-scale-btn:active {
+  transform: scale(0.97);
+}
+
+.text-scale-btn.active {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+  border-color: rgba(162, 155, 254, 0.85);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(108, 92, 231, 0.4);
+}
+
+.text-scale-label {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.text-scale-pct {
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-scale-btn.active .text-scale-pct {
+  color: var(--gold);
+  opacity: 1;
+}
+
+/* Readable shop & settings body copy */
+.shop-info p {
+  --base-size: 0.78rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.tile-info-banner {
+  --base-size: 0.76rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.save-backup-status {
+  --base-size: 0.78rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.mood-summary-sub {
+  --base-size: 0.74rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.weather-popover-desc {
+  --base-size: 0.75rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.pack-aura-empty {
+  --base-size: 0.85rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+/* Breed bios, traits, and roster descriptions */
+.trait-scope-text {
+  --base-size: 0.78rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.roster-trait-block {
+  --base-size: 0.71rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.roster-trait-block .trait-scope-text {
+  --base-size: 0.71rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.breed-stats-line {
+  --base-size: 0.73rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.dog-breed-card .breed-stats-line > span:not(.breed-sep) {
+  --base-size: 0.74rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.roster-meta-row {
+  --base-size: 0.76rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.retire-line-sub {
+  --base-size: 0.68rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+/* Goals & Achievements copy */
+.goal-title {
+  --base-size: 0.92rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.goal-desc {
+  --base-size: 0.76rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.goal-progress-text {
+  --base-size: 0.72rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+/* Modal descriptions & readable copy */
+.help-row {
+  --base-size: 0.78rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.help-row strong {
+  --base-size: 0.84rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.offline-box p {
+  --base-size: 0.9rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.offline-xp-line {
+  --base-size: 0.9rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.offline-mood-note {
+  --base-size: 0.75rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.offline-treasure-meta {
+  --base-size: 0.74rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.reroll-meta-text {
+  --base-size: 0.79rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.reroll-rules-text {
+  --base-size: 0.75rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.perk-modal-subtitle {
+  --base-size: 0.84rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.perk-choice-meta {
+  --base-size: 0.73rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.perk-choice-set-hint {
+  --base-size: 0.71rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.perk-jackpot-card p {
+  --base-size: 0.84rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.manor-color-sub {
+  --base-size: 0.7rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.manor-offering-modal-sub {
+  --base-size: 0.82rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.prestige-modal-sub {
+  --base-size: 0.8rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+.prestige-shiny-meta {
+  --base-size: 0.74rem;
+  font-size: calc(var(--base-size) * var(--text-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {

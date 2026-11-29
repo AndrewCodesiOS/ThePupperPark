@@ -1263,6 +1263,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     showNameTags: boolean;
     soundEnabled: boolean;
     ambientEnabled: boolean;
+    textScale: 1 | 1.15 | 1.3;
     hasSeenHint: boolean;
     cameraAngle: number;
     zoomLevel: number;
@@ -1369,6 +1370,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     showNameTags: true,
     soundEnabled: true,
     ambientEnabled: true,
+    textScale: 1,
     hasSeenHint: false,
     cameraAngle: 0,
     zoomLevel: 1,
@@ -4112,6 +4114,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (typeof state.ambientEnabled !== 'boolean') {
           state.ambientEnabled = true;
         }
+        state.textScale = normalizeTextScale(state.textScale);
+        applyTextScale(state.textScale);
         const hasExistingProgress =
           (Number(state.lifetimeBones) || 0) > 0 ||
           (Array.isArray(state.roster) && state.roster.length > 1) ||
@@ -4892,6 +4896,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     } else {
       handleReturnToGame(now);
       hidePwaSnapshotCover();
+      scheduleViewportSettle();
     }
   });
 
@@ -4901,12 +4906,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         handleReturnToGame(Date.now());
       }
       hidePwaSnapshotCover();
+      scheduleViewportSettle();
     }
   });
 
   window.addEventListener('focus', () => {
     if (!document.hidden) {
       hidePwaSnapshotCover();
+      scheduleViewportSettle();
     }
   });
 
@@ -7017,6 +7024,56 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGame();
   });
 
+  function normalizeTextScale(raw: unknown): 1 | 1.15 | 1.3 {
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (num >= 1.25) return 1.3;
+    if (num >= 1.1) return 1.15;
+    return 1;
+  }
+
+  function syncTextScaleButtons(scale: 1 | 1.15 | 1.3): void {
+    document.querySelectorAll<HTMLButtonElement>('.text-scale-btn[data-text-scale]').forEach(btn => {
+      const btnScale = normalizeTextScale(btn.dataset.textScale);
+      const isActive = btnScale === scale;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+  }
+
+  function applyTextScale(raw: unknown): 1 | 1.15 | 1.3 {
+    const scale = normalizeTextScale(raw);
+    document.documentElement.style.setProperty('--text-scale', String(scale));
+    try {
+      localStorage.setItem('pupperpark_text_scale', String(scale));
+    } catch {
+      // ignore storage quota / private mode failures
+    }
+    syncTextScaleButtons(scale);
+    return scale;
+  }
+
+  // Restore saved accessibility text scale immediately on boot before save hydration finishes
+  try {
+    const storedScale = localStorage.getItem('pupperpark_text_scale');
+    if (storedScale !== null) {
+      state.textScale = applyTextScale(storedScale);
+    } else {
+      applyTextScale(state.textScale);
+    }
+  } catch {
+    applyTextScale(state.textScale);
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.text-scale-btn[data-text-scale]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      initAudio();
+      state.textScale = applyTextScale(btn.dataset.textScale);
+      sfx.uiClick();
+      updateUI();
+      saveGame();
+    });
+  });
+
   const helpModal = document.getElementById('helpModal');
   function openHelpModal(): void {
     initAudio();
@@ -7094,6 +7151,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       showNameTags: true,
       soundEnabled: state.soundEnabled,
       ambientEnabled: state.ambientEnabled,
+      textScale: normalizeTextScale(state.textScale),
       hasSeenHint: clampedBones > 0 || clampedMagic > 0,
       cameraAngle: 0,
       zoomLevel: 1,
@@ -7690,17 +7748,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
 
     // Ensure the 2D canvas drawing buffer always covers its actual rendered CSS box
-    // (e.g. if min-height: 100lvh extends taller than window.innerHeight on iOS standalone PWAs).
-    if (isStandalonePwa) {
-      const canvasBoxH = Math.ceil(canvas.getBoundingClientRect().height || 0);
-      if (canvasBoxH > height && canvasBoxH - height <= 120) {
-        height = canvasBoxH;
-        visibleHeight = Math.max(visibleHeight, canvasBoxH);
-        desiredAppHeight = `${height}px`;
-        if (lastAppliedAppHeight !== desiredAppHeight) {
-          lastAppliedAppHeight = desiredAppHeight;
-          document.documentElement.style.setProperty('--app-height', desiredAppHeight);
-        }
+    // (e.g. when min-height: 100dvh / 100lvh extends taller than window.innerHeight on iOS PWA / Capacitor).
+    const canvasBoxH = Math.ceil(canvas.getBoundingClientRect().height || 0);
+    if (canvasBoxH > height && canvasBoxH - height <= 140) {
+      height = canvasBoxH;
+      visibleHeight = Math.max(visibleHeight, canvasBoxH);
+      desiredAppHeight = `${height}px`;
+      if (lastAppliedAppHeight !== desiredAppHeight) {
+        lastAppliedAppHeight = desiredAppHeight;
+        document.documentElement.style.setProperty('--app-height', desiredAppHeight);
       }
     }
 
@@ -7754,6 +7810,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
+  let viewportSettleTimers: number[] = [];
+  function scheduleViewportSettle(): void {
+    viewportSettleTimers.forEach(id => window.clearTimeout(id));
+    viewportSettleTimers = [];
+    const settle = (): void => {
+      resetPhantomScroll();
+      resize();
+      if (gameModal && gameModal.style.display !== 'none' && !isDrawerDragging) {
+        applyDrawerSnap(drawerSnapState, false);
+      }
+    };
+    window.requestAnimationFrame(settle);
+    viewportSettleTimers.push(window.setTimeout(settle, 100));
+    viewportSettleTimers.push(window.setTimeout(settle, 280));
+    viewportSettleTimers.push(window.setTimeout(settle, 600));
+  }
+
   function scheduleOrientationResize(): void {
     orientationRecoveryTimers.forEach(id => window.clearTimeout(id));
     orientationRecoveryTimers = [];
@@ -7772,6 +7845,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   window.addEventListener('resize', scheduleResize);
+  window.addEventListener('load', scheduleViewportSettle);
   window.addEventListener('orientationchange', scheduleOrientationResize);
   if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
     screen.orientation.addEventListener('change', scheduleOrientationResize);
@@ -7784,8 +7858,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', scheduleResize);
+    window.visualViewport.addEventListener('scroll', scheduleResize);
   }
   resize(true);
+  scheduleViewportSettle();
 
   function gridToScreen(gx: number, gy: number): { x: number; y: number } {
     const gridSize = getGridSize();
@@ -17710,6 +17786,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const ambientLabel = document.getElementById('ambientSettingLabel');
     if (ambientLabel) ambientLabel.textContent = state.ambientEnabled ? 'ON' : 'OFF';
+
+    syncTextScaleButtons(normalizeTextScale(state.textScale));
 
     const anyAudioOn = !masterMuted && (state.soundEnabled || state.ambientEnabled);
     const iconOn = document.getElementById('iconSoundOn');

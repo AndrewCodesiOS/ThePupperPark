@@ -68,8 +68,9 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
-      min-height: 100%;
+      height: 100dvh;
+      min-height: -webkit-fill-available;
+      min-height: 100dvh;
       overflow: hidden;
     }
     html.splash-booting,
@@ -1241,6 +1242,27 @@
               <span class="btn-name">Name Tags</span>
               <span id="nameTagSettingLabel" class="btn-cost">ON</span>
             </button>
+          </div>
+
+          <div class="shop-card shop-card-vertical">
+            <div class="shop-info">
+              <h3>Text Size</h3>
+              <p>Scale readable descriptions, goals, breed traits, and modal copy without shifting HUD bars.</p>
+            </div>
+            <div class="text-scale-segmented" role="group" aria-label="Text size">
+              <button type="button" class="text-scale-btn active" data-text-scale="1" aria-pressed="true">
+                <span class="text-scale-label">Normal</span>
+                <span class="text-scale-pct">100%</span>
+              </button>
+              <button type="button" class="text-scale-btn" data-text-scale="1.15" aria-pressed="false">
+                <span class="text-scale-label">Large</span>
+                <span class="text-scale-pct">115%</span>
+              </button>
+              <button type="button" class="text-scale-btn" data-text-scale="1.3" aria-pressed="false">
+                <span class="text-scale-label">XL</span>
+                <span class="text-scale-pct">130%</span>
+              </button>
+            </div>
           </div>
 
           <div class="shop-card">
