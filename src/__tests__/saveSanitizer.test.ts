@@ -16,10 +16,11 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(safeParseSaveJson('[1,2,3]').ok).toBe(false);
     expect(safeParseSaveJson('"hello"').ok).toBe(false);
 
-    const valid = safeParseSaveJson(JSON.stringify({ bones: 500, prestigeLevel: 2 }));
+    const valid = safeParseSaveJson(JSON.stringify({ bones: 500, prestigeLevel: 2, prestigeBonusTotal: 0.22 }));
     expect(valid.ok).toBe(true);
     expect(valid.data?.bones).toBe(500);
     expect(valid.data?.prestigeLevel).toBe(2);
+    expect(valid.data?.prestigeBonusTotal).toBe(0.22);
   });
 
   it('migrates legacy bench decor inventory and placed items into slide cleanly', () => {
@@ -38,10 +39,13 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(migrated.migratedCount).toBeGreaterThan(0);
   });
 
-  it('round-trips Prestige fields and clamps Bones to dynamic Prestige Bone Cap', () => {
+  it('round-trips Prestige fields, bonus total, run trackers, and clamps Bones to dynamic Prestige Bone Cap', () => {
     const raw = {
       prestigeLevel: 2,
       totalPrestiges: 1, // lower than prestigeLevel should normalize up
+      prestigeBonusTotal: 0.26,
+      runBonesEarned: 18_500_000,
+      runBoneCapReached: true,
       bones: 150_000_000, // exceeds Prestige 2 cap of 100M
       magicBones: -50,
       lifetimeBones: 20_000_000,
@@ -54,13 +58,30 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     const sanitized = sanitizeCoreSaveFields(raw, 1_760_000_000_000);
     expect(sanitized.prestigeLevel).toBe(2);
     expect(sanitized.totalPrestiges).toBe(2);
+    expect(sanitized.prestigeBonusTotal).toBeCloseTo(0.26, 6);
+    expect(sanitized.runBonesEarned).toBe(100_000_000); // at least clamped current bones
+    expect(sanitized.runBoneCapReached).toBe(true);
     expect(sanitized.boneCap).toBe(100_000_000);
     expect(sanitized.bones).toBe(100_000_000);
     expect(sanitized.magicBones).toBe(0);
-    expect(sanitized.lifetimeBones).toBe(100_000_000); // never less than current bones
+    expect(sanitized.lifetimeBones).toBe(100_000_000);
     expect(sanitized.effectiveMaxDogs).toBe(7); // preserves 7 carried Shiny Dogs on 7x7 park
     expect(sanitized.offlineElapsed.maxCapSeconds).toBe(MANOR_MAX_OFFLINE_SECONDS);
     expect(sanitized.offlineElapsed.effectiveSeconds).toBe(40 * 3600);
+  });
+
+  it('backfills prestigeBonusTotal cleanly for legacy saves that only stored prestigeLevel', () => {
+    expect(sanitizePrestigeFields({ prestigeLevel: 2, totalPrestiges: 2 })).toEqual({
+      prestigeLevel: 2,
+      totalPrestiges: 2,
+      prestigeBonusTotal: 0.1
+    });
+
+    expect(sanitizePrestigeFields({ prestigeLevel: -4, totalPrestiges: NaN, prestigeBonusTotal: -1 })).toEqual({
+      prestigeLevel: 0,
+      totalPrestiges: 0,
+      prestigeBonusTotal: 0
+    });
   });
 
   it('protects against backward clock skew and enforces 24h cap without Manor', () => {
@@ -80,17 +101,68 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(capped.offlineElapsed.effectiveSeconds).toBe(BASE_MAX_OFFLINE_SECONDS);
   });
 
-  it('sanitizes invalid prestige fields cleanly', () => {
-    expect(sanitizePrestigeFields({ prestigeLevel: -4, totalPrestiges: NaN })).toEqual({
-      prestigeLevel: 0,
-      totalPrestiges: 0
-    });
-  });
+  it('evaluates Prestige, Weather, and Treat Achievements accurately from GoalSnapshot', () => {
+    const prestigeIds = [
+      'ach_prestige_1',
+      'ach_prestige_3',
+      'ach_prestige_5',
+      'ach_prestige_10',
+      'ach_prestige_20',
+      'ach_prestige_bonus_25',
+      'ach_prestige_bonus_50',
+      'ach_prestige_bonus_100',
+      'ach_prestige_legacy_5',
+      'ach_prestige_legacy_15',
+      'ach_prestige_legacy_full',
+      'ach_prestige_carry_shiny_1',
+      'ach_prestige_carry_shiny_4'
+    ];
+    const weatherIds = [
+      'ach_weather_windy',
+      'ach_weather_rain',
+      'ach_weather_storm',
+      'ach_weather_twilight',
+      'ach_weather_snow',
+      'ach_weather_aurora',
+      'ach_weather_aurora_3',
+      'ach_weather_types_4',
+      'ach_weather_types_all',
+      'ach_weather_rain_digs_100',
+      'ach_weather_rain_digs_500',
+      'ach_weather_aurora_shiny'
+    ];
+    const treatIds = [
+      'ach_treats_500',
+      'ach_treats_1000',
+      'ach_treats_2500',
+      'ach_treats_5000',
+      'ach_dog_treats_100',
+      'ach_dog_treats_1000',
+      'ach_dog_treats_5000',
+      'ach_treats_all_types',
+      'ach_treats_feast_25'
+    ];
 
-  it('evaluates the 3 new Prestige Achievements accurately from GoalSnapshot', () => {
-    const prestigeIds = ['ach_prestige_1', 'ach_prestige_3', 'ach_prestige_5'];
-    const found = prestigeIds.map(id => ACHIEVEMENTS.find(a => a.id === id));
-    expect(found.every(Boolean)).toBe(true);
+    const byId = (id: string) => {
+      const a = ACHIEVEMENTS.find(item => item.id === id);
+      expect(a, `Missing achievement ${id}`).toBeDefined();
+      return a!;
+    };
+
+    prestigeIds.forEach(id => expect(byId(id).category).toBe('prestige'));
+    weatherIds.forEach(id => expect(byId(id).category).toBe('weather'));
+    treatIds.forEach(id => expect(byId(id).category).toBe('pack'));
+    ['ach_treats_15', 'ach_treats_75', 'ach_treats_250', 'ach_mood_joyful', 'ach_mood_ecstatic', 'ach_whistles_10'].forEach(
+      id => expect(byId(id).category).toBe('pack')
+    );
+    ['ach_active_15m', 'ach_checkins_5', 'ach_streak_7', 'ach_daily_claimed_10'].forEach(
+      id => expect(byId(id).category).toBe('park')
+    );
+    expect(ACHIEVEMENTS.filter(a => a.category === 'relics').every(a => a.id.startsWith('ach_relic') || a.id === 'ach_diamond_bowl')).toBe(true);
+
+    // Ensure unique achievement IDs across the entire catalog
+    const uniqueIds = new Set(ACHIEVEMENTS.map(a => a.id));
+    expect(uniqueIds.size).toBe(ACHIEVEMENTS.length);
 
     const baseSnap: GoalSnapshot = {
       lifetimeBones: 0,
@@ -113,7 +185,10 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       totalPets: 0,
       totalRerolls: 0,
       hasMaxRollPup: false,
-      totalTreats: 0,
+      totalTreats: 1000,
+      totalDogTreatsServed: 1200,
+      uniqueTreatsGivenCount: 6,
+      totalFeastsGiven: 25,
       totalWhistles: 0,
       toysOwnedCount: 0,
       maxedToysCount: 0,
@@ -140,14 +215,52 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       bestCheckInStreak: 0,
       totalDailyGoalsClaimed: 0,
       totalDailyBonusesClaimed: 0,
-      prestigeLevel: 3
+      prestigeLevel: 3,
+      prestigeBonusPercent: 35,
+      totalPrestigeLegacyMilestones: 8,
+      bestPrestigeLegacyMilestones: 5,
+      maxShiniesCarriedPrestige: 2,
+      weathersSeenCount: 5,
+      seenWindy: true,
+      seenRain: false,
+      seenHeavyRain: true,
+      seenTwilight: true,
+      seenSnow: false,
+      seenAurora: true,
+      auroraNightsVisitedCount: 2,
+      totalRainDigs: 250,
+      auroraShiniesFound: 1
     };
 
-    const p1 = found[0]!;
-    const p3 = found[1]!;
-    const p5 = found[2]!;
-    expect(p1.getValue(baseSnap)).toBeGreaterThanOrEqual(p1.target);
-    expect(p3.getValue(baseSnap)).toBeGreaterThanOrEqual(p3.target);
-    expect(p5.getValue(baseSnap)).toBeLessThan(p5.target);
+    // Prestige assertions
+    expect(byId('ach_prestige_1').getValue(baseSnap)).toBeGreaterThanOrEqual(byId('ach_prestige_1').target);
+    expect(byId('ach_prestige_3').getValue(baseSnap)).toBeGreaterThanOrEqual(byId('ach_prestige_3').target);
+    expect(byId('ach_prestige_5').getValue(baseSnap)).toBeLessThan(byId('ach_prestige_5').target);
+    expect(byId('ach_prestige_bonus_25').getValue(baseSnap)).toBe(35);
+    expect(byId('ach_prestige_bonus_50').getValue(baseSnap)).toBeLessThan(50);
+    expect(byId('ach_prestige_legacy_5').getValue(baseSnap)).toBeGreaterThanOrEqual(5);
+    expect(byId('ach_prestige_legacy_full').getValue(baseSnap)).toBe(5);
+    expect(byId('ach_prestige_carry_shiny_1').getValue(baseSnap)).toBeGreaterThanOrEqual(1);
+    expect(byId('ach_prestige_carry_shiny_4').getValue(baseSnap)).toBeLessThan(4);
+
+    // Weather assertions (Heavy Rain satisfies both Puddle Paws and Storm Watcher)
+    expect(byId('ach_weather_rain').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_weather_storm').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_weather_snow').getValue(baseSnap)).toBe(0);
+    expect(byId('ach_weather_aurora').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_weather_aurora_3').getValue(baseSnap)).toBe(2);
+    expect(byId('ach_weather_types_4').getValue(baseSnap)).toBeGreaterThanOrEqual(4);
+    expect(byId('ach_weather_types_all').getValue(baseSnap)).toBeLessThan(7);
+    expect(byId('ach_weather_rain_digs_100').getValue(baseSnap)).toBe(250);
+    expect(byId('ach_weather_rain_digs_500').getValue(baseSnap)).toBeLessThan(500);
+    expect(byId('ach_weather_aurora_shiny').getValue(baseSnap)).toBe(1);
+
+    // Treat assertions
+    expect(byId('ach_treats_500').getValue(baseSnap)).toBeGreaterThanOrEqual(500);
+    expect(byId('ach_treats_1000').getValue(baseSnap)).toBeGreaterThanOrEqual(1000);
+    expect(byId('ach_treats_2500').getValue(baseSnap)).toBeLessThan(2500);
+    expect(byId('ach_dog_treats_1000').getValue(baseSnap)).toBeGreaterThanOrEqual(1000);
+    expect(byId('ach_treats_all_types').getValue(baseSnap)).toBe(6);
+    expect(byId('ach_treats_feast_25').getValue(baseSnap)).toBe(25);
   });
 });

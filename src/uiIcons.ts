@@ -13,7 +13,10 @@ export type UiIconId =
   | 'weatherSunny'
   | 'weatherWindy'
   | 'weatherRain'
+  | 'weatherHeavyRain'
   | 'weatherTwilight'
+  | 'weatherSnow'
+  | 'weatherAurora'
   | 'skySunrise'
   | 'skyMorning'
   | 'skyAfternoon'
@@ -430,11 +433,44 @@ const RAW_ICONS: Record<UiIconId, string> = {
     `<path d="M16.8 16.8L15.6 19.9" stroke="#74b9ff" stroke-width="2.1" stroke-linecap="round"/>` +
     `</svg>`,
 
+  weatherHeavyRain:
+    `<svg class="pp-icon pp-icon-sq" width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+    `<path d="M6.4 13.8H17.8C19.7 13.8 21.1 12.4 21.1 10.6C21.1 8.8 19.7 7.5 17.9 7.4C17.3 5.0 15.1 3.3 12.4 3.3C9.6 3.3 7.2 5.3 6.9 8.1C5.1 8.3 3.7 9.6 3.7 11.3C3.7 12.8 4.9 13.8 6.4 13.8Z" fill="#9fb0d1" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>` +
+    `<path d="M7.8 15.8L6.2 19.6" stroke="#74b9ff" stroke-width="2.0" stroke-linecap="round"/>` +
+    `<path d="M17.8 15.8L16.2 19.6" stroke="#74b9ff" stroke-width="2.0" stroke-linecap="round"/>` +
+    `<path d="M13.5 12.4L10.3 17.2H12.7L11.4 21.4L15.6 15.8H13.1L14.3 12.4H13.5Z" fill="#ffeaa7" stroke="${INK}" stroke-width="1.25" stroke-linejoin="round"/>` +
+    `</svg>`,
+
   weatherTwilight:
     `<svg class="pp-icon pp-icon-sq" width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
     `<path d="M15.4 4.2C11.0 4.5 7.5 8.1 7.5 12.6C7.5 17.2 11.2 20.9 15.8 20.9C17.4 20.9 18.9 20.4 20.1 19.6C16.2 19.3 13.2 16.2 13.2 12.2C13.2 8.7 14.8 5.9 17.5 4.4C16.8 4.2 16.1 4.1 15.4 4.2Z" fill="#ffeaa7" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>` +
     `<path d="M6.2 4.6L6.9 6.7L9.0 7.4L6.9 8.1L6.2 10.2L5.5 8.1L3.4 7.4L5.5 6.7L6.2 4.6Z" fill="#a29bfe"/>` +
     `<circle cx="19.2" cy="10.2" r="1.4" fill="#ffeaa7"/>` +
+    `</svg>`,
+
+  weatherSnow:
+    `<svg class="pp-icon pp-icon-sq" width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+    `<g stroke="#dff6ff" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">` +
+    `<line x1="12" y1="2.5" x2="12" y2="21.5"/>` +
+    `<line x1="3.8" y1="7.2" x2="20.2" y2="16.8"/>` +
+    `<line x1="20.2" y1="7.2" x2="3.8" y2="16.8"/>` +
+    `<path d="M9.6 4.8L12 7.1L14.4 4.8"/>` +
+    `<path d="M9.6 19.2L12 16.9L14.4 19.2"/>` +
+    `<path d="M5.1 9.9L7.9 9.5L7.0 6.8"/>` +
+    `<path d="M18.9 14.1L16.1 14.5L17.0 17.2"/>` +
+    `<path d="M17.0 6.8L16.1 9.5L18.9 9.9"/>` +
+    `<path d="M7.0 17.2L7.9 14.5L5.1 14.1"/>` +
+    `</g>` +
+    `<circle cx="12" cy="12" r="2.2" fill="#ffffff" stroke="#74b9ff" stroke-width="1.2"/>` +
+    `</svg>`,
+
+  weatherAurora:
+    `<svg class="pp-icon pp-icon-sq" width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+    `<path d="M3.2 16.8C5.4 10.6 8.8 6.8 12.2 8.2C15.1 9.4 17.5 6.4 20.8 4.2" stroke="#55efc4" stroke-width="2.7" stroke-linecap="round"/>` +
+    `<path d="M4.2 19.6C6.9 13.8 10.4 10.6 13.8 11.7C16.8 12.6 18.8 9.9 21.2 7.8" stroke="#a29bfe" stroke-width="2.2" stroke-linecap="round" opacity="0.92"/>` +
+    `<path d="M7.6 12.6C10.2 8.8 13.4 7.7 17.2 6.8" stroke="#00f5d4" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>` +
+    `<path d="M6.4 4.2L6.9 5.8L8.5 6.3L6.9 6.8L6.4 8.4L5.9 6.8L4.3 6.3L5.9 5.8L6.4 4.2Z" fill="#ffeaa7"/>` +
+    `<circle cx="18.6" cy="15.8" r="1.35" fill="#dff9fb"/>` +
     `</svg>`,
 
   skySunrise:

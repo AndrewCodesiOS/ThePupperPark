@@ -1,0 +1,200 @@
+/**
+ * Pure seasonal weather schedule & snow ground-cover simulation for PupperPark.
+ *
+ * Rules:
+ * - Standard weather rotation (Feb 26 – Nov 24): Sunny (day) / Cozy Twilight (night), Windy, Gentle Rain.
+ * - Winter Snow Season (Nov 25 – Feb 25 every year, inclusive): Snow joins the hourly rotation (~33% of hours).
+ * - Snow sticks smoothly to the ground and park props during Snow weather, then lingers and melts away
+ *   gradually once another weather begins.
+ */
+
+export type WeatherId = 'sunny' | 'windy' | 'rain' | 'heavyRain' | 'twilight' | 'snow' | 'aurora';
+
+/** Local hours covered by an 8:00 PM – 3:00 AM Aurora night (7 full hours ending at 3:00 AM). */
+export const AURORA_NIGHT_HOURS: readonly number[] = [20, 21, 22, 23, 0, 1, 2];
+
+/** Returns the deterministic UTC-epoch hourly bucket index for a timestamp in milliseconds. */
+export function getHourBucket(tsMs = Date.now()): number {
+  return Math.floor(tsMs / 3_600_000);
+}
+
+function hashWeekSeed(seed: number): number {
+  let x = (seed | 0) ^ 0x9e3779b9;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+/**
+ * Returns the chosen day of week (0 = Sun .. 6 = Sat) for the single weekly Aurora night
+ * belonging to the local Sunday–Saturday calendar week containing `dateOrMs`.
+ */
+export function getAuroraDayOfWeekForWeek(dateOrMs: Date | number): number {
+  const d = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs);
+  const weekSunday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
+  const weekSeed = Math.floor(
+    Date.UTC(weekSunday.getFullYear(), weekSunday.getMonth(), weekSunday.getDate()) / 86400000
+  );
+  return hashWeekSeed(weekSeed) % 7;
+}
+
+/**
+ * Returns the exact `[startBucket, endBucket)` hour-bucket range (8:00 PM → 3:00 AM local time)
+ * for the single weekly Aurora night of the local Sunday–Saturday calendar week containing `dateOrMs`.
+ *
+ * Guarantees:
+ * - Strictly 1 Aurora night per local calendar week (Sunday–Saturday).
+ * - Can start on any day of the week (Sunday–Saturday), varying week to week.
+ * - Runs continuously from 8:00 PM until 3:00 AM the next morning (wrapping cleanly past midnight).
+ */
+export function getAuroraWindowForWeek(dateOrMs: Date | number): { startBucket: number; endBucket: number } {
+  const d = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs);
+  const weekSunday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
+  const auroraDayOfWeek = getAuroraDayOfWeekForWeek(weekSunday);
+
+  const startLocal = new Date(
+    weekSunday.getFullYear(),
+    weekSunday.getMonth(),
+    weekSunday.getDate() + auroraDayOfWeek,
+    20,
+    0,
+    0,
+    0
+  );
+  const endLocal = new Date(
+    weekSunday.getFullYear(),
+    weekSunday.getMonth(),
+    weekSunday.getDate() + auroraDayOfWeek + 1,
+    3,
+    0,
+    0,
+    0
+  );
+  return {
+    startBucket: Math.floor(startLocal.getTime() / 3600000),
+    endBucket: Math.floor(endLocal.getTime() / 3600000)
+  };
+}
+
+/**
+ * Returns true if the given hour bucket falls within that week's single 8:00 PM – 3:00 AM
+ * nighttime Aurora window. Hours from 00:00–02:59 anchor to the evening that began at 20:00
+ * the previous calendar day so Saturday-night auroras never split at midnight.
+ */
+export function isAuroraHourBucket(hourBucket: number): boolean {
+  const h = Math.abs(Math.floor(hourBucket));
+  const bucketDate = new Date(h * 3600000);
+  const localHour = bucketDate.getHours();
+  if (localHour >= 3 && localHour < 20) return false;
+
+  const nightAnchor = localHour < 3
+    ? new Date(bucketDate.getFullYear(), bucketDate.getMonth(), bucketDate.getDate() - 1, 20, 0, 0, 0)
+    : new Date(bucketDate.getFullYear(), bucketDate.getMonth(), bucketDate.getDate(), 20, 0, 0, 0);
+
+  const { startBucket, endBucket } = getAuroraWindowForWeek(nightAnchor);
+  return h >= startBucket && h < endBucket;
+}
+
+/**
+ * Returns true if the given local date falls within the annual Snow Season:
+ * November 25 through February 25 (inclusive), wrapping cleanly across New Year's.
+ */
+export function isSnowSeason(dateOrMs: Date | number): boolean {
+  const d = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs);
+  const month = d.getMonth(); // 0 = Jan, 1 = Feb, ..., 10 = Nov, 11 = Dec
+  const day = d.getDate();
+  return (month === 10 && day >= 25) || month === 11 || month === 0 || (month === 1 && day <= 25);
+}
+
+/** Deterministic hourly weather selection matching local time-of-day, weekly Aurora, and winter Snow Season. */
+export function getWeatherIdForHour(hourBucket: number): WeatherId {
+  const h = Math.abs(Math.floor(hourBucket));
+  if (isAuroraHourBucket(h)) {
+    return 'aurora';
+  }
+  const bucketDate = new Date(h * 3600000);
+
+  const localHour = bucketDate.getHours();
+  const isTwilightHours = localHour >= 18 || localHour < 6;
+  const primaryClearWeather: WeatherId = isTwilightHours ? 'twilight' : 'sunny';
+
+  if (isSnowSeason(bucketDate)) {
+    const winterRoll = ((h * 2654435761) >>> 16) % 9;
+    if (winterRoll === 0 || winterRoll === 3 || winterRoll === 6) {
+      return primaryClearWeather;
+    }
+    if (winterRoll === 1 || winterRoll === 4 || winterRoll === 7) {
+      return 'snow';
+    }
+    if (winterRoll === 2) return 'windy';
+    if (winterRoll === 5) return 'rain';
+    return 'heavyRain';
+  }
+
+  const roll = ((h * 2654435761) >>> 16) % 8;
+  if (roll === 0 || roll === 3 || roll === 6) {
+    return primaryClearWeather;
+  }
+  if (roll === 1 || roll === 5) {
+    return 'windy';
+  }
+  if (roll === 2 || roll === 4) {
+    return 'rain';
+  }
+  return 'heavyRain';
+}
+
+/**
+ * Compute initial ground/prop snow cover (0..1) on app load so active Snow already has a fresh
+ * winter coat and a recently finished Snow hour leaves a softly melting dusting behind.
+ */
+export function computeInitialSnowCover(nowMs: number): number {
+  const currentBucket = Math.floor(nowMs / 3600000);
+  const currentWeather = getWeatherIdForHour(currentBucket);
+  const minsIntoHour = Math.max(0, (nowMs - currentBucket * 3600000) / 60000);
+
+  if (currentWeather === 'snow') {
+    // Starts visibly frosted immediately and reaches full snow blanket within ~2.5 minutes of the hour
+    return Math.min(1, 0.35 + (minsIntoHour / 2.5) * 0.65);
+  }
+
+  const prevWeather = getWeatherIdForHour(currentBucket - 1);
+  if (prevWeather === 'snow' && minsIntoHour < 10) {
+    // Lingering snow softly melting away if loaded shortly after Snow ended
+    return Math.max(0, (1 - minsIntoHour / 10) * 0.72);
+  }
+
+  return 0;
+}
+
+/**
+ * Advance ground & prop snow accumulation/melting smoothly per frame.
+ * - Builds up from 0 -> 1 over ~28s while Snow is active.
+ * - Lingers and melts gradually after Snow ends (~26s in Heavy Rain, ~38s in Rain, ~45s in Sunny, ~55s in Windy, ~65s in Twilight, ~70s in Aurora).
+ */
+export function stepSnowCover(
+  currentCover: number,
+  activeWeather: WeatherId,
+  dtSeconds: number
+): number {
+  const dt = Math.max(0, Math.min(2, dtSeconds));
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(currentCover) ? currentCover : 0));
+
+  if (activeWeather === 'snow') {
+    const next = clamped + dt / 28;
+    return next >= 0.998 ? 1 : next;
+  }
+
+  if (clamped <= 0) return 0;
+
+  let meltDurationSec = 50;
+  if (activeWeather === 'heavyRain') meltDurationSec = 26;
+  else if (activeWeather === 'rain') meltDurationSec = 38;
+  else if (activeWeather === 'sunny') meltDurationSec = 45;
+  else if (activeWeather === 'windy') meltDurationSec = 55;
+  else if (activeWeather === 'twilight') meltDurationSec = 65;
+  else if (activeWeather === 'aurora') meltDurationSec = 70;
+
+  const next = clamped - dt / meltDurationSec;
+  return next <= 0.002 ? 0 : next;
+}

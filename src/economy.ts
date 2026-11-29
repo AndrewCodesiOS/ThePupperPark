@@ -9,10 +9,15 @@ export const PRESTIGE_BONE_CAP_STEP = 25_000_000;
 export const MAX_PRESTIGE_LEVEL = 1_000;
 export const MAX_SAFE_BONE_CAP = 9_000_000_000_000_000; // safely below Number.MAX_SAFE_INTEGER
 
-export const PRESTIGE_BONE_MULT_STEP = 0.25;  // +25% Bone payout per Prestige star
-export const PRESTIGE_MAGIC_MULT_STEP = 0.15; // +15% Magic Bone rewards per Prestige star
-export const PRESTIGE_SHINY_BOOST_STEP = 0.15; // +15% Shiny odds per Prestige star
-export const PRESTIGE_SHINY_BOOST_CAP = 3.0;   // Capped at 3x base Shiny odds
+/** Hybrid Prestige scaling: +5% base + up to +10% (5 x +2% Park Legacy milestones) = +5% to +15% per run. */
+export const PRESTIGE_BASE_BONUS = 0.05;
+export const PRESTIGE_LEGACY_STEP = 0.02;
+export const PRESTIGE_LEGACY_MILESTONE_COUNT = 5;
+export const PRESTIGE_MAX_BONUS_PER_RUN =
+  Math.round((PRESTIGE_BASE_BONUS + PRESTIGE_LEGACY_STEP * PRESTIGE_LEGACY_MILESTONE_COUNT) * 10_000) / 10_000; // 0.15
+export const MAX_PRESTIGE_BONUS_TOTAL =
+  Math.round(MAX_PRESTIGE_LEVEL * PRESTIGE_MAX_BONUS_PER_RUN * 10_000) / 10_000; // 150
+export const PRESTIGE_SHINY_BOOST_CAP = 3.0; // Capped at 3x base Shiny odds
 
 export const BASE_SPAWN_SHINY_ODDS = 1 / 650;
 export const MANOR_SPAWN_SHINY_ODDS = 1 / 458;
@@ -34,11 +39,19 @@ export const FRESH_TOY_PRICING_TABLE: Record<
   frisbee: { minCost: 12_000, maxCost: 750_000, bpmFactor: 2.2 }
 };
 
-/** Clamp raw prestige input to a safe non-negative integer within bounds. */
+/** Clamp raw prestige rank input to a safe non-negative integer within bounds. */
 export function normalizePrestigeLevel(rawLevel: unknown): number {
   const n = Number(rawLevel);
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.min(MAX_PRESTIGE_LEVEL, Math.floor(n));
+}
+
+/** Clamp accumulated permanent Prestige bonus decimal safely to [0, MAX_PRESTIGE_BONUS_TOTAL]. */
+export function normalizePrestigeBonus(rawBonus: unknown): number {
+  const n = Number(rawBonus);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const clamped = Math.min(MAX_PRESTIGE_BONUS_TOTAL, n);
+  return Math.round(clamped * 10_000) / 10_000;
 }
 
 /** Effective Bone storage cap: 50,000,000 base + 25,000,000 per Prestige Star. */
@@ -47,59 +60,67 @@ export function getEffectiveBoneCap(prestigeLevel: number): number {
   return Math.min(MAX_SAFE_BONE_CAP, BASE_BONE_CAP + lvl * PRESTIGE_BONE_CAP_STEP);
 }
 
-/** Permanent Bone payout multiplier: 1 + prestigeLevel * 0.25. */
-export function getPrestigeBoneMult(prestigeLevel: number): number {
-  const lvl = normalizePrestigeLevel(prestigeLevel);
-  return 1 + lvl * PRESTIGE_BONE_MULT_STEP;
+/** Permanent Bone payout multiplier: 1 + prestigeBonusTotal. */
+export function getPrestigeBoneMult(prestigeBonusTotal: number): number {
+  return Math.round((1 + normalizePrestigeBonus(prestigeBonusTotal)) * 10_000) / 10_000;
 }
 
-/** Permanent Magic Bone rewards multiplier: 1 + prestigeLevel * 0.15. */
-export function getPrestigeMagicMult(prestigeLevel: number): number {
-  const lvl = normalizePrestigeLevel(prestigeLevel);
-  return 1 + lvl * PRESTIGE_MAGIC_MULT_STEP;
+/** Permanent Magic Bone rewards multiplier: 1 + prestigeBonusTotal. */
+export function getPrestigeMagicMult(prestigeBonusTotal: number): number {
+  return Math.round((1 + normalizePrestigeBonus(prestigeBonusTotal)) * 10_000) / 10_000;
 }
 
-/** Permanent Shiny Odds boost multiplier: min(3, 1 + prestigeLevel * 0.15). */
-export function getPrestigeShinyBoost(prestigeLevel: number): number {
-  const lvl = normalizePrestigeLevel(prestigeLevel);
-  return Math.min(PRESTIGE_SHINY_BOOST_CAP, 1 + lvl * PRESTIGE_SHINY_BOOST_STEP);
+/** Permanent Shiny Odds boost multiplier: min(3, 1 + prestigeBonusTotal). */
+export function getPrestigeShinyBoost(prestigeBonusTotal: number): number {
+  const mult = Math.round((1 + normalizePrestigeBonus(prestigeBonusTotal)) * 10_000) / 10_000;
+  return Math.min(PRESTIGE_SHINY_BOOST_CAP, mult);
 }
 
-/** Effective recruit/spawn Shiny probability given Manor status and Prestige level. */
-export function getEffectiveSpawnShinyOdds(hasManorPlaced: boolean, prestigeLevel: number): number {
+/** Effective recruit/spawn Shiny probability given Manor status, Prestige bonus, and weather multiplier. */
+export function getEffectiveSpawnShinyOdds(
+  hasManorPlaced: boolean,
+  prestigeBonusTotal: number,
+  weatherShinyMult = 1
+): number {
   const base = hasManorPlaced ? MANOR_SPAWN_SHINY_ODDS : BASE_SPAWN_SHINY_ODDS;
-  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeLevel));
+  const safeWeatherMult = Number.isFinite(weatherShinyMult) && weatherShinyMult > 0 ? weatherShinyMult : 1;
+  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult);
 }
 
-/** Effective reroll Shiny probability given Manor status and Prestige level. */
-export function getEffectiveRerollShinyOdds(hasManorPlaced: boolean, prestigeLevel: number): number {
+/** Effective reroll Shiny probability given Manor status, Prestige bonus, and weather multiplier. */
+export function getEffectiveRerollShinyOdds(
+  hasManorPlaced: boolean,
+  prestigeBonusTotal: number,
+  weatherShinyMult = 1
+): number {
   const base = hasManorPlaced ? MANOR_REROLL_SHINY_ODDS : BASE_REROLL_SHINY_ODDS;
-  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeLevel));
+  const safeWeatherMult = Number.isFinite(weatherShinyMult) && weatherShinyMult > 0 ? weatherShinyMult : 1;
+  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult);
 }
 
 /**
  * Scale an integer Magic Bone drop by the Prestige Magic multiplier using
- * stochastic rounding so small drops (e.g. 1 or 2 Magic Bones at +15%)
+ * stochastic rounding so small drops (e.g. 1 or 2 Magic Bones at +5%..+15%)
  * deliver their exact expected value rather than rounding away to 0 bonus.
  */
 export function scaleMagicDrop(
   baseAmount: number,
-  prestigeLevel: number,
+  prestigeBonusTotal: number,
   rng: () => number = Math.random
 ): number {
   const safeBase = Math.max(0, Number(baseAmount) || 0);
   if (safeBase <= 0) return 0;
-  const exact = safeBase * getPrestigeMagicMult(prestigeLevel);
+  const exact = safeBase * getPrestigeMagicMult(prestigeBonusTotal);
   const whole = Math.floor(exact);
   const frac = exact - whole;
   return whole + (frac > 0 && rng() < frac ? 1 : 0);
 }
 
 /** Scale a larger lump-sum Magic Bone reward (offerings, goals, jackpots) deterministically. */
-export function scaleMagicReward(baseAmount: number, prestigeLevel: number): number {
+export function scaleMagicReward(baseAmount: number, prestigeBonusTotal: number): number {
   const safeBase = Math.max(0, Number(baseAmount) || 0);
   if (safeBase <= 0) return 0;
-  return Math.max(1, Math.round(safeBase * getPrestigeMagicMult(prestigeLevel)));
+  return Math.max(1, Math.round(safeBase * getPrestigeMagicMult(prestigeBonusTotal)));
 }
 
 /** Clamp a Bones balance safely into [0, effectiveBoneCap]. */
@@ -184,6 +205,8 @@ export function computeOfflineEarnings(params: {
 
 export interface ProgressionSimConfig {
   prestigeLevel: number;
+  /** Accumulated permanent Prestige bonus decimal (defaults to prestigeLevel * 0.05 if omitted). */
+  prestigeBonusTotal?: number;
   activeMinutesPerDay: number;
   offlineHoursPerDay: number;
   days: number;
@@ -197,6 +220,7 @@ export interface ProgressionSimConfig {
 
 export interface ProgressionSimResult {
   prestigeLevel: number;
+  prestigeBonusTotal: number;
   boneCap: number;
   boneMult: number;
   magicMult: number;
@@ -213,10 +237,13 @@ export interface ProgressionSimResult {
  */
 export function simulateParkProgression(cfg: ProgressionSimConfig): ProgressionSimResult {
   const prestigeLevel = normalizePrestigeLevel(cfg.prestigeLevel);
+  const prestigeBonusTotal = normalizePrestigeBonus(
+    cfg.prestigeBonusTotal !== undefined ? cfg.prestigeBonusTotal : prestigeLevel * PRESTIGE_BASE_BONUS
+  );
   const boneCap = getEffectiveBoneCap(prestigeLevel);
-  const boneMult = getPrestigeBoneMult(prestigeLevel);
-  const magicMult = getPrestigeMagicMult(prestigeLevel);
-  const shinyBoost = getPrestigeShinyBoost(prestigeLevel);
+  const boneMult = getPrestigeBoneMult(prestigeBonusTotal);
+  const magicMult = getPrestigeMagicMult(prestigeBonusTotal);
+  const shinyBoost = getPrestigeShinyBoost(prestigeBonusTotal);
 
   const baseBpm = cfg.baseBonesPerMinDay1 ?? 420;
   const baseMph = cfg.baseMagicPerHour ?? 180;
@@ -259,6 +286,7 @@ export function simulateParkProgression(cfg: ProgressionSimConfig): ProgressionS
 
   return {
     prestigeLevel,
+    prestigeBonusTotal,
     boneCap,
     boneMult,
     magicMult,

@@ -1,29 +1,43 @@
 /**
- * Pure Park Prestige rules, unlock gating, preview summary, and state transition.
+ * Pure Park Prestige rules, unlock gating, Park Legacy depth milestones,
+ * preview summary, and deterministic state transition.
  *
- * User-confirmed rules:
+ * Rules:
  * - Unlock milestone: Own Grand Doghouse Manor AND Park Expansion (8x8).
+ * - Hybrid Permanent Bonus per Prestige:
+ *   - Base: +5% (+0.05x) to Bone Payout, Magic Bone Rewards, and Shiny Odds (up to 3x cap) +25M Bone Cap.
+ *   - Park Legacy Milestones (+2% each, up to +10% extra -> +15% max per run):
+ *     1. Max all 3 Toys
+ *     2. Place 10+ Park Decorations
+ *     3. Reach 250+ Combined Pack Levels
+ *     4. Earn 15M+ Bones in this park
+ *     5. Hit your current Bone Cap
  * - Shiny Dog carryover: Auto-keep all Shiny Dogs in active pack at Level 1.
  *   (0-Shiny fallback creates a fresh Level 1 starter Aussie "Biscuit";
  *    7-8 Shiny Dogs are ALL preserved safely without truncation.)
- * - Permanent rewards per Prestige Star:
- *   +25% Bone payout, +15% Magic Bone rewards, +25M Bone Cap, +15% Shiny odds (up to 3x).
  * - Kept across Prestige: Shiny Dogs, Treasures/Relics, Achievements, Ground Tiles,
  *   Manor Colors, Daily Goals / Check-in streak, lifetime stats & user preferences.
- * - Reset for fresh run: Bones, Magic Bones, non-shiny pups & breed costs, toys & fresh timers,
- *   active treats, decor inventory & placed decor, painted tile map, Park Expansion (back to 7x7),
- *   starter landmark visibility.
  */
 
 import {
+  PRESTIGE_BASE_BONUS,
+  PRESTIGE_LEGACY_STEP,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds,
   getPrestigeBoneMult,
   getPrestigeMagicMult,
   getPrestigeShinyBoost,
+  normalizePrestigeBonus,
   normalizePrestigeLevel
 } from './economy';
+
+export const PRESTIGE_LEGACY_DECOR_TARGET = 10;
+export const PRESTIGE_LEGACY_PACK_LEVEL_TARGET = 250;
+export const PRESTIGE_LEGACY_RUN_BONES_TARGET = 15_000_000;
+export const PRESTIGE_MAX_DIG_POWER = 15;
+export const PRESTIGE_MAX_IDLE_MULTIPLIER = 0.30;
+export const PRESTIGE_MAX_SPEED_MULTIPLIER = 1.80;
 
 export interface PrestigeRosterDog {
   id: string;
@@ -50,6 +64,13 @@ export interface PrestigeCheckState {
   decorInventory: Record<string, number>;
   roster: PrestigeRosterDog[];
   prestigeLevel?: number;
+  prestigeBonusTotal?: number;
+  bones?: number;
+  runBonesEarned?: number;
+  runBoneCapReached?: boolean;
+  digPower?: number;
+  idleMultiplier?: number;
+  speedMultiplier?: number;
 }
 
 export interface PrestigeEligibility {
@@ -58,9 +79,36 @@ export interface PrestigeEligibility {
   canPrestige: boolean;
 }
 
+export type PrestigeLegacyMilestoneId =
+  | 'allToysMaxed'
+  | 'decorPlaced10'
+  | 'packLevels250'
+  | 'runBones15m'
+  | 'boneCapHit';
+
+export interface PrestigeLegacyMilestone {
+  id: PrestigeLegacyMilestoneId;
+  label: string;
+  progressLabel: string;
+  completed: boolean;
+  bonusDecimal: number;
+}
+
+export interface RunPrestigeBonusSummary {
+  baseBonus: number;
+  legacyBonus: number;
+  totalRunBonus: number;
+  completedCount: number;
+  totalCount: number;
+  milestones: PrestigeLegacyMilestone[];
+}
+
 export interface PrestigePreview {
   currentLevel: number;
   nextLevel: number;
+  currentBonusTotal: number;
+  nextBonusTotal: number;
+  runBonus: RunPrestigeBonusSummary;
   eligibility: PrestigeEligibility;
   shinyDogsToKeep: Array<{ id: string; name: string; breed: string; shinyColor: string | null }>;
   willReceiveStarterPup: boolean;
@@ -101,10 +149,114 @@ export function canPrestigePark(state: PrestigeCheckState): PrestigeEligibility 
   };
 }
 
+function formatCompactCount(value: number): string {
+  if (value >= 1_000_000) {
+    const m = value / 1_000_000;
+    return `${m >= 10 || Number.isInteger(m) ? Math.floor(m) : m.toFixed(1)}M`;
+  }
+  if (value >= 1_000) {
+    return `${Math.floor(value / 1_000)}K`;
+  }
+  return String(Math.floor(value));
+}
+
+/** Evaluate the 5 optional Park Legacy depth milestones for the current park run (+2% each). */
+export function evaluatePrestigeLegacyMilestones(state: PrestigeCheckState): PrestigeLegacyMilestone[] {
+  const currentLevel = normalizePrestigeLevel(state.prestigeLevel);
+  const currentCap = getEffectiveBoneCap(currentLevel);
+
+  const digMaxed = (Number(state.digPower) || 0) >= PRESTIGE_MAX_DIG_POWER - 1e-6;
+  const idleMaxed = (Number(state.idleMultiplier) || 0) >= PRESTIGE_MAX_IDLE_MULTIPLIER - 1e-6;
+  const speedMaxed = (Number(state.speedMultiplier) || 0) >= PRESTIGE_MAX_SPEED_MULTIPLIER - 1e-6;
+  const maxedToys = (digMaxed ? 1 : 0) + (idleMaxed ? 1 : 0) + (speedMaxed ? 1 : 0);
+
+  const placedDecorCount = Array.isArray(state.placedDecorations) ? state.placedDecorations.length : 0;
+  const combinedPackLevels = (Array.isArray(state.roster) ? state.roster : []).reduce(
+    (sum, d) => sum + Math.max(1, Math.floor(Number(d?.level) || 1)),
+    0
+  );
+  const runBones = Math.max(0, Number(state.runBonesEarned) || 0, Number(state.bones) || 0);
+  const boneCapHit = Boolean(state.runBoneCapReached) || (Number(state.bones) || 0) >= currentCap;
+
+  return [
+    {
+      id: 'allToysMaxed',
+      label: 'Max all 3 Toys',
+      progressLabel: maxedToys >= 3 ? '+2% Earned' : `${maxedToys} / 3 Toys`,
+      completed: maxedToys >= 3,
+      bonusDecimal: PRESTIGE_LEGACY_STEP
+    },
+    {
+      id: 'decorPlaced10',
+      label: `Place ${PRESTIGE_LEGACY_DECOR_TARGET}+ Park Decorations`,
+      progressLabel:
+        placedDecorCount >= PRESTIGE_LEGACY_DECOR_TARGET
+          ? '+2% Earned'
+          : `${placedDecorCount} / ${PRESTIGE_LEGACY_DECOR_TARGET}`,
+      completed: placedDecorCount >= PRESTIGE_LEGACY_DECOR_TARGET,
+      bonusDecimal: PRESTIGE_LEGACY_STEP
+    },
+    {
+      id: 'packLevels250',
+      label: `Reach ${PRESTIGE_LEGACY_PACK_LEVEL_TARGET}+ Combined Pack Levels`,
+      progressLabel:
+        combinedPackLevels >= PRESTIGE_LEGACY_PACK_LEVEL_TARGET
+          ? '+2% Earned'
+          : `${combinedPackLevels} / ${PRESTIGE_LEGACY_PACK_LEVEL_TARGET}`,
+      completed: combinedPackLevels >= PRESTIGE_LEGACY_PACK_LEVEL_TARGET,
+      bonusDecimal: PRESTIGE_LEGACY_STEP
+    },
+    {
+      id: 'runBones15m',
+      label: 'Earn 15M+ Bones in this park',
+      progressLabel:
+        runBones >= PRESTIGE_LEGACY_RUN_BONES_TARGET
+          ? '+2% Earned'
+          : `${formatCompactCount(runBones)} / 15M`,
+      completed: runBones >= PRESTIGE_LEGACY_RUN_BONES_TARGET,
+      bonusDecimal: PRESTIGE_LEGACY_STEP
+    },
+    {
+      id: 'boneCapHit',
+      label: `Hit your ${formatCompactCount(currentCap)} Bone Cap`,
+      progressLabel: boneCapHit ? '+2% Earned' : 'Not Yet',
+      completed: boneCapHit,
+      bonusDecimal: PRESTIGE_LEGACY_STEP
+    }
+  ];
+}
+
+/** Compute the exact permanent bonus (+5% base + up to +10% Legacy) this park run will grant on Prestige. */
+export function calculateRunPrestigeBonus(state: PrestigeCheckState): RunPrestigeBonusSummary {
+  const milestones = evaluatePrestigeLegacyMilestones(state);
+  const completedCount = milestones.filter(m => m.completed).length;
+  const legacyBonus = Math.round(completedCount * PRESTIGE_LEGACY_STEP * 10_000) / 10_000;
+  const totalRunBonus = Math.round((PRESTIGE_BASE_BONUS + legacyBonus) * 10_000) / 10_000;
+  return {
+    baseBonus: PRESTIGE_BASE_BONUS,
+    legacyBonus,
+    totalRunBonus,
+    completedCount,
+    totalCount: milestones.length,
+    milestones
+  };
+}
+
+/** Resolve accumulated Prestige bonus, falling back to prestigeLevel * 5% for legacy saves. */
+export function resolvePrestigeBonusTotal(state: Pick<PrestigeCheckState, 'prestigeLevel' | 'prestigeBonusTotal'>): number {
+  if (typeof state.prestigeBonusTotal === 'number' && Number.isFinite(state.prestigeBonusTotal) && state.prestigeBonusTotal >= 0) {
+    return normalizePrestigeBonus(state.prestigeBonusTotal);
+  }
+  return normalizePrestigeBonus(normalizePrestigeLevel(state.prestigeLevel) * PRESTIGE_BASE_BONUS);
+}
+
 /** Build the before/after Prestige preview displayed in the Decor card & confirmation modal. */
 export function getPrestigePreview(state: PrestigeCheckState): PrestigePreview {
   const currentLevel = normalizePrestigeLevel(state.prestigeLevel);
   const nextLevel = currentLevel + 1;
+  const currentBonusTotal = resolvePrestigeBonusTotal(state);
+  const runBonus = calculateRunPrestigeBonus(state);
+  const nextBonusTotal = normalizePrestigeBonus(currentBonusTotal + runBonus.totalRunBonus);
   const eligibility = canPrestigePark(state);
   const hasManorPlaced = Array.isArray(state.placedDecorations)
     && state.placedDecorations.some(d => d && d.type === 'doghouseManor');
@@ -121,24 +273,27 @@ export function getPrestigePreview(state: PrestigeCheckState): PrestigePreview {
   return {
     currentLevel,
     nextLevel,
+    currentBonusTotal,
+    nextBonusTotal,
+    runBonus,
     eligibility,
     shinyDogsToKeep,
     willReceiveStarterPup: shinyDogsToKeep.length === 0,
     currentBonuses: {
-      boneMult: getPrestigeBoneMult(currentLevel),
-      magicMult: getPrestigeMagicMult(currentLevel),
+      boneMult: getPrestigeBoneMult(currentBonusTotal),
+      magicMult: getPrestigeMagicMult(currentBonusTotal),
       boneCap: getEffectiveBoneCap(currentLevel),
-      shinyBoost: getPrestigeShinyBoost(currentLevel),
-      spawnShinyOdds: getEffectiveSpawnShinyOdds(hasManorPlaced, currentLevel),
-      rerollShinyOdds: getEffectiveRerollShinyOdds(hasManorPlaced, currentLevel)
+      shinyBoost: getPrestigeShinyBoost(currentBonusTotal),
+      spawnShinyOdds: getEffectiveSpawnShinyOdds(hasManorPlaced, currentBonusTotal),
+      rerollShinyOdds: getEffectiveRerollShinyOdds(hasManorPlaced, currentBonusTotal)
     },
     nextBonuses: {
-      boneMult: getPrestigeBoneMult(nextLevel),
-      magicMult: getPrestigeMagicMult(nextLevel),
+      boneMult: getPrestigeBoneMult(nextBonusTotal),
+      magicMult: getPrestigeMagicMult(nextBonusTotal),
       boneCap: getEffectiveBoneCap(nextLevel),
-      shinyBoost: getPrestigeShinyBoost(nextLevel),
-      spawnShinyOdds: getEffectiveSpawnShinyOdds(false, nextLevel),
-      rerollShinyOdds: getEffectiveRerollShinyOdds(false, nextLevel)
+      shinyBoost: getPrestigeShinyBoost(nextBonusTotal),
+      spawnShinyOdds: getEffectiveSpawnShinyOdds(false, nextBonusTotal),
+      rerollShinyOdds: getEffectiveRerollShinyOdds(false, nextBonusTotal)
     }
   };
 }
@@ -202,6 +357,10 @@ export interface BuildPrestigedStateDeps<TState extends Record<string, unknown>,
     roster: TRoster[];
     totalPrestiges?: number;
     prestigeLevel?: number;
+    prestigeBonusTotal?: number;
+    totalPrestigeLegacyMilestones?: number;
+    bestPrestigeLegacyMilestones?: number;
+    maxShiniesCarriedPrestige?: number;
   };
 }
 
@@ -211,7 +370,17 @@ export interface BuildPrestigedStateDeps<TState extends Record<string, unknown>,
  */
 export function buildPrestigedState<TState extends Record<string, unknown>, TRoster extends PrestigeRosterDog>(
   deps: BuildPrestigedStateDeps<TState, TRoster>
-): TState & PrestigeCheckState & { roster: TRoster[]; prestigeLevel: number; totalPrestiges: number } {
+): TState & PrestigeCheckState & {
+  roster: TRoster[];
+  prestigeLevel: number;
+  totalPrestiges: number;
+  prestigeBonusTotal: number;
+  totalPrestigeLegacyMilestones: number;
+  bestPrestigeLegacyMilestones: number;
+  maxShiniesCarriedPrestige: number;
+  runBonesEarned: number;
+  runBoneCapReached: boolean;
+} {
   const { prevState, nowMs, todayDateKey } = deps;
   const eligibility = canPrestigePark(prevState);
   if (!eligibility.canPrestige) {
@@ -220,6 +389,9 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
 
   const nextPrestigeLevel = normalizePrestigeLevel(prevState.prestigeLevel) + 1;
   const nextTotalPrestiges = Math.max(nextPrestigeLevel, normalizePrestigeLevel(prevState.totalPrestiges) + 1);
+  const prevBonusTotal = resolvePrestigeBonusTotal(prevState);
+  const runBonus = calculateRunPrestigeBonus(prevState);
+  const nextPrestigeBonusTotal = normalizePrestigeBonus(prevBonusTotal + runBonus.totalRunBonus);
 
   const carriedShinies = (Array.isArray(prevState.roster) ? prevState.roster : [])
     .filter(d => Boolean(d && d.isShiny))
@@ -255,16 +427,29 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     if (entry.breed) uniqueBreedsSet.add(entry.breed);
   });
 
+  const prevTotalLegacy = Math.max(0, Math.floor(Number(prevState.totalPrestigeLegacyMilestones) || 0));
+  const prevBestLegacy = Math.max(0, Math.floor(Number(prevState.bestPrestigeLegacyMilestones) || 0));
+  const prevMaxShiniesCarried = Math.max(0, Math.floor(Number(prevState.maxShiniesCarriedPrestige) || 0));
+  const nextTotalPrestigeLegacyMilestones = prevTotalLegacy + runBonus.completedCount;
+  const nextBestPrestigeLegacyMilestones = Math.max(prevBestLegacy, runBonus.completedCount);
+  const nextMaxShiniesCarriedPrestige = Math.max(prevMaxShiniesCarried, carriedShinies.length);
+
   // Return new state object preserving all permanent unlocks & lifetime records while resetting run state
   return {
     ...prevState,
-    // Prestige counters
+    // Prestige counters & accumulated permanent bonus
     prestigeLevel: nextPrestigeLevel,
     totalPrestiges: nextTotalPrestiges,
+    prestigeBonusTotal: nextPrestigeBonusTotal,
+    totalPrestigeLegacyMilestones: nextTotalPrestigeLegacyMilestones,
+    bestPrestigeLegacyMilestones: nextBestPrestigeLegacyMilestones,
+    maxShiniesCarriedPrestige: nextMaxShiniesCarriedPrestige,
 
-    // Fresh run currencies & cap flags
+    // Fresh run currencies, run legacy trackers & cap flags
     bones: 0,
     magicBones: 0,
+    runBonesEarned: 0,
+    runBoneCapReached: false,
     boneCapReachedNotified: false,
 
     // Active pack (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)

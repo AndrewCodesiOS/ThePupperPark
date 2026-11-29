@@ -5,9 +5,11 @@
  */
 
 import {
+  PRESTIGE_BASE_BONUS,
   clampBonesToCap,
   computeOfflineElapsedSeconds,
   getEffectiveBoneCap,
+  normalizePrestigeBonus,
   normalizePrestigeLevel
 } from './economy';
 import { getSafeMaxActiveDogs } from './prestige';
@@ -38,16 +40,25 @@ export function safeParseSaveJson(raw: string | null | undefined): ParsedSaveRes
   }
 }
 
-/** Sanitize prestigeLevel and totalPrestiges with monotonic consistency. */
+/** Sanitize prestigeLevel, totalPrestiges, and accumulated prestigeBonusTotal with legacy fallback. */
 export function sanitizePrestigeFields(raw: Record<string, unknown>): {
   prestigeLevel: number;
   totalPrestiges: number;
+  prestigeBonusTotal: number;
 } {
   const prestigeLevel = normalizePrestigeLevel(raw.prestigeLevel);
   const rawTotal = normalizePrestigeLevel(raw.totalPrestiges);
+  const hasExplicitBonus =
+    typeof raw.prestigeBonusTotal === 'number' &&
+    Number.isFinite(raw.prestigeBonusTotal) &&
+    raw.prestigeBonusTotal >= 0;
+  const prestigeBonusTotal = hasExplicitBonus
+    ? normalizePrestigeBonus(raw.prestigeBonusTotal)
+    : normalizePrestigeBonus(prestigeLevel * PRESTIGE_BASE_BONUS);
   return {
     prestigeLevel,
-    totalPrestiges: Math.max(prestigeLevel, rawTotal)
+    totalPrestiges: Math.max(prestigeLevel, rawTotal),
+    prestigeBonusTotal
   };
 }
 
@@ -100,8 +111,11 @@ export function migrateLegacyBenchDecor(params: {
 export interface SanitizedCoreFields {
   prestigeLevel: number;
   totalPrestiges: number;
+  prestigeBonusTotal: number;
   boneCap: number;
   bones: number;
+  runBonesEarned: number;
+  runBoneCapReached: boolean;
   magicBones: number;
   lifetimeBones: number;
   lifetimeMagicBones: number;
@@ -124,7 +138,7 @@ export function sanitizeCoreSaveFields(
   raw: Record<string, unknown>,
   nowMs: number = Date.now()
 ): SanitizedCoreFields {
-  const { prestigeLevel, totalPrestiges } = sanitizePrestigeFields(raw);
+  const { prestigeLevel, totalPrestiges, prestigeBonusTotal } = sanitizePrestigeFields(raw);
   const boneCap = getEffectiveBoneCap(prestigeLevel);
   const bones = clampBonesToCap(raw.bones, prestigeLevel);
 
@@ -140,6 +154,15 @@ export function sanitizeCoreSaveFields(
   const lifetimeMagicBones = Number.isFinite(rawLifetimeMagic) && rawLifetimeMagic >= 0
     ? Math.max(rawLifetimeMagic, magicBones)
     : magicBones;
+
+  const rawRunBones = Number(raw.runBonesEarned);
+  const runBonesEarned = Number.isFinite(rawRunBones) && rawRunBones >= 0
+    ? Math.max(rawRunBones, bones)
+    : (prestigeLevel === 0 ? lifetimeBones : bones);
+
+  const runBoneCapReached = typeof raw.runBoneCapReached === 'boolean'
+    ? raw.runBoneCapReached || bones >= boneCap
+    : (prestigeLevel === 0 && Boolean(raw.boneCapEverShown)) || bones >= boneCap;
 
   const parkExpanded = Boolean(raw.parkExpanded);
   const rosterLen = Array.isArray(raw.roster) ? raw.roster.length : 0;
@@ -161,8 +184,11 @@ export function sanitizeCoreSaveFields(
   return {
     prestigeLevel,
     totalPrestiges,
+    prestigeBonusTotal,
     boneCap,
     bones,
+    runBonesEarned,
+    runBoneCapReached,
     magicBones,
     lifetimeBones,
     lifetimeMagicBones,

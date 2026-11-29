@@ -27,6 +27,7 @@ export type ShopArtId =
   | 'tileSand'
   | 'tileClover'
   | 'tileMoss'
+  | 'tileWater'
   | 'tileGrass';
 
 const INK = '#261738';
@@ -1632,6 +1633,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     case 'tileSand':
     case 'tileClover':
     case 'tileMoss':
+    case 'tileWater':
     case 'tileGrass': {
       const tileStyle =
         id === 'tileCobble'
@@ -1642,7 +1644,9 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
               ? 'clover'
               : id === 'tileMoss'
                 ? 'moss'
-                : 'grass';
+                : id === 'tileWater'
+                  ? 'water'
+                  : 'grass';
       drawParkBackdrop(ctx, '#1b2c4e', '#2d4973', false);
 
       // Exact 2x2 isometric mini-patch matching drawIsometricTile & park earth rim
@@ -1893,7 +1897,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
             ctx.strokeStyle = 'rgba(176, 212, 122, 0.12)';
             ctx.lineWidth = 0.85;
             ctx.stroke();
-          } else {
+          } else if (tileStyle === 'clover') {
             // Clover Meadow
             ctx.fillStyle = isChecker ? '#2fa857' : '#28994d';
             ctx.fill();
@@ -1937,8 +1941,90 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
             ctx.lineWidth = 0.85;
             ctx.stroke();
+          } else if (tileStyle === 'water') {
+            // Rendered as one unified seamless 2x2 pond immediately below
           }
         }
+      }
+      if (tileStyle === 'water') {
+        const pTop = toScreen(0, 0);
+        const pRight = toScreen(2, 0);
+        const pBot = toScreen(2, 2);
+        const pLeft = toScreen(0, 2);
+
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
+        ctx.lineTo(pRight.x, pRight.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.lineTo(pLeft.x, pLeft.y);
+        ctx.closePath();
+
+        const wGrad = ctx.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
+        wGrad.addColorStop(0, '#3bc6f0');
+        wGrad.addColorStop(0.55, '#1e9ad1');
+        wGrad.addColorStop(1, '#1372ab');
+        ctx.fillStyle = wGrad;
+        ctx.fill();
+
+        ctx.save();
+        ctx.clip();
+
+        // Soft underwater sunlit caustic shimmer patches flowing across the unified pond
+        [
+          { u: 0.72, v: 0.68, r: 14 },
+          { u: 1.34, v: 1.26, r: 12 }
+        ].forEach(c => {
+          const pt = toScreen(c.u, c.v);
+          const caust = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, c.r);
+          caust.addColorStop(0, 'rgba(182, 246, 255, 0.42)');
+          caust.addColorStop(1, 'rgba(182, 246, 255, 0)');
+          ctx.fillStyle = caust;
+          ctx.fillRect(pt.x - c.r, pt.y - c.r, c.r * 2, c.r * 2);
+        });
+
+        // Continuous shimmering water waves flowing smoothly across the whole pond
+        ctx.strokeStyle = 'rgba(224, 249, 255, 0.62)';
+        ctx.lineWidth = 1.15;
+        ctx.lineCap = 'round';
+        [0.45, 0.96, 1.48].forEach((vBase, idx) => {
+          const wStart = toScreen(0.18, vBase);
+          const wCtrl1 = toScreen(0.76, vBase - 0.14 + (idx % 2) * 0.06);
+          const wMid = toScreen(1.08, vBase + 0.04);
+          const wCtrl2 = toScreen(1.48, vBase - 0.10);
+          const wEnd = toScreen(1.84, vBase + 0.02);
+          ctx.beginPath();
+          ctx.moveTo(wStart.x, wStart.y);
+          ctx.quadraticCurveTo(wCtrl1.x, wCtrl1.y, wMid.x, wMid.y);
+          ctx.quadraticCurveTo(wCtrl2.x, wCtrl2.y, wEnd.x, wEnd.y);
+          ctx.stroke();
+        });
+
+        // Soft inner shoreline foam along the outer pond border only
+        ctx.strokeStyle = 'rgba(216, 248, 255, 0.56)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
+        ctx.lineTo(pRight.x, pRight.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.lineTo(pLeft.x, pLeft.y);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Crisp recessed outer shoreline rim
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
+        ctx.lineTo(pRight.x, pRight.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.lineTo(pLeft.x, pLeft.y);
+        ctx.closePath();
+        ctx.strokeStyle = 'rgba(130, 108, 76, 0.62)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        drawSparkle(ctx, 21, 24, 3.8, '#ffffff', 0.95);
+        drawSparkle(ctx, 43, 30, 3.2, '#dff9fb', 0.9);
       }
       break;
     }

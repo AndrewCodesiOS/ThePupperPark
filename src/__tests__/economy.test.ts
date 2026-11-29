@@ -7,8 +7,12 @@ import {
   MANOR_MAX_OFFLINE_SECONDS,
   MANOR_REROLL_SHINY_ODDS,
   MANOR_SPAWN_SHINY_ODDS,
+  MAX_PRESTIGE_BONUS_TOTAL,
   MAX_SAFE_BONE_CAP,
+  PRESTIGE_BASE_BONUS,
   PRESTIGE_BONE_CAP_STEP,
+  PRESTIGE_LEGACY_STEP,
+  PRESTIGE_MAX_BONUS_PER_RUN,
   PRESTIGE_SHINY_BOOST_CAP,
   clampBonesToCap,
   computeFreshToyCost,
@@ -20,21 +24,28 @@ import {
   getPrestigeBoneMult,
   getPrestigeMagicMult,
   getPrestigeShinyBoost,
+  normalizePrestigeBonus,
   normalizePrestigeLevel,
   scaleMagicDrop,
   scaleMagicReward,
   simulateParkProgression
 } from '../economy';
 
-describe('Park Prestige & Economy Math', () => {
-  it('computes bone payout, magic reward, bone cap, and shiny boost cleanly per Prestige star', () => {
+describe('Park Prestige Hybrid Scaling & Economy Math', () => {
+  it('computes bone payout, magic reward, bone cap, and hybrid bonus totals cleanly', () => {
+    expect(PRESTIGE_BASE_BONUS).toBeCloseTo(0.05, 6);
+    expect(PRESTIGE_LEGACY_STEP).toBeCloseTo(0.02, 6);
+    expect(PRESTIGE_MAX_BONUS_PER_RUN).toBeCloseTo(0.15, 6);
+
     expect(getPrestigeBoneMult(0)).toBe(1);
-    expect(getPrestigeBoneMult(1)).toBeCloseTo(1.25, 6);
-    expect(getPrestigeBoneMult(4)).toBeCloseTo(2.0, 6);
+    expect(getPrestigeBoneMult(0.05)).toBeCloseTo(1.05, 6);
+    expect(getPrestigeBoneMult(0.15)).toBeCloseTo(1.15, 6);
+    expect(getPrestigeBoneMult(0.26)).toBeCloseTo(1.26, 6);
 
     expect(getPrestigeMagicMult(0)).toBe(1);
-    expect(getPrestigeMagicMult(1)).toBeCloseTo(1.15, 6);
-    expect(getPrestigeMagicMult(4)).toBeCloseTo(1.6, 6);
+    expect(getPrestigeMagicMult(0.05)).toBeCloseTo(1.05, 6);
+    expect(getPrestigeMagicMult(0.15)).toBeCloseTo(1.15, 6);
+    expect(getPrestigeMagicMult(0.26)).toBeCloseTo(1.26, 6);
 
     expect(getEffectiveBoneCap(0)).toBe(BASE_BONE_CAP);
     expect(getEffectiveBoneCap(1)).toBe(BASE_BONE_CAP + PRESTIGE_BONE_CAP_STEP);
@@ -42,12 +53,13 @@ describe('Park Prestige & Economy Math', () => {
     expect(getEffectiveBoneCap(999999)).toBeLessThanOrEqual(MAX_SAFE_BONE_CAP);
   });
 
-  it('caps Shiny odds boost at 3x and stacks multiplicatively with Grand Doghouse Manor', () => {
+  it('caps Shiny odds boost at 3x while preserving exact original base and Manor odds', () => {
     expect(getPrestigeShinyBoost(0)).toBe(1);
-    expect(getPrestigeShinyBoost(1)).toBeCloseTo(1.15, 6);
-    expect(getPrestigeShinyBoost(10)).toBeCloseTo(2.5, 6);
-    expect(getPrestigeShinyBoost(20)).toBe(PRESTIGE_SHINY_BOOST_CAP);
-    expect(getPrestigeShinyBoost(100)).toBe(PRESTIGE_SHINY_BOOST_CAP);
+    expect(getPrestigeShinyBoost(0.05)).toBeCloseTo(1.05, 6);
+    expect(getPrestigeShinyBoost(0.15)).toBeCloseTo(1.15, 6);
+    expect(getPrestigeShinyBoost(1.5)).toBeCloseTo(2.5, 6);
+    expect(getPrestigeShinyBoost(2.0)).toBe(PRESTIGE_SHINY_BOOST_CAP);
+    expect(getPrestigeShinyBoost(5.0)).toBe(PRESTIGE_SHINY_BOOST_CAP);
 
     expect(BASE_SPAWN_SHINY_ODDS).toBeCloseTo(1 / 650, 10);
     expect(MANOR_SPAWN_SHINY_ODDS).toBeCloseTo(1 / 458, 10);
@@ -56,31 +68,43 @@ describe('Park Prestige & Economy Math', () => {
 
     expect(getEffectiveSpawnShinyOdds(false, 0)).toBeCloseTo(BASE_SPAWN_SHINY_ODDS, 8);
     expect(getEffectiveSpawnShinyOdds(true, 0)).toBeCloseTo(MANOR_SPAWN_SHINY_ODDS, 8);
-    expect(getEffectiveSpawnShinyOdds(true, 20)).toBeCloseTo(MANOR_SPAWN_SHINY_ODDS * 3, 8);
+    expect(getEffectiveSpawnShinyOdds(true, 0.15)).toBeCloseTo(MANOR_SPAWN_SHINY_ODDS * 1.15, 8);
+    expect(getEffectiveSpawnShinyOdds(true, 3.0)).toBeCloseTo(MANOR_SPAWN_SHINY_ODDS * 3, 8);
 
     expect(getEffectiveRerollShinyOdds(false, 0)).toBeCloseTo(BASE_REROLL_SHINY_ODDS, 8);
     expect(getEffectiveRerollShinyOdds(true, 0)).toBeCloseTo(MANOR_REROLL_SHINY_ODDS, 8);
-    expect(getEffectiveRerollShinyOdds(true, 20)).toBeCloseTo(MANOR_REROLL_SHINY_ODDS * 3, 8);
+    expect(getEffectiveRerollShinyOdds(true, 3.0)).toBeCloseTo(MANOR_REROLL_SHINY_ODDS * 3, 8);
   });
 
-  it('sanitizes negative, NaN, and fractional Prestige levels safely', () => {
+  it('sanitizes negative, NaN, and oversized Prestige levels and bonus totals safely', () => {
     expect(normalizePrestigeLevel(-5)).toBe(0);
     expect(normalizePrestigeLevel(NaN)).toBe(0);
     expect(normalizePrestigeLevel('abc')).toBe(0);
     expect(normalizePrestigeLevel(2.9)).toBe(2);
+
+    expect(normalizePrestigeBonus(-0.5)).toBe(0);
+    expect(normalizePrestigeBonus(NaN)).toBe(0);
+    expect(normalizePrestigeBonus('bad')).toBe(0);
+    expect(normalizePrestigeBonus(0.1500000001)).toBe(0.15);
+    expect(normalizePrestigeBonus(99999)).toBe(MAX_PRESTIGE_BONUS_TOTAL);
   });
 
   it('scales small Magic drops via stochastic rounding and lump rewards deterministically', () => {
-    // At Prestige 1 (+15%), 1-bone drop yields 2 when rng < 0.15 and 1 when rng >= 0.15
-    expect(scaleMagicDrop(1, 1, () => 0.10)).toBe(2);
-    expect(scaleMagicDrop(1, 1, () => 0.16)).toBe(1);
-    expect(scaleMagicDrop(2, 1, () => 0.29)).toBe(3);
-    expect(scaleMagicDrop(2, 1, () => 0.31)).toBe(2);
+    // At +15% Prestige bonus (0.15), 1-bone drop yields 2 when rng < 0.15 and 1 when rng >= 0.15
+    expect(scaleMagicDrop(1, 0.15, () => 0.10)).toBe(2);
+    expect(scaleMagicDrop(1, 0.15, () => 0.16)).toBe(1);
+    expect(scaleMagicDrop(2, 0.15, () => 0.29)).toBe(3);
+    expect(scaleMagicDrop(2, 0.15, () => 0.31)).toBe(2);
+
+    // At +5% base Prestige bonus (0.05)
+    expect(scaleMagicDrop(1, 0.05, () => 0.04)).toBe(2);
+    expect(scaleMagicDrop(1, 0.05, () => 0.06)).toBe(1);
 
     // Lump-sum rewards scale smoothly
     expect(scaleMagicReward(125, 0)).toBe(125);
-    expect(scaleMagicReward(125, 1)).toBe(144);
-    expect(scaleMagicReward(200, 2)).toBe(260);
+    expect(scaleMagicReward(125, 0.05)).toBe(131);
+    expect(scaleMagicReward(125, 0.15)).toBe(144);
+    expect(scaleMagicReward(200, 0.30)).toBe(260);
   });
 
   it('enforces dynamic Bone cap clamping and Fresh Toy cost bounds', () => {
@@ -118,48 +142,57 @@ describe('Park Prestige & Economy Math', () => {
     const res = computeOfflineEarnings({
       bonesPerMin: 1_000,
       magicPerHour: 200,
-      effectiveSeconds: 3600, // 1 hour
+      effectiveSeconds: 3600,
       offlineRate: 0.5,
       offlineMagicBonus: 0.25
     });
-    expect(res.bones).toBe(30_000); // 1000 * 60 * 0.5
-    // base magic = 200 * 1 * 0.5 * 0.15 = 15, +25% bonus = 18.75 -> 18
+    expect(res.bones).toBe(30_000);
     expect(res.magic).toBe(18);
     expect(res.bonusMagic).toBe(3);
   });
 
-  it('headless multi-day progression simulation confirms faster, healthy pacing from Prestige 0 -> 1 -> 3', () => {
+  it('headless multi-day progression simulation confirms faster, healthy pacing across hybrid Prestige tiers', () => {
     const p0 = simulateParkProgression({
       prestigeLevel: 0,
+      prestigeBonusTotal: 0,
       activeMinutesPerDay: 25,
       offlineHoursPerDay: 14,
       days: 14
     });
-    const p1 = simulateParkProgression({
+    const p1Base = simulateParkProgression({
       prestigeLevel: 1,
+      prestigeBonusTotal: 0.05,
+      activeMinutesPerDay: 25,
+      offlineHoursPerDay: 14,
+      days: 14
+    });
+    const p1LegacyMax = simulateParkProgression({
+      prestigeLevel: 1,
+      prestigeBonusTotal: 0.15,
       activeMinutesPerDay: 25,
       offlineHoursPerDay: 14,
       days: 14
     });
     const p3 = simulateParkProgression({
       prestigeLevel: 3,
+      prestigeBonusTotal: 0.45,
       activeMinutesPerDay: 25,
       offlineHoursPerDay: 14,
       days: 14
     });
 
-    // Monotonic earnings growth across Prestige tiers
-    expect(p1.totalBonesEarned).toBeGreaterThan(p0.totalBonesEarned);
-    expect(p3.totalBonesEarned).toBeGreaterThan(p1.totalBonesEarned);
-    expect(p1.totalMagicEarned).toBeGreaterThan(p0.totalMagicEarned);
-    expect(p3.totalMagicEarned).toBeGreaterThan(p1.totalMagicEarned);
+    expect(p1Base.totalBonesEarned).toBeGreaterThan(p0.totalBonesEarned);
+    expect(p1LegacyMax.totalBonesEarned).toBeGreaterThan(p1Base.totalBonesEarned);
+    expect(p3.totalBonesEarned).toBeGreaterThan(p1LegacyMax.totalBonesEarned);
 
-    // Reasonable pacing: milestones are reachable and faster on higher Prestige
+    expect(p1Base.totalMagicEarned).toBeGreaterThan(p0.totalMagicEarned);
+    expect(p1LegacyMax.totalMagicEarned).toBeGreaterThan(p1Base.totalMagicEarned);
+    expect(p3.totalMagicEarned).toBeGreaterThan(p1LegacyMax.totalMagicEarned);
+
     expect(p0.daysToExpansionBones).not.toBeNull();
-    expect(p1.daysToExpansionBones!).toBeLessThanOrEqual(p0.daysToExpansionBones!);
-    expect(p3.daysToExpansionBones!).toBeLessThanOrEqual(p1.daysToExpansionBones!);
+    expect(p1Base.daysToExpansionBones!).toBeLessThanOrEqual(p0.daysToExpansionBones!);
+    expect(p3.daysToExpansionBones!).toBeLessThanOrEqual(p1LegacyMax.daysToExpansionBones!);
 
-    // No NaN or Infinity runaway
     expect(Number.isFinite(p3.totalBonesEarned)).toBe(true);
     expect(Number.isFinite(p3.totalMagicEarned)).toBe(true);
   });

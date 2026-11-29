@@ -9,7 +9,7 @@ export type BreedStatKey =
   | 'magic'
   | 'treasure';
 
-export type BreedWeatherId = 'sunny' | 'windy' | 'rain' | 'twilight';
+export type BreedWeatherId = 'sunny' | 'windy' | 'rain' | 'heavyRain' | 'twilight' | 'snow' | 'aurora';
 
 export interface BreedWeatherAffinity {
   weather: BreedWeatherId;
@@ -38,6 +38,7 @@ export interface BreedTraitSpec {
   offlineBonus?: number;
   offlineMagicBonus?: number;
   weatherAffinity?: BreedWeatherAffinity;
+  extraWeatherAffinity?: BreedWeatherAffinity;
   packBoneAura?: number;
   packPaceAura?: number;
   packXpAura?: number;
@@ -56,6 +57,31 @@ export interface BreedTraitSpec {
   levelBonusRate?: number;
   happyMoodBoneBonus?: number;
   drinkBoostDurationMult?: number;
+}
+
+export function getBreedWeatherAffinities(trait: BreedTraitSpec): BreedWeatherAffinity[] {
+  const list: BreedWeatherAffinity[] = [];
+  if (trait.weatherAffinity) list.push(trait.weatherAffinity);
+  if (trait.extraWeatherAffinity) list.push(trait.extraWeatherAffinity);
+  return list;
+}
+
+export function getMatchingWeatherAffinity(
+  trait: BreedTraitSpec,
+  weatherId: BreedWeatherId
+): BreedWeatherAffinity | null {
+  const matches = (wa: BreedWeatherAffinity): boolean =>
+    wa.weather === weatherId ||
+    (wa.weather === 'rain' && weatherId === 'heavyRain') ||
+    (wa.weather === 'twilight' && weatherId === 'aurora');
+
+  if (trait.weatherAffinity && matches(trait.weatherAffinity)) {
+    return trait.weatherAffinity;
+  }
+  if (trait.extraWeatherAffinity && matches(trait.extraWeatherAffinity)) {
+    return trait.extraWeatherAffinity;
+  }
+  return null;
 }
 
 export interface BreedDefinition {
@@ -148,9 +174,14 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'magic'],
     trait: {
       name: 'Fluff Charm',
-      summary: '+2 Cozy Floor & Pack Aura: +4% Pup XP for all pups.',
+      summary: '+2 Cozy Floor & Pack Aura: +4% Pup XP for all pups, plus +18% walk & dig pace & +12% Bone Yield in Snow.',
       cozyFloorAdd: 2,
-      packXpAura: 0.04
+      packXpAura: 0.04,
+      weatherAffinity: {
+        weather: 'snow',
+        paceBonus: 0.18,
+        boneBonus: 0.12
+      }
     }
   },
   {
@@ -308,7 +339,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'xp', 'magic', 'treasure'],
     trait: {
       name: 'Pampered Glow',
-      summary: 'Petting this pup grants +8 Pack Mood (instead of +5) & 2x pet XP.',
+      summary: 'Petting this pup grants +8 Pack Mood (instead of +3) & 2x pet XP.',
       petMoodBonus: 8,
       petXpMult: 2.0
     }
@@ -614,10 +645,16 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'xp', 'magic', 'boneYield'],
     trait: {
       name: 'Aurora Runner',
-      summary: '+5% Offline earnings, plus +3% Magic chance & +20% Pup XP during Twilight.',
+      summary: '+5% Offline earnings, +3% Magic & +20% Pup XP in Twilight, plus +25% walk & dig pace, +3% Magic & +20% Pup XP in Snow.',
       offlineBonus: 0.05,
       weatherAffinity: {
         weather: 'twilight',
+        magicAdd: 0.03,
+        xpBonus: 0.20
+      },
+      extraWeatherAffinity: {
+        weather: 'snow',
+        paceBonus: 0.25,
         magicAdd: 0.03,
         xpBonus: 0.20
       }
@@ -730,10 +767,15 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Cloud Smile',
-      summary: 'Pack Aura: +5 Cozy Floor, 28% slower Mood decay & petting grants +8 Pack Mood.',
+      summary: 'Pack Aura: +5 Cozy Floor, 28% slower Mood decay & petting grants +8 Pack Mood, plus +22% Bone Yield & +15% Pup XP in Snow.',
       cozyFloorAdd: 5,
       moodDecayMult: 0.72,
-      petMoodBonus: 8
+      petMoodBonus: 8,
+      weatherAffinity: {
+        weather: 'snow',
+        boneBonus: 0.22,
+        xpBonus: 0.15
+      }
     }
   },
   {
@@ -962,8 +1004,13 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Loyal Guardian',
-      summary: 'Gains +1.6% Bone Yield per Dog Level (instead of +1%).',
-      levelBonusRate: 0.016
+      summary: 'Gains +1.6% Bone Yield per Dog Level (instead of +1%), plus +25% Bone Yield & +15% walk & dig pace in Snow.',
+      levelBonusRate: 0.016,
+      weatherAffinity: {
+        weather: 'snow',
+        boneBonus: 0.25,
+        paceBonus: 0.15
+      }
     }
   },
   {
@@ -1016,9 +1063,14 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'xp', 'magic', 'treasure'],
     trait: {
       name: 'Alpine Fortune',
-      summary: '30% chance for +1 extra Magic Bone on regular digs & +4 Cozy Floor.',
+      summary: '30% chance for +1 extra Magic Bone on regular digs & +4 Cozy Floor, plus +25% Bone Yield & +4% Magic chance in Snow.',
       extraMagicChance: 0.30,
-      cozyFloorAdd: 4
+      cozyFloorAdd: 4,
+      weatherAffinity: {
+        weather: 'snow',
+        boneBonus: 0.25,
+        magicAdd: 0.04
+      }
     }
   },
   {
@@ -1043,12 +1095,17 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'xp'],
     trait: {
       name: 'Mountain Watch',
-      summary: 'Pack Aura: +5 Cozy Floor & 20% slower Mood decay, +30% Bone Yield & +4% Magic in Twilight, plus +14% Offline earnings.',
+      summary: 'Pack Aura: +5 Cozy Floor & 20% slower Mood decay, +30% Bone Yield & +4% Magic in Twilight & Snow, plus +14% Offline earnings.',
       cozyFloorAdd: 5,
       moodDecayMult: 0.80,
       offlineBonus: 0.14,
       weatherAffinity: {
         weather: 'twilight',
+        boneBonus: 0.30,
+        magicAdd: 0.04
+      },
+      extraWeatherAffinity: {
+        weather: 'snow',
         boneBonus: 0.30,
         magicAdd: 0.04
       }
@@ -1108,10 +1165,15 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Alpine Rescue',
-      summary: 'Pack Aura: +6 Cozy Floor, +8% Bone Yield for all pups & +18% Offline earnings.',
+      summary: 'Pack Aura: +6 Cozy Floor, +8% Bone Yield for all pups & +18% Offline earnings, plus +32% Bone Yield & +20% Pup XP in Snow.',
       cozyFloorAdd: 6,
       packBoneAura: 0.08,
-      offlineBonus: 0.18
+      offlineBonus: 0.18,
+      weatherAffinity: {
+        weather: 'snow',
+        boneBonus: 0.32,
+        xpBonus: 0.20
+      }
     }
   },
   {
@@ -1164,12 +1226,17 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Ursine Might',
-      summary: 'Pack Aura: +7% Pack Growth & +6% Bone Yield for all pups, 16% chance for a 2.2x Lucky Dig, plus +1.2% Bone Yield per Dog Level.',
+      summary: 'Pack Aura: +7% Pack Growth & +6% Bone Yield for all pups, 16% chance for a 2.2x Lucky Dig, +1.2% Bone Yield per Dog Level, plus +30% Bone Yield & +18% walk & dig pace in Snow.',
       packGrowthAura: 0.07,
       packBoneAura: 0.06,
       luckyDigChance: 0.16,
       luckyDigMult: 2.2,
-      levelBonusRate: 0.012
+      levelBonusRate: 0.012,
+      weatherAffinity: {
+        weather: 'snow',
+        boneBonus: 0.30,
+        paceBonus: 0.18
+      }
     }
   },
   {

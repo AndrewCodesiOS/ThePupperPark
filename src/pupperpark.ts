@@ -5,8 +5,19 @@ import {
   BREED_ECONOMY_VERSION,
   BREED_LIST,
   BreedTier,
-  BreedTraitSpec
+  BreedTraitSpec,
+  getBreedWeatherAffinities,
+  getMatchingWeatherAffinity
 } from './breeds';
+import {
+  WeatherId,
+  computeInitialSnowCover,
+  getAuroraWindowForWeek,
+  getWeatherIdForHour,
+  stepSnowCover
+} from './weather';
+import { buildOfflineTimelineSlices } from './offlineSim';
+import { computeStereoPan, createAudioEngine } from './audioEngine';
 import { renderTreasureCanvasFrame, startAnimatedTreasureCanvas } from './treasureArt';
 import {
   TREASURE_SETS,
@@ -49,17 +60,20 @@ import {
 } from './goals';
 import { MAGIC_SPARK_INLINE_SVG, getGoalIconDataUrl } from './goalIcons';
 import {
+  PRESTIGE_SHINY_BOOST_CAP,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds as computeEffectiveSpawnShinyOdds,
   getPrestigeBoneMult,
   getPrestigeMagicMult,
   getPrestigeShinyBoost,
+  normalizePrestigeBonus,
   normalizePrestigeLevel,
   scaleMagicDrop,
   scaleMagicReward
 } from './economy';
 import {
+  PrestigeLegacyMilestone,
   buildPrestigedState,
   canPrestigePark,
   canRecruitNewDog,
@@ -119,7 +133,7 @@ export type DecorType =
   | 'goldenHydrant'
   | 'doghouseManor';
 
-export type CustomTileStyle = 'cobble' | 'sand' | 'clover' | 'moss';
+export type CustomTileStyle = 'cobble' | 'sand' | 'clover' | 'moss' | 'water';
 export type TileStyle = 'grass' | CustomTileStyle;
 export type ManorColorUpgradeId = 'ivory' | 'sage' | 'rose' | 'midnight';
 export type ManorColorId = 'classic' | ManorColorUpgradeId;
@@ -189,10 +203,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const BASE_MAGIC_DIG_XP = 15;
   const BASE_PET_XP = 8;
   const BASE_SLIDE_XP = 12;
+  const BASE_SWIM_XP = 10;
   const BASE_TOY_PLAY_XP = 6;
   const SLIDE_RUSH_DURATION_SEC = 20;
   const SLIDE_RUSH_PACE_BONUS = 0.30;
   const SLIDE_RUSH_BONE_BONUS = 0.25;
+  const SWIM_TRIGGER_CHANCE = 0.055;
+  const SWIM_COOLDOWN_MIN_SEC = 110;
+  const SWIM_COOLDOWN_MAX_SEC = 160;
+  const SWIM_DURATION_MIN_SEC = 6.5;
+  const SWIM_DURATION_MAX_SEC = 8.5;
+  const SWIM_BOOST_DURATION_SEC = 45;
+  const SWIM_BOOST_BONE_BONUS = 0.35;
+  const WATER_MAX_COVERAGE_RATIO = 0.25;
   const MANUAL_TAP_COOLDOWN_MS = 250;
   const KONG_TAP_MAGIC_COOLDOWN_MS = 2000;
   const MAX_BONES = 50000000;
@@ -474,23 +497,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   };
 
   const TILE_UNLOCK_COST = 250;
-  const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover', 'moss'];
+  const WATER_TILE_UNLOCK_COST = 400;
+  const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover', 'moss', 'water'];
   const CUSTOM_TILE_CONFIG: Record<CustomTileStyle, {
     name: string;
     btnId: string;
     statusId: string;
+    cost: number;
   }> = {
-    cobble: { name: 'Cobblestone Path', btnId: 'btnTileCobble', statusId: 'statusTileCobble' },
-    sand: { name: 'Sandy Dig Pit', btnId: 'btnTileSand', statusId: 'statusTileSand' },
-    clover: { name: 'Clover Meadow', btnId: 'btnTileClover', statusId: 'statusTileClover' },
-    moss: { name: 'Woodland Moss', btnId: 'btnTileMoss', statusId: 'statusTileMoss' }
+    cobble: { name: 'Cobblestone Path', btnId: 'btnTileCobble', statusId: 'statusTileCobble', cost: TILE_UNLOCK_COST },
+    sand: { name: 'Sandy Dig Pit', btnId: 'btnTileSand', statusId: 'statusTileSand', cost: TILE_UNLOCK_COST },
+    clover: { name: 'Clover Meadow', btnId: 'btnTileClover', statusId: 'statusTileClover', cost: TILE_UNLOCK_COST },
+    moss: { name: 'Woodland Moss', btnId: 'btnTileMoss', statusId: 'statusTileMoss', cost: TILE_UNLOCK_COST },
+    water: { name: 'Sparkling Water', btnId: 'btnTileWater', statusId: 'statusTileWater', cost: WATER_TILE_UNLOCK_COST }
   };
   const TILE_RIPPLE_COLORS: Record<TileStyle, string> = {
     grass: '#55efc4',
     cobble: '#dcd6cb',
     sand: '#f6d38b',
     clover: '#7bed9f',
-    moss: '#9cc268'
+    moss: '#9cc268',
+    water: '#74d7ff'
   };
 
   function createEmptyDecorInventory(): Record<DecorType, number> {
@@ -519,7 +546,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cobble: false,
       sand: false,
       clover: false,
-      moss: false
+      moss: false,
+      water: false
     };
   }
 
@@ -745,7 +773,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const WHISTLE_HAPPINESS_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes between Whistle mood boosts
   const PLAY_MOOD_COOLDOWN_MS = 15000; // 15s park-wide cooldown for autonomous toy chase & slide mood bumps
   const PET_HAPPINESS_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes per dog
-  const FREE_TREAT_HAPPINESS_GAIN = 10;
+  const BASE_PET_HAPPINESS_GAIN = 3; // Base Pack Mood per pet (breeds with petMoodBonus traits grant +7 or +8)
+  const FREE_TREAT_HAPPINESS_GAIN = 5;
   const FREE_TREAT_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes between free Happy Snaps
 
   const TOY_CONFIG: Record<string, { baseCost: number; costMult: number; priceCap: number }> = {
@@ -826,11 +855,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     c.closePath();
   }
 
-  let audioCtx: AudioContext | null = null;
   let masterMuted = false;
-  let ambientBedStarted = false;
-  let ambientBedGain: GainNode | null = null;
-  let ambientBedFilter: BiquadFilterNode | null = null;
   let ambientEventCooldown = 2.2 + Math.random() * 2.5;
 
   function isSfxActive(): boolean {
@@ -841,331 +866,37 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return !masterMuted && state.ambientEnabled;
   }
 
-  function ensureAmbientBed(): void {
-    if (!audioCtx || ambientBedStarted) return;
-    ambientBedStarted = true;
-    try {
-      const sampleRate = audioCtx.sampleRate;
-      const length = sampleRate * 4;
-      const buffer = audioCtx.createBuffer(1, length, sampleRate);
-      const data = buffer.getChannelData(0);
-      let lastOut = 0;
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1;
-        lastOut = (lastOut + 0.03 * white) / 1.03;
-        data[i] = lastOut * 2.4;
-      }
-
-      const noiseSrc = audioCtx.createBufferSource();
-      noiseSrc.buffer = buffer;
-      noiseSrc.loop = true;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(650, audioCtx.currentTime);
-      filter.Q.setValueAtTime(0.6, audioCtx.currentTime);
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-
-      // Gentle LFO breathing on the breeze filter
-      const lfo = audioCtx.createOscillator();
-      const lfoGain = audioCtx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.11, audioCtx.currentTime);
-      lfoGain.gain.setValueAtTime(160, audioCtx.currentTime);
-      lfo.connect(lfoGain);
-      lfoGain.connect(filter.frequency);
-
-      noiseSrc.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      noiseSrc.start();
-      lfo.start();
-
-      ambientBedFilter = filter;
-      ambientBedGain = gain;
-    } catch {
-      ambientBedStarted = false;
-    }
+  function getScreenPan(screenX: number): number {
+    return computeStereoPan(screenX, viewportW, 0.55);
   }
 
+  function getGridPan(gx: number, gy: number): number {
+    return getScreenPan(gridToScreen(gx, gy).x);
+  }
+
+  const audioEngine = createAudioEngine({
+    isSfxEnabled: isSfxActive,
+    isAmbientEnabled: isAmbientActive,
+    getWeatherId: () => getCurrentWeather().id
+  });
+
   function updateAmbientBed(): void {
-    if (!audioCtx || !ambientBedGain || !ambientBedFilter) return;
-    const now = audioCtx.currentTime;
-    if (document.hidden || !isAmbientActive()) {
-      ambientBedGain.gain.setTargetAtTime(0.0001, now, 0.25);
-      return;
-    }
-
-    const wId = getCurrentWeather().id;
-    let targetGain = 0.008;
-    let targetFreq = 620;
-    if (wId === 'windy') {
-      targetGain = 0.015;
-      targetFreq = 860;
-    } else if (wId === 'rain') {
-      targetGain = 0.019;
-      targetFreq = 1280;
-    } else if (wId === 'twilight') {
-      targetGain = 0.006;
-      targetFreq = 460;
-    }
-
-    ambientBedFilter.frequency.setTargetAtTime(targetFreq, now, 0.8);
-    ambientBedGain.gain.setTargetAtTime(targetGain, now, 0.5);
+    audioEngine.updateAmbientBed();
   }
 
   function initAudio(): void {
-    if (masterMuted || (!state.soundEnabled && !state.ambientEnabled)) return;
-    if (!audioCtx) {
-      const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioContextCtor) {
-        audioCtx = new AudioContextCtor();
-      }
-    }
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().then(() => {
-        ensureAmbientBed();
-        updateAmbientBed();
-      }).catch(() => {});
-    } else if (audioCtx) {
-      ensureAmbientBed();
-      updateAmbientBed();
-    }
+    audioEngine.init();
   }
 
-  function playBirdChirp(): void {
-    if (!audioCtx || !isAmbientActive()) return;
-    try {
-      const now = audioCtx.currentTime;
-      const notes = 2 + Math.floor(Math.random() * 3);
-      const basePitch = 1850 + Math.random() * 950;
-      for (let i = 0; i < notes; i++) {
-        const start = now + i * (0.11 + Math.random() * 0.06);
-        const dur = 0.075 + Math.random() * 0.045;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        const pitch = basePitch * (1 + (Math.random() - 0.35) * 0.22);
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(pitch, start);
-        osc.frequency.exponentialRampToValueAtTime(pitch * (Math.random() > 0.4 ? 1.24 : 0.82), start + dur);
-
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(0.014, start + 0.016);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + dur + 0.01);
-      }
-    } catch {
-      // Ignore audio restrictions
-    }
-  }
-
-  function playDistantChime(): void {
-    if (!audioCtx || !isAmbientActive()) return;
-    try {
-      const notes = [523.25, 587.33, 659.25, 783.99, 880];
-      const freq = notes[Math.floor(Math.random() * notes.length)];
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.011, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.9);
-    } catch {
-      // Ignore
-    }
-  }
-
-  function playRainDroplet(): void {
-    if (!audioCtx || !isAmbientActive()) return;
-    try {
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const f = 680 + Math.random() * 440;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now);
-      osc.frequency.exponentialRampToValueAtTime(f * 1.45, now + 0.06);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.01, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    } catch {
-      // Ignore
-    }
-  }
-
-  function playCricketTrill(): void {
-    if (!audioCtx || !isAmbientActive()) return;
-    try {
-      const now = audioCtx.currentTime;
-      const freq = 3900 + Math.random() * 400;
-      for (let i = 0; i < 3; i++) {
-        const start = now + i * 0.065;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(0.007, start + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.045);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + 0.05);
-      }
-    } catch {
-      // Ignore
-    }
+  function playThunderRumble(intensity = 1): void {
+    audioEngine.playThunderRumble(intensity);
   }
 
   function playAmbientParkEvent(): void {
-    if (!audioCtx || audioCtx.state !== 'running' || !isAmbientActive() || document.hidden) return;
-    const wId = getCurrentWeather().id;
-    const roll = Math.random();
-    if (wId === 'sunny') {
-      if (roll < 0.78) playBirdChirp();
-      else playDistantChime();
-    } else if (wId === 'windy') {
-      if (roll < 0.55) playBirdChirp();
-      else playDistantChime();
-    } else if (wId === 'rain') {
-      if (roll < 0.7) playRainDroplet();
-      else playBirdChirp();
-    } else {
-      if (roll < 0.68) playCricketTrill();
-      else playDistantChime();
-    }
+    audioEngine.playAmbientParkEvent();
   }
 
-  function playSound(freq = 440, type: OscillatorType = 'sine', duration = 0.15, gainVal = 0.05): void {
-    if (!isSfxActive() || !audioCtx) return;
-    try {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-
-      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      osc.start();
-      osc.stop(audioCtx.currentTime + duration);
-    } catch {
-      // Ignore restrictions
-    }
-  }
-
-  function playBarkSound(breed = 'aussie'): void {
-    if (!isSfxActive() || !audioCtx) return;
-    try {
-      const basePitch = BREED_BY_KEY[breed]?.barkPitch || 430;
-      const baseFreq = basePitch * (0.94 + Math.random() * 0.12);
-      const now = audioCtx.currentTime;
-
-      const osc = audioCtx.createOscillator();
-      const filter = audioCtx.createBiquadFilter();
-      const gain = audioCtx.createGain();
-
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(baseFreq * 0.85, now);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.28, now + 0.045);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + 0.16);
-
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(baseFreq * 2.1, now);
-      filter.Q.setValueAtTime(2.2, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.055, now + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.18);
-    } catch {
-      // Ignore restrictions
-    }
-  }
-
-  const sfx = {
-    collect: () => playSound(659.25, 'sine', 0.12, 0.04),
-    magicCollect: () => {
-      playSound(880, 'sine', 0.1, 0.04);
-      setTimeout(() => playSound(1318.51, 'sine', 0.2, 0.04), 80);
-    },
-    upgrade: () => {
-      playSound(523.25, 'sine', 0.1, 0.04);
-      setTimeout(() => playSound(783.99, 'sine', 0.2, 0.04), 100);
-    },
-    shiny: () => {
-      playSound(1046.50, 'sine', 0.15, 0.06);
-      setTimeout(() => playSound(1318.51, 'sine', 0.3, 0.06), 120);
-    },
-    gather: () => {
-      playSound(587.33, 'sine', 0.2, 0.05);
-      setTimeout(() => playSound(880, 'sine', 0.3, 0.05), 100);
-    },
-    pet: () => {
-      playSound(740, 'sine', 0.09, 0.04);
-      setTimeout(() => playSound(987.77, 'sine', 0.14, 0.04), 60);
-    },
-    treat: () => {
-      playSound(783.99, 'sine', 0.15, 0.06);
-      setTimeout(() => playSound(1046.50, 'sine', 0.25, 0.06), 100);
-    },
-    squeak: () => {
-      playSound(1200, 'triangle', 0.08, 0.04);
-      setTimeout(() => playSound(950, 'triangle', 0.08, 0.04), 60);
-    },
-    ballBounce: (pitchBoost = 0) => {
-      const boost = Math.min(4, Math.max(0, pitchBoost));
-      playSound(315 + boost * 52, 'sine', 0.065, 0.036);
-      setTimeout(() => playSound(475 + boost * 64, 'triangle', 0.05, 0.022), 22);
-    },
-    frisbeeClack: (pitchBoost = 0) => {
-      const boost = Math.min(4, Math.max(0, pitchBoost));
-      playSound(520 + boost * 42, 'triangle', 0.05, 0.03);
-      setTimeout(() => playSound(790 + boost * 55, 'sine', 0.04, 0.018), 18);
-    },
-    duckBonk: (pitchBoost = 0) => {
-      const boost = Math.min(4, Math.max(0, pitchBoost));
-      playSound(495 + boost * 35, 'sawtooth', 0.065, 0.028);
-      setTimeout(() => playSound(410 + boost * 25, 'sawtooth', 0.07, 0.022), 45);
-    },
-    quack: () => {
-      playSound(450, 'sawtooth', 0.1, 0.04);
-      setTimeout(() => playSound(380, 'sawtooth', 0.12, 0.04), 70);
-    },
-    thud: () => {
-      playSound(220, 'square', 0.1, 0.04);
-      setTimeout(() => playSound(150, 'square', 0.15, 0.04), 50);
-    },
-    bark: (breed: string) => playBarkSound(breed)
-  };
+  const sfx = audioEngine.sfx;
 
   interface BreedCfg {
     rank: number;
@@ -1347,18 +1078,28 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (trait.levelBonusRate && trait.levelBonusRate > LEVEL_BONUS_PER_LEVEL) {
       personalParts.push(`+${formatTraitPct(trait.levelBonusRate)}% Bone Yield per Dog Level (vs +${formatTraitPct(LEVEL_BONUS_PER_LEVEL)}%)`);
     }
-    if (trait.weatherAffinity) {
-      const wa = trait.weatherAffinity;
+    const weatherAffinities = getBreedWeatherAffinities(trait);
+    weatherAffinities.forEach(wa => {
       const wParts: string[] = [];
       if (wa.paceBonus) wParts.push(`+${formatTraitPct(wa.paceBonus)}% Pace`);
       if (wa.boneBonus) wParts.push(`+${formatTraitPct(wa.boneBonus)}% Bone Yield`);
       if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic`);
       if (wa.xpBonus) wParts.push(`+${formatTraitPct(wa.xpBonus)}% XP`);
-      const wLabel = wa.weather === 'sunny' ? 'Sunny' : wa.weather === 'windy' ? 'Windy' : wa.weather === 'rain' ? 'Rain' : 'Twilight';
+      const wLabel = wa.weather === 'sunny'
+        ? 'Sunny'
+        : wa.weather === 'windy'
+          ? 'Windy'
+          : wa.weather === 'rain'
+            ? 'Rain'
+            : wa.weather === 'heavyRain'
+              ? 'Heavy Rain'
+              : wa.weather === 'snow'
+                ? 'Snow'
+                : 'Twilight';
       if (wParts.length > 0) {
         personalParts.push(`${wParts.join(' & ')} in ${wLabel}`);
       }
-    }
+    });
     if (trait.whistlePaceBonus && trait.whistlePaceBonus > 0) {
       personalParts.push(`Whistle boosts pace +${formatTraitPct(trait.whistlePaceBonus)}% for ${trait.whistleDuration || 12}s`);
     }
@@ -1562,6 +1303,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalTapsCount: number;
     totalPetsCount: number;
     totalTreatsCount: number;
+    totalDogTreatsServed: number;
+    uniqueTreatsGiven: string[];
+    totalFeastsGiven: number;
     totalWhistlesCount: number;
     totalRerollsCount: number;
     totalFreshToyBoosts: number;
@@ -1578,10 +1322,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     everFullPack: boolean;
     everJoyful: boolean;
     everEcstatic: boolean;
+    weathersSeen: WeatherId[];
+    auroraNightsVisited: string[];
+    totalRainDigs: number;
+    auroraShiniesFound: number;
     claimedAchievements: Record<string, boolean>;
     dailyGoals: DailyGoalsState;
     prestigeLevel: number;
     totalPrestiges: number;
+    prestigeBonusTotal: number;
+    totalPrestigeLegacyMilestones: number;
+    bestPrestigeLegacyMilestones: number;
+    maxShiniesCarriedPrestige: number;
+    runBonesEarned: number;
+    runBoneCapReached: boolean;
     lastSaveTime: number;
     [key: string]: unknown;
   }
@@ -1655,6 +1409,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalTapsCount: 0,
     totalPetsCount: 0,
     totalTreatsCount: 0,
+    totalDogTreatsServed: 0,
+    uniqueTreatsGiven: [],
+    totalFeastsGiven: 0,
     totalWhistlesCount: 0,
     totalRerollsCount: 0,
     totalFreshToyBoosts: 0,
@@ -1671,10 +1428,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     everFullPack: false,
     everJoyful: false,
     everEcstatic: false,
+    weathersSeen: [],
+    auroraNightsVisited: [],
+    totalRainDigs: 0,
+    auroraShiniesFound: 0,
     claimedAchievements: {},
     dailyGoals: createEmptyDailyGoalsState(),
     prestigeLevel: 0,
     totalPrestiges: 0,
+    prestigeBonusTotal: 0,
+    totalPrestigeLegacyMilestones: 0,
+    bestPrestigeLegacyMilestones: 0,
+    maxShiniesCarriedPrestige: 0,
+    runBonesEarned: 0,
+    runBoneCapReached: false,
     lastSaveTime: Date.now()
   };
 
@@ -2022,8 +1789,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return Math.min(TIMED_TREAT_MAX_STACKS, Math.max(1, Math.ceil(timer / cfg.duration)));
   }
 
-  type WeatherId = 'sunny' | 'windy' | 'rain' | 'twilight';
-
   interface WeatherConfig {
     id: WeatherId;
     name: string;
@@ -2032,9 +1797,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     modLabel: string;
     desc: string;
     digSpeedMult: number;
+    walkSpeedMult: number;
+    boneMult: number;
     treasureMult: number;
     magicAdd: number;
     xpMult: number;
+    shinyMult: number;
   }
 
   const WEATHER_TYPES: Record<WeatherId, WeatherConfig> = {
@@ -2046,9 +1814,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       modLabel: '+12% Dig Speed',
       desc: 'Warm sunbeams energize your pack to walk and dig 12% faster.',
       digSpeedMult: 1.12,
+      walkSpeedMult: 1,
+      boneMult: 1,
       treasureMult: 1,
       magicAdd: 0,
-      xpMult: 1
+      xpMult: 1,
+      shinyMult: 1
     },
     windy: {
       id: 'windy',
@@ -2058,9 +1829,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       modLabel: '+25% Treasure Odds',
       desc: 'Crisp gusts scatter leaves and uncover 25% more rare treasures.',
       digSpeedMult: 1,
+      walkSpeedMult: 1,
+      boneMult: 1,
       treasureMult: 1.25,
       magicAdd: 0,
-      xpMult: 1
+      xpMult: 1,
+      shinyMult: 1
     },
     rain: {
       id: 'rain',
@@ -2070,9 +1844,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       modLabel: '+3% Magic Chance',
       desc: 'Soft, soothing showers boost Magic Bone odds by +3% on digs & taps.',
       digSpeedMult: 1,
+      walkSpeedMult: 1,
+      boneMult: 1,
       treasureMult: 1,
       magicAdd: 0.03,
-      xpMult: 1
+      xpMult: 1,
+      shinyMult: 1
+    },
+    heavyRain: {
+      id: 'heavyRain',
+      name: 'Heavy Rain',
+      icon: 'weatherHeavyRain',
+      shortMod: '+35% XP, -15% Walk',
+      modLabel: '+35% Pup XP · -15% Walk Speed',
+      desc: 'Rolling thunderstorms slow pups’ walking pace by 15%, but boost all Pup XP by +35%.',
+      digSpeedMult: 1,
+      walkSpeedMult: 0.85,
+      boneMult: 1,
+      treasureMult: 1,
+      magicAdd: 0,
+      xpMult: 1.35,
+      shinyMult: 1
     },
     twilight: {
       id: 'twilight',
@@ -2082,26 +1874,107 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       modLabel: '+15% Pup XP',
       desc: 'Fireflies gather under evening skies, granting pups +15% bonus XP from digs & pets.',
       digSpeedMult: 1,
+      walkSpeedMult: 1,
+      boneMult: 1,
       treasureMult: 1,
       magicAdd: 0,
-      xpMult: 1.15
+      xpMult: 1.15,
+      shinyMult: 1
+    },
+    snow: {
+      id: 'snow',
+      name: 'Snowfall',
+      icon: 'weatherSnow',
+      shortMod: '+15% Bones',
+      modLabel: '+15% Bone Yield',
+      desc: 'Winter snowfall blankets the park and boosts all Bone payouts by +15%.',
+      digSpeedMult: 1,
+      walkSpeedMult: 1,
+      boneMult: 1.15,
+      treasureMult: 1,
+      magicAdd: 0,
+      xpMult: 1,
+      shinyMult: 1
+    },
+    aurora: {
+      id: 'aurora',
+      name: 'Aurora Borealis',
+      icon: 'weatherAurora',
+      shortMod: '2× Shiny',
+      modLabel: '2× Shiny Odds',
+      desc: 'A rare once-a-week night sky aurora shimmers overhead, doubling Shiny odds when recruiting or rerolling pups!',
+      digSpeedMult: 1,
+      walkSpeedMult: 1,
+      boneMult: 1,
+      treasureMult: 1,
+      magicAdd: 0,
+      xpMult: 1,
+      shinyMult: 2
     }
   };
 
-  function getHourBucket(ts = Date.now()): number {
-    return Math.floor(ts / 3600000);
+  const VALID_WEATHER_IDS: ReadonlySet<WeatherId> = new Set<WeatherId>([
+    'sunny',
+    'windy',
+    'rain',
+    'heavyRain',
+    'twilight',
+    'snow',
+    'aurora'
+  ]);
+  const VALID_TREAT_VARIETIES: ReadonlySet<string> = new Set<string>([
+    'free',
+    'cup',
+    'xp',
+    'kong',
+    'feast',
+    'bacon'
+  ]);
+
+  function getAuroraNightKey(nowMs = Date.now()): string {
+    const d = new Date(nowMs);
+    const anchor =
+      d.getHours() < 3
+        ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 20, 0, 0, 0)
+        : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 0, 0, 0);
+    return String(getAuroraWindowForWeek(anchor).startBucket);
   }
 
-  function getWeatherIdForHour(hourBucket: number): WeatherId {
-    const h = Math.abs(Math.floor(hourBucket));
-    const localHour = new Date(h * 3600000).getHours();
-    const isTwilightHours = localHour >= 18 || localHour < 6;
-    const primaryClearWeather: WeatherId = isTwilightHours ? 'twilight' : 'sunny';
-    const roll = ((h * 2654435761) >>> 16) % 4;
-    if (roll === 0 || roll === 2) {
-      return primaryClearWeather;
+  function recordWeatherExperience(weatherId: WeatherId, nowMs = Date.now()): boolean {
+    if (!VALID_WEATHER_IDS.has(weatherId)) return false;
+    let changed = false;
+    if (!Array.isArray(state.weathersSeen)) state.weathersSeen = [];
+    if (!state.weathersSeen.includes(weatherId)) {
+      state.weathersSeen.push(weatherId);
+      changed = true;
     }
-    return roll === 1 ? 'windy' : 'rain';
+    if (weatherId === 'aurora') {
+      if (!Array.isArray(state.auroraNightsVisited)) state.auroraNightsVisited = [];
+      const nightKey = getAuroraNightKey(nowMs);
+      if (!state.auroraNightsVisited.includes(nightKey)) {
+        state.auroraNightsVisited.push(nightKey);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function recordTreatServedMetrics(treatKind: string, dogCount: number): void {
+    const served = Math.max(1, Math.floor(dogCount));
+    state.totalDogTreatsServed = (Number(state.totalDogTreatsServed) || 0) + served;
+    if (VALID_TREAT_VARIETIES.has(treatKind)) {
+      if (!Array.isArray(state.uniqueTreatsGiven)) state.uniqueTreatsGiven = [];
+      if (!state.uniqueTreatsGiven.includes(treatKind)) {
+        state.uniqueTreatsGiven.push(treatKind);
+      }
+    }
+    if (treatKind === 'feast') {
+      state.totalFeastsGiven = (Number(state.totalFeastsGiven) || 0) + 1;
+    }
+  }
+
+  function getHourBucket(ts = Date.now()): number {
+    return Math.floor(ts / 3600000);
   }
 
   let currentWeatherHour = getHourBucket();
@@ -2111,7 +1984,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getNextWeatherInfo(nowMs = Date.now()): { next: WeatherConfig; msRemaining: number } {
-    const nextHour = currentWeatherHour + 1;
+    const currentScheduled = getWeatherIdForHour(currentWeatherHour);
+    let nextHour = currentWeatherHour + 1;
+    if (currentScheduled === 'aurora') {
+      let guard = 0;
+      while (getWeatherIdForHour(nextHour) === 'aurora' && guard < 12) {
+        nextHour++;
+        guard++;
+      }
+    }
     const msRemaining = Math.max(0, nextHour * 3600000 - nowMs);
     return {
       next: WEATHER_TYPES[getWeatherIdForHour(nextHour)],
@@ -2355,12 +2236,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return 0;
   }
 
-  function getPackHappinessInfo(): HappinessInfo {
-    const floor = getCozyFloor();
+  function getPackHappinessInfo(moodOverride?: number, cozyFloorOverride?: number): HappinessInfo {
     const cap = getPackHappinessCap();
-    const raw = typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
-      ? state.packHappiness
-      : floor;
+    const floor = typeof cozyFloorOverride === 'number' && Number.isFinite(cozyFloorOverride)
+      ? Math.max(0, Math.min(cap, cozyFloorOverride))
+      : getCozyFloor();
+    const raw = typeof moodOverride === 'number' && Number.isFinite(moodOverride)
+      ? moodOverride
+      : typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
+        ? state.packHappiness
+        : floor;
     const value = Math.max(floor, Math.min(cap, raw));
     const roundedPct = Math.round(value);
 
@@ -2744,9 +2629,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     sunny: 0,
     windy: 0,
     rain: 0,
-    twilight: 0
+    heavyRain: 0,
+    twilight: 0,
+    snow: 0,
+    aurora: 0
   };
   weatherWeights[getCurrentWeather().id] = 1;
+  let snowGroundCover = computeInitialSnowCover(Date.now());
+
+  const AURORA_MOTE_COLORS = ['#2ef5a7', '#38bdf8', '#c084fc', '#f472b6', '#7efce0'];
+  const auroraMotes = Array.from({ length: 28 }, (_, idx) => ({
+    x: Math.random(),
+    y: 0.06 + Math.random() * 0.86,
+    r: 1.2 + Math.random() * 2.0,
+    speedY: -0.008 - Math.random() * 0.012,
+    drift: Math.random() * Math.PI * 2,
+    phase: Math.random() * Math.PI * 2,
+    color: AURORA_MOTE_COLORS[idx % AURORA_MOTE_COLORS.length]
+  }));
 
   const sunMotes = Array.from({ length: 20 }, () => ({
     x: Math.random(),
@@ -2785,6 +2685,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     speed: 0.72 + Math.random() * 0.38
   }));
 
+  const snowFlakes = Array.from({ length: 72 }, (_, idx) => {
+    const foreground = idx % 3 === 0;
+    return {
+      x: Math.random(),
+      y: Math.random(),
+      r: foreground ? 2.1 + Math.random() * 1.9 : 1.1 + Math.random() * 1.2,
+      speedY: foreground ? 0.075 + Math.random() * 0.045 : 0.042 + Math.random() * 0.032,
+      driftAmp: foreground ? 0.022 + Math.random() * 0.018 : 0.012 + Math.random() * 0.014,
+      driftFreq: 0.9 + Math.random() * 1.1,
+      phase: Math.random() * Math.PI * 2,
+      alpha: foreground ? 0.72 + Math.random() * 0.24 : 0.44 + Math.random() * 0.26,
+      foreground
+    };
+  });
+
   function getGridSize(): number {
     return state.parkExpanded ? EXPANDED_GRID_SIZE : BASE_GRID_SIZE;
   }
@@ -2802,12 +2717,92 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return getEffectiveBoneCap(state.prestigeLevel);
   }
 
+  function getCurrentPrestigeBonus(): number {
+    return normalizePrestigeBonus(state.prestigeBonusTotal);
+  }
+
   const rainSplashes = Array.from({ length: 12 }, () => ({
     gx: 0.4 + Math.random() * (getGridSize() - 0.8),
     gy: 0.4 + Math.random() * (getGridSize() - 0.8),
     age: Math.random() * 0.7,
     duration: 0.55 + Math.random() * 0.25
   }));
+
+  const stormRainDrops = Array.from({ length: 115 }, () => ({
+    x: Math.random() * 1.2,
+    y: Math.random(),
+    len: 17 + Math.random() * 16,
+    speed: 1.15 + Math.random() * 0.55,
+    width: 1.25 + Math.random() * 0.85
+  }));
+
+  const stormSplashes = Array.from({ length: 18 }, () => ({
+    gx: 0.35 + Math.random() * (getGridSize() - 0.7),
+    gy: 0.35 + Math.random() * (getGridSize() - 0.7),
+    age: Math.random() * 0.45,
+    duration: 0.34 + Math.random() * 0.18
+  }));
+
+  interface LightningSegment {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    width: number;
+  }
+
+  let lightningBoltSegments: LightningSegment[] = [];
+  let lightningOriginX = 0;
+  let lightningBoltAge = 99;
+  let lightningBoltDuration = 0.42;
+  let lightningFlashAlpha = 0;
+  let nextLightningTimer = 1.8;
+  let pendingThunderTimer = -1;
+  let pendingThunderIntensity = 1;
+
+  function triggerLightningStrike(vw: number, vh: number): void {
+    const segments: LightningSegment[] = [];
+    const startX = vw * (0.12 + Math.random() * 0.76);
+    const endY = vh * (0.28 + Math.random() * 0.2);
+    const steps = 8 + Math.floor(Math.random() * 4);
+    let cx = startX;
+    let cy = -6;
+    const stepY = (endY - cy) / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const jitterX = (Math.random() - 0.5) * Math.min(64, vw * 0.075);
+      const nx = cx + jitterX;
+      const ny = cy + stepY * (0.85 + Math.random() * 0.3);
+      const width = Math.max(1.0, 2.5 - (i / steps) * 1.4);
+      segments.push({ x1: cx, y1: cy, x2: nx, y2: ny, width });
+
+      // Occasional branching fork off the distant main bolt
+      if (i >= 1 && i <= steps - 2 && Math.random() < 0.46) {
+        let bx = nx;
+        let by = ny;
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        const branchSteps = 2 + Math.floor(Math.random() * 3);
+        for (let b = 0; b < branchSteps; b++) {
+          const nbx = bx + dir * (10 + Math.random() * 20);
+          const nby = by + stepY * (0.55 + Math.random() * 0.45);
+          segments.push({ x1: bx, y1: by, x2: nbx, y2: nby, width: Math.max(0.7, width * 0.5) });
+          bx = nbx;
+          by = nby;
+        }
+      }
+
+      cx = nx;
+      cy = ny;
+    }
+
+    lightningBoltSegments = segments;
+    lightningOriginX = startX;
+    lightningBoltAge = 0;
+    lightningBoltDuration = 0.36 + Math.random() * 0.14;
+    lightningFlashAlpha = 0.68 + Math.random() * 0.22;
+    pendingThunderTimer = 0.28 + Math.random() * 0.42;
+    pendingThunderIntensity = 0.75 + Math.random() * 0.35;
+  }
 
   interface AwayProgressSummary {
     actualEarned: number;
@@ -2910,8 +2905,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const actualAdded = Math.min(safeRefund, spaceLeft);
     state.bones = currentBones + actualAdded;
     state.lifetimeBones += actualAdded;
+    state.runBonesEarned = Math.max(0, Number(state.runBonesEarned) || 0) + actualAdded;
     if (state.bones >= boneCap) {
       state.bones = boneCap;
+      state.runBoneCapReached = true;
       triggerBoneCapMessageOnce();
     }
     return actualAdded;
@@ -2996,6 +2993,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const boneCap = getCurrentBoneCap();
     const currentBones = Math.max(0, Number(state.bones) || 0);
     if (currentBones >= boneCap) {
+      state.runBoneCapReached = true;
       triggerBoneCapMessageOnce();
       return 0;
     }
@@ -3004,12 +3002,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const added = Math.min(amount, spaceLeft);
     state.bones = currentBones + added;
     state.lifetimeBones += added;
+    state.runBonesEarned = Math.max(0, Number(state.runBonesEarned) || 0) + added;
     if (countForDaily && added > 0) {
       recordDailyProgress('bonesEarned', added);
     }
 
     if (state.bones >= boneCap) {
       state.bones = boneCap;
+      state.runBoneCapReached = true;
       triggerBoneCapMessageOnce();
     }
 
@@ -3082,18 +3082,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return dugSum * (1 + packTraits.packGrowthAura);
   }
 
-  function getDigMultiplier(overrides?: { feastActive?: boolean; baconActive?: boolean; speedMultOverride?: number }): number {
+  function getDigMultiplier(overrides?: {
+    feastActive?: boolean;
+    baconActive?: boolean;
+    speedMultOverride?: number;
+    weatherOverride?: WeatherConfig;
+    moodOverride?: number;
+    cozyFloorOverride?: number;
+  }): number {
     const dugSum = getPackGrowthBonus();
     const { boneMult, workBonus } = getPerkMultipliers();
     const treatDigMult = getActiveFeastAndBaconMult(overrides?.feastActive, overrides?.baconActive);
     const decorMult = getDecorBonuses().payoutMult;
-    const moodBoneMult = getPackHappinessInfo().boneMult;
+    const moodBoneMult = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride).boneMult;
     const packTraits = getPackTraitBonuses();
+    const weatherBoneMult = (overrides?.weatherOverride || getCurrentWeather()).boneMult;
     const effectiveSpeed = typeof overrides?.speedMultOverride === 'number'
       ? overrides.speedMultOverride
       : getEffectiveSpeedMultiplier();
-    const prestigeBoneMult = getPrestigeBoneMult(state.prestigeLevel);
-    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * workBonus * boneMult * decorMult * moodBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
+    const prestigeBoneMult = getPrestigeBoneMult(getCurrentPrestigeBonus());
+    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * workBonus * boneMult * decorMult * moodBoneMult * weatherBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
   }
 
   function getAverageBonesPerDig(overrides?: { digPowerOverride?: number; speedMultOverride?: number }): number {
@@ -3102,8 +3110,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       : getEffectiveDigPower();
     if (!state.roster || state.roster.length === 0) return effectiveDigPower;
     const cupMult = getActiveCupMult();
-    const packDigMult = getDigMultiplier({ speedMultOverride: overrides?.speedMultOverride });
     const weather = getCurrentWeather();
+    const packDigMult = getDigMultiplier({ speedMultOverride: overrides?.speedMultOverride, weatherOverride: weather });
     const moodInfo = getPackHappinessInfo();
     const anyTreatActive = getActiveTreatTypeCount() > 0;
     const isHighMood = moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic';
@@ -3113,6 +3121,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const stats = getEffectiveBreedStats(entry);
       const levelMult = getDogLevelBonusMult(entry);
       const trait = getBreedTrait(entry.breed);
+      const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
       let personalBoneMult = 1;
       if (anyTreatActive && trait.treatBoneBonus) {
         personalBoneMult *= 1 + trait.treatBoneBonus;
@@ -3120,8 +3129,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (isHighMood && trait.happyMoodBoneBonus) {
         personalBoneMult *= 1 + trait.happyMoodBoneBonus;
       }
-      if (trait.weatherAffinity && trait.weatherAffinity.weather === weather.id && trait.weatherAffinity.boneBonus) {
-        personalBoneMult *= 1 + trait.weatherAffinity.boneBonus;
+      if (weatherMatch?.boneBonus) {
+        personalBoneMult *= 1 + weatherMatch.boneBonus;
       }
       if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1) {
         personalBoneMult *= 1 + trait.luckyDigChance * (trait.luckyDigMult - 1);
@@ -3142,6 +3151,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     digPowerOverride?: number;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
+    moodOverride?: number;
+    cozyFloorOverride?: number;
   }): {
     bonesPerMin: number;
     magicPerHour: number;
@@ -3157,11 +3168,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (!state.roster || state.roster.length === 0) {
       return { bonesPerMin: 0, magicPerHour: 0, digsPerMin: 0, perDogRates: [] };
     }
+    const weather = overrides?.weatherOverride || getCurrentWeather();
     const cupMult = getActiveCupMult(overrides?.cupActive);
     const packDigMult = getDigMultiplier({
       feastActive: overrides?.feastActive,
       baconActive: overrides?.baconActive,
-      speedMultOverride: overrides?.speedMultOverride
+      speedMultOverride: overrides?.speedMultOverride,
+      weatherOverride: weather,
+      moodOverride: overrides?.moodOverride,
+      cozyFloorOverride: overrides?.cozyFloorOverride
     });
     const effectiveDigPower = typeof overrides?.digPowerOverride === 'number'
       ? overrides.digPowerOverride
@@ -3178,8 +3193,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const { workBonus, magicBonus, paceMult: treasurePaceMult, xpMult: treasureXpMult, treasureOddsMult } = getPerkMultipliers();
     const decorBonuses = getDecorBonuses();
     const decorMagic = decorBonuses.magicAdd;
-    const weather = overrides?.weatherOverride || getCurrentWeather();
-    const moodInfo = getPackHappinessInfo();
+    const moodInfo = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride);
     const isHighMood = moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic';
     const packTraits = getPackTraitBonuses();
     const xpTreatMult = (xpTreatActive ? 1 + (TREAT_CONFIG.treatXp.xpBonus || 1.0) : 1) *
@@ -3208,6 +3222,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const waterSources = 1 + (state.placedDecorations || []).filter(d => d.type === 'fountain').length;
     const drinkAvail = Math.min(1, waterSources / Math.max(1, packCount * 0.22));
     const pDrink = 0.10 * drinkAvail;
+    const openWaterCount = getOpenWaterTiles().length;
+    const hasWaterTiles = openWaterCount > 0;
+    const swimAvail = hasWaterTiles ? Math.min(1, openWaterCount / Math.max(1, packCount * 0.18)) : 0;
+    const pSwim = SWIM_TRIGGER_CHANCE * swimAvail;
+    const avgSwimDurationSec = (SWIM_DURATION_MIN_SEC + SWIM_DURATION_MAX_SEC) * 0.5;
+    const avgSwimCooldownSec = (SWIM_COOLDOWN_MIN_SEC + SWIM_COOLDOWN_MAX_SEC) * 0.5;
     const avgNapCooldownSec = (DAY_SLEEP_COOLDOWN_MIN_SEC + DAY_SLEEP_COOLDOWN_MAX_SEC) * 0.5;
 
     let bonesPerMin = 0;
@@ -3226,11 +3246,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const stats = getEffectiveBreedStats(entry);
       const levelMult = getDogLevelBonusMult(entry);
       const trait = getBreedTrait(entry.breed);
-      const weatherMatch = trait.weatherAffinity && trait.weatherAffinity.weather === weather.id
-        ? trait.weatherAffinity
-        : null;
+      const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
 
-      const walkMult = Math.max(0.5, stats.walkMult || 1.1) * expandedWalkMult;
+      const walkMult = Math.max(0.5, stats.walkMult || 1.1) * expandedWalkMult * weather.walkSpeedMult;
       const digRateMult = 1 + (trait.digSpeedBonus || 0) + (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0);
       const baseDogVisualPace = baseVisualPace * (1 + (weatherMatch?.paceBonus || 0));
       const rawNapChance = 0.14 * (trait.napChanceMult ?? 1);
@@ -3295,6 +3313,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const slideTimeShare = hasSlide ? Math.min(0.26, slideActionSec / Math.max(1, avgSlideCycleSec)) : 0;
       const slideRushShare = hasSlide ? Math.min(0.65, SLIDE_RUSH_DURATION_SEC / Math.max(1, avgSlideCycleSec)) : 0;
 
+      let swimTimeShare = 0;
+      let swimBoostShare = 0;
+      if (hasWaterTiles && pSwim > 0) {
+        const swimActionSec = p2.avgWalkSec + avgSwimDurationSec + 0.65 / dogVisualPace + p2.preWalkRestSec;
+        const swimWaitDecisions = 1 / Math.max(0.01, pSwim) - 0.5;
+        const avgSwimCycleSec = avgSwimCooldownSec + swimWaitDecisions * p2.avgDecisionGapSec + swimActionSec;
+        swimTimeShare = Math.min(0.14, swimActionSec / Math.max(1, avgSwimCycleSec));
+        swimBoostShare = Math.min(0.50, SWIM_BOOST_DURATION_SEC / Math.max(1, avgSwimCycleSec));
+      }
+
       let avgNapCycleSec = Infinity;
       let napTimeShare = 0;
       if (napChance > 0) {
@@ -3303,7 +3331,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         napTimeShare = Math.min(0.32, napActionSec / Math.max(1, avgNapCycleSec));
       }
 
-      const nonDigTimeShare = Math.min(0.68, drinkTimeShare + slideTimeShare + napTimeShare);
+      const nonDigTimeShare = Math.min(0.68, drinkTimeShare + slideTimeShare + swimTimeShare + napTimeShare);
       const cycleSec = p2.activeDigCycleSec / Math.max(0.25, 1 - nonDigTimeShare);
       const digsPerMin = 60 / Math.max(0.5, cycleSec);
       totalDigsPerMin += digsPerMin;
@@ -3324,6 +3352,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       let personalBoneMult = 1;
       if (slideRushShare > 0) {
         personalBoneMult *= 1 + SLIDE_RUSH_BONE_BONUS * slideRushShare;
+      }
+      if (swimBoostShare > 0) {
+        personalBoneMult *= 1 + SWIM_BOOST_BONE_BONUS * swimBoostShare;
       }
       if (anyTreatActive && trait.treatBoneBonus) {
         personalBoneMult *= 1 + trait.treatBoneBonus;
@@ -3354,7 +3385,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const rawBones = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
       const bonesPerRegularDig = Math.max(1, Math.round(rawBones * 10) / 10);
 
-      const prestigeMagicMult = getPrestigeMagicMult(state.prestigeLevel);
+      const prestigeMagicMult = getPrestigeMagicMult(getCurrentPrestigeBonus());
       const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
       const extraMagicRate = (trait.extraMagicChance || 0) * prestigeMagicMult;
       let dogBonesPerMin = 0;
@@ -3372,7 +3403,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ? BASE_DIG_XP
         : regularShare * BASE_DIG_XP + (1 - regularShare) * BASE_MAGIC_DIG_XP;
       const weatherXpMult = weatherMatch?.xpBonus ? 1 + weatherMatch.xpBonus : 1;
-      const dogXpPerMin = digsPerMin * avgBaseDigXp * stats.quickLearner * xpTreatMult * weatherXpMult;
+      const digXpPerMin = digsPerMin * avgBaseDigXp * stats.quickLearner * xpTreatMult * weatherXpMult;
+      const slideRidesPerMin = hasSlide ? 60 / Math.max(1, avgSlideCycleSec) : 0;
+      const slideXpPerMin = slideRidesPerMin * Math.max(4, BASE_SLIDE_XP * (trait.playXpMult ?? 1) * stats.quickLearner * xpTreatMult);
+      const toyEventsPerMin =
+        (state.hasTennisBall ? 60 / 11 : 0) +
+        (state.hasDuck ? 60 / 12 : 0) +
+        (state.hasFrisbee ? 60 / 14 : 0);
+      const toyPlayXpPerMin = trait.playXpMult && trait.playXpMult > 1 && toyEventsPerMin > 0
+        ? (toyEventsPerMin / Math.max(1, packCount)) *
+          Math.max(0.25, 1 - nonDigTimeShare) *
+          Math.max(4, BASE_TOY_PLAY_XP * trait.playXpMult * stats.quickLearner * xpTreatMult)
+        : 0;
+      const dogXpPerMin = digXpPerMin + slideXpPerMin + toyPlayXpPerMin;
 
       const dogTreasureChance =
         (cfg.treasureChance || BASE_TREASURE_CHANCE) *
@@ -3396,7 +3439,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function rollOfflineTreasure(): OfflineTreasureResult | null {
     const result = rollSingleWeightedTreasure(state.perks);
     if (result.kind === 'jackpot') {
-      const scaledJackpot = scaleMagicReward(result.magicBones, state.prestigeLevel);
+      const scaledJackpot = scaleMagicReward(result.magicBones, getCurrentPrestigeBonus());
       addMagicBones(scaledJackpot, false);
       return { ...result, magicBones: scaledJackpot };
     }
@@ -3474,241 +3517,226 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const maxOfflineSec = getMaxOfflineSeconds();
       const effectiveSeconds = Math.min(rawElapsedSeconds, maxOfflineSec);
-      const awaySpanMs = Math.max(1, effectiveSeconds * 1000);
-      const getAwayFreshOverlapFrac = (isMaxed: boolean, untilTs: number): number => {
-        if (!isMaxed || typeof untilTs !== 'number' || !Number.isFinite(untilTs) || untilTs <= prevSaveTime) {
-          return 0;
-        }
-        const overlapMs = Math.max(0, Math.min(awaySpanMs, untilTs - prevSaveTime));
-        return Math.max(0, Math.min(1, overlapMs / awaySpanMs));
-      };
-      const freshBallFrac = getAwayFreshOverlapFrac(state.digPower >= MAX_DIG_POWER, state.freshBallUntil);
-      const freshFrisbeeFrac = getAwayFreshOverlapFrac(state.speedMultiplier >= MAX_SPEED_MULTIPLIER, state.freshFrisbeeUntil);
-      const freshDuckFrac = getAwayFreshOverlapFrac(state.idleMultiplier >= MAX_IDLE_MULTIPLIER, state.freshDuckUntil);
+      const totalAwayMs = Math.max(1, effectiveSeconds * 1000);
+      const awayEndMs = prevSaveTime + totalAwayMs;
 
+      // Capture exact historical Fresh Toy expirations & treat timers BEFORE clearing/decaying state
+      const origFreshBallUntil = state.digPower >= MAX_DIG_POWER && Number.isFinite(state.freshBallUntil) ? state.freshBallUntil : 0;
+      const origFreshFrisbeeUntil = state.speedMultiplier >= MAX_SPEED_MULTIPLIER && Number.isFinite(state.freshFrisbeeUntil) ? state.freshFrisbeeUntil : 0;
+      const origFreshDuckUntil = state.idleMultiplier >= MAX_IDLE_MULTIPLIER && Number.isFinite(state.freshDuckUntil) ? state.freshDuckUntil : 0;
+      const origTreatRemainingSec = {
+        cup: Math.max(0, Number(state.pupCupTimer) || 0),
+        feast: Math.max(0, Number(state.feastTimer) || 0),
+        bacon: Math.max(0, Number(state.baconTimer) || 0),
+        kong: Math.max(0, Number(state.kongTimer) || 0),
+        xp: Math.max(0, Number(state.xpTreatTimer) || 0)
+      };
+
+      const packTraits = getPackTraitBonuses();
+      const startCozyFloor = getCozyFloor(prevSaveTime);
+      const moodCap = getPackHappinessCap();
+      const currentMood = typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
+        ? Math.max(startCozyFloor, Math.min(moodCap, state.packHappiness))
+        : startCozyFloor;
+
+      // Build exact chronological timeline slices across weather changes, treat timers, Fresh Toys & mood tier crossings
+      const timeline = buildOfflineTimelineSlices({
+        startMs: prevSaveTime,
+        endMs: awayEndMs,
+        initialMood: currentMood,
+        moodCap,
+        ecstaticUnlocked: isEcstaticUnlocked(),
+        moodDecayMult: packTraits.moodDecayMult,
+        ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
+        ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
+        awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
+        treatTricklePerSec: HAPPINESS_TREAT_TRICKLE_PER_SEC,
+        treatRemainingSec: origTreatRemainingSec,
+        freshBallUntil: origFreshBallUntil,
+        freshFrisbeeUntil: origFreshFrisbeeUntil,
+        freshDuckUntil: origFreshDuckUntil,
+        getCozyFloorAt: (tsMs) => getCozyFloor(tsMs)
+      });
+
+      let totalEarnedBones = 0;
+      let totalBaseOfflineMagic = 0;
+      let totalEstimatedDigs = 0;
+      let totalOfflineRainDigs = 0;
+      let offlineXpTotal = 0;
+      let offlineLevelUps = 0;
+      let noTreasureProb = 1;
+      let totalOfflineTreasureDigs = 0;
+      let totalExpectedTreasures = 0;
+      let freshDuckTreasureWeightSum = 0;
+      let totalSimulatedSec = 0;
+
+      const rosterById = new Map(state.roster.map(entry => [entry.id, entry]));
+      const dogXpCarry = new Map<string, number>();
+      const dogDigCarry = new Map<string, number>();
+      const dogBoneCarry = new Map<string, number>();
+
+      for (const slice of timeline.slices) {
+        const segSec = slice.durationSec;
+        if (segSec <= 0) continue;
+        const segMin = segSec / 60;
+        const segHr = segSec / 3600;
+        totalSimulatedSec += segSec;
+
+        const segDigPower = state.digPower + (slice.freshBallActive ? FRESH_BALL_POWER_BONUS : 0);
+        const segSpeedMult = state.speedMultiplier + (slice.freshFrisbeeActive ? FRESH_FRISBEE_SPEED_BONUS : 0);
+        const segOfflineRate = getTotalOfflineRate(slice.midMs, slice.freshDuckActive ? 1 : 0);
+        const segWeather = WEATHER_TYPES[slice.weatherId] || getCurrentWeather();
+
+        const segRates = getEstimatedPackRates({
+          cupActive: slice.cupActive,
+          feastActive: slice.feastActive,
+          baconActive: slice.baconActive,
+          kongActive: slice.kongActive,
+          xpTreatActive: slice.xpTreatActive,
+          digPowerOverride: segDigPower,
+          speedMultOverride: segSpeedMult,
+          weatherOverride: segWeather,
+          moodOverride: slice.moodMid,
+          cozyFloorOverride: slice.cozyFloor
+        });
+
+        totalEarnedBones += segRates.bonesPerMin * segMin * segOfflineRate;
+        totalBaseOfflineMagic += segRates.magicPerHour * segHr * segOfflineRate * BASE_OFFLINE_MAGIC_FACTOR;
+        const segDigs = segRates.digsPerMin * segMin * segOfflineRate;
+        totalEstimatedDigs += segDigs;
+        if (slice.weatherId === 'rain' || slice.weatherId === 'heavyRain') {
+          totalOfflineRainDigs += segDigs;
+        }
+
+        const segFreshDuckTreasureMult = slice.freshDuckActive ? 1 + FRESH_DUCK_TREASURE_BONUS : 1;
+        freshDuckTreasureWeightSum += segFreshDuckTreasureMult * segSec;
+        const segTreasureDigs = segRates.digsPerMin * segMin * segOfflineRate * 0.5;
+        if (segTreasureDigs > 0 && segRates.digsPerMin > 0) {
+          const segWeightedTreasureNum = segRates.perDogRates.reduce(
+            (sum, r) => sum + r.digsPerMin * r.treasureChance,
+            0
+          );
+          const segAvgTreasurePerDig = segWeightedTreasureNum / segRates.digsPerMin;
+          const segPerDigChance = Math.min(0.5, Math.max(0, segAvgTreasurePerDig * segFreshDuckTreasureMult));
+          if (segPerDigChance > 0) {
+            noTreasureProb *= Math.pow(1 - segPerDigChance, segTreasureDigs);
+            totalOfflineTreasureDigs += segTreasureDigs;
+            totalExpectedTreasures += segTreasureDigs * segPerDigChance;
+          }
+        }
+
+        // Apply progressive per-dog Pack Growth, Dig Count, and Dog XP so later slices benefit from leveling up
+        for (const dr of segRates.perDogRates) {
+          const entry = rosterById.get(dr.id);
+          if (!entry) continue;
+
+          const nextDigs = (dogDigCarry.get(dr.id) || 0) + dr.digsPerMin * segMin * segOfflineRate;
+          const wholeDigs = Math.floor(nextDigs);
+          dogDigCarry.set(dr.id, nextDigs - wholeDigs);
+          if (wholeDigs > 0) {
+            entry.digsCompleted = (entry.digsCompleted || 0) + wholeDigs;
+          }
+
+          const nextBones = (dogBoneCarry.get(dr.id) || 0) + dr.bonesPerMin * segMin * segOfflineRate * 0.25;
+          const roundedTenths = Math.floor(nextBones * 10) / 10;
+          dogBoneCarry.set(dr.id, nextBones - roundedTenths);
+          if (roundedTenths > 0) {
+            entry.bonesEarned = Math.round(((entry.bonesEarned || 0) + roundedTenths) * 10) / 10;
+          }
+
+          if (entry.level < MAX_DOG_LEVEL) {
+            const nextXp = (dogXpCarry.get(dr.id) || 0) + dr.xpPerMin * segMin * segOfflineRate * 0.25;
+            const wholeXp = Math.floor(nextXp);
+            dogXpCarry.set(dr.id, nextXp - wholeXp);
+            if (wholeXp > 0) {
+              const prevLvl = entry.level;
+              grantDogXp(entry, wholeXp);
+              offlineXpTotal += wholeXp;
+              if (entry.level > prevLvl) {
+                offlineLevelUps += entry.level - prevLvl;
+              }
+            }
+          }
+        }
+      }
+
+      // If away longer than the offline reward cap, finish evolving Pack Mood up to `now`
+      let nextMood = timeline.endMood;
+      if (now > awayEndMs + 1) {
+        const postCap = buildOfflineTimelineSlices({
+          startMs: awayEndMs,
+          endMs: now,
+          initialMood: timeline.endMood,
+          moodCap,
+          ecstaticUnlocked: isEcstaticUnlocked(),
+          moodDecayMult: packTraits.moodDecayMult,
+          ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
+          ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
+          awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
+          treatTricklePerSec: HAPPINESS_TREAT_TRICKLE_PER_SEC,
+          treatRemainingSec: {
+            cup: Math.max(0, origTreatRemainingSec.cup - effectiveSeconds),
+            feast: Math.max(0, origTreatRemainingSec.feast - effectiveSeconds),
+            bacon: Math.max(0, origTreatRemainingSec.bacon - effectiveSeconds),
+            kong: Math.max(0, origTreatRemainingSec.kong - effectiveSeconds),
+            xp: Math.max(0, origTreatRemainingSec.xp - effectiveSeconds)
+          },
+          freshBallUntil: origFreshBallUntil,
+          freshFrisbeeUntil: origFreshFrisbeeUntil,
+          freshDuckUntil: origFreshDuckUntil,
+          getCozyFloorAt: (tsMs) => getCozyFloor(tsMs)
+        });
+        nextMood = postCap.endMood;
+      }
+
+      // Commit expired Fresh Toys, decayed treat timers, and final Pack Mood after simulation completes
       if (state.freshBallUntil > 0 && state.freshBallUntil <= now) state.freshBallUntil = 0;
       if (state.freshDuckUntil > 0 && state.freshDuckUntil <= now) state.freshDuckUntil = 0;
       if (state.freshFrisbeeUntil > 0 && state.freshFrisbeeUntil <= now) state.freshFrisbeeUntil = 0;
 
-      // Capture exact treat overlap windows, then decay treat timers across the away span
-      const treatOverlapSec = {
-        cup: Math.min(effectiveSeconds, Math.max(0, Number(state.pupCupTimer) || 0)),
-        feast: Math.min(effectiveSeconds, Math.max(0, Number(state.feastTimer) || 0)),
-        bacon: Math.min(effectiveSeconds, Math.max(0, Number(state.baconTimer) || 0)),
-        kong: Math.min(effectiveSeconds, Math.max(0, Number(state.kongTimer) || 0)),
-        xp: Math.min(effectiveSeconds, Math.max(0, Number(state.xpTreatTimer) || 0))
-      };
-      state.pupCupTimer = Math.max(0, (Number(state.pupCupTimer) || 0) - rawElapsedSeconds);
-      if (state.pupCupTimer === 0) {
-        state.pupCupStacks = 0;
-      }
-      state.feastTimer = Math.max(0, (Number(state.feastTimer) || 0) - rawElapsedSeconds);
-      if (state.feastTimer === 0) {
-        state.feastStacks = 0;
-      }
-      state.baconTimer = Math.max(0, (Number(state.baconTimer) || 0) - rawElapsedSeconds);
-      if (state.baconTimer === 0) {
-        state.baconStacks = 0;
-      }
-      state.kongTimer = Math.max(0, (Number(state.kongTimer) || 0) - rawElapsedSeconds);
-      if (state.kongTimer === 0) {
-        state.kongStacks = 0;
-      }
-      state.xpTreatTimer = Math.max(0, (Number(state.xpTreatTimer) || 0) - rawElapsedSeconds);
-      if (state.xpTreatTimer === 0) {
-        state.xpTreatStacks = 0;
-      }
+      state.pupCupTimer = Math.max(0, origTreatRemainingSec.cup - rawElapsedSeconds);
+      if (state.pupCupTimer === 0) state.pupCupStacks = 0;
+      state.feastTimer = Math.max(0, origTreatRemainingSec.feast - rawElapsedSeconds);
+      if (state.feastTimer === 0) state.feastStacks = 0;
+      state.baconTimer = Math.max(0, origTreatRemainingSec.bacon - rawElapsedSeconds);
+      if (state.baconTimer === 0) state.baconStacks = 0;
+      state.kongTimer = Math.max(0, origTreatRemainingSec.kong - rawElapsedSeconds);
+      if (state.kongTimer === 0) state.kongStacks = 0;
+      state.xpTreatTimer = Math.max(0, origTreatRemainingSec.xp - rawElapsedSeconds);
+      if (state.xpTreatTimer === 0) state.xpTreatStacks = 0;
 
-      const packTraits = getPackTraitBonuses();
-      const cozyFloor = getCozyFloor();
-      const moodCap = getPackHappinessCap();
-      const currentMood = typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
-        ? Math.max(cozyFloor, Math.min(moodCap, state.packHappiness))
-        : cozyFloor;
-      let nextMood = currentMood;
-      let remAwaySec = rawElapsedSeconds;
-      // Ecstatic zone (90-100) cools faster while away so maintaining Ecstatic feels earned
-      if (nextMood > 90 && remAwaySec > 0) {
-        const ecstaticCoolPerSec =
-          (10 / (HAPPINESS_ECSTATIC_AWAY_FULL_HOURS * 3600)) *
-          getEcstaticDecorDecayMult() *
-          packTraits.moodDecayMult;
-        const above90 = nextMood - 90;
-        const secToReach90 = ecstaticCoolPerSec > 0 ? above90 / ecstaticCoolPerSec : Infinity;
-        if (remAwaySec >= secToReach90) {
-          nextMood = 90;
-          remAwaySec -= secToReach90;
-        } else {
-          nextMood = Math.max(90, nextMood - ecstaticCoolPerSec * remAwaySec);
-          remAwaySec = 0;
-        }
+      const finalCozyFloor = getCozyFloor(now);
+      state.packHappiness = Math.max(finalCozyFloor, Math.min(moodCap, nextMood));
+
+      const estimatedDigs = Math.max(0, Math.floor(totalEstimatedDigs));
+      if (estimatedDigs > 0) {
+        state.totalDigsCount = (Number(state.totalDigsCount) || 0) + estimatedDigs;
       }
-      // Below Ecstatic: gentle 24h away settle toward Cozy Floor
-      if (nextMood > cozyFloor && remAwaySec > 0) {
-        const decayableSpan = Math.max(0, 90 - cozyFloor);
-        const awayFraction = Math.min(1, remAwaySec / (HAPPINESS_AWAY_FULL_DECAY_HOURS * 3600));
-        const awayDrop = decayableSpan * awayFraction * packTraits.moodDecayMult;
-        nextMood = Math.max(cozyFloor, nextMood - awayDrop);
+      const estimatedRainDigs = Math.max(0, Math.floor(totalOfflineRainDigs));
+      if (estimatedRainDigs > 0) {
+        state.totalRainDigs = (Number(state.totalRainDigs) || 0) + estimatedRainDigs;
       }
-      state.packHappiness = Math.max(cozyFloor, Math.min(moodCap, nextMood));
+      const earned = Math.floor(totalEarnedBones);
 
-      const awayDigPower = state.digPower + FRESH_BALL_POWER_BONUS * freshBallFrac;
-      const awaySpeedMult = state.speedMultiplier + FRESH_FRISBEE_SPEED_BONUS * freshFrisbeeFrac;
-      const effectiveOfflineRate = getTotalOfflineRate(now, freshDuckFrac);
-
-      // Blend offline rates across the actual hourly weather buckets elapsed while away
-      const totalAwayMs = Math.max(1, effectiveSeconds * 1000);
-      const awayEndMs = prevSaveTime + totalAwayMs;
-      const msByWeather: Partial<Record<WeatherId, number>> = {};
-      let wCursor = prevSaveTime;
-      while (wCursor < awayEndMs) {
-        const bucket = getHourBucket(wCursor);
-        const segEnd = Math.min(awayEndMs, (bucket + 1) * 3600000);
-        const wId = getWeatherIdForHour(bucket);
-        msByWeather[wId] = (msByWeather[wId] || 0) + (segEnd - wCursor);
-        wCursor = segEnd;
-      }
-      const weatherShares = (Object.keys(msByWeather) as WeatherId[])
-        .filter(wId => (msByWeather[wId] || 0) > 0)
-        .map(wId => ({ weather: WEATHER_TYPES[wId], share: (msByWeather[wId] || 0) / totalAwayMs }));
-      const activeWeatherShares = weatherShares.length > 0
-        ? weatherShares
-        : [{ weather: getCurrentWeather(), share: 1 }];
-
-      const baseRatesByWeather = new Map<WeatherId, ReturnType<typeof getEstimatedPackRates>>();
-      let blendedBonesPerMin = 0;
-      let blendedMagicPerHour = 0;
-      let blendedDigsPerMin = 0;
-      const blendedDogMap = new Map<string, { id: string; digsPerMin: number; bonesPerMin: number; xpPerMin: number; treasureChanceNum: number }>();
-
-      activeWeatherShares.forEach(({ weather: wCfg, share }) => {
-        const wRates = getEstimatedPackRates({
-          cupActive: false,
-          feastActive: false,
-          baconActive: false,
-          kongActive: false,
-          xpTreatActive: false,
-          digPowerOverride: awayDigPower,
-          speedMultOverride: awaySpeedMult,
-          weatherOverride: wCfg
-        });
-        baseRatesByWeather.set(wCfg.id, wRates);
-        blendedBonesPerMin += wRates.bonesPerMin * share;
-        blendedMagicPerHour += wRates.magicPerHour * share;
-        blendedDigsPerMin += wRates.digsPerMin * share;
-        wRates.perDogRates.forEach(dr => {
-          const prev = blendedDogMap.get(dr.id) || { id: dr.id, digsPerMin: 0, bonesPerMin: 0, xpPerMin: 0, treasureChanceNum: 0 };
-          prev.digsPerMin += dr.digsPerMin * share;
-          prev.bonesPerMin += dr.bonesPerMin * share;
-          prev.xpPerMin += dr.xpPerMin * share;
-          prev.treasureChanceNum += dr.digsPerMin * dr.treasureChance * share;
-          blendedDogMap.set(dr.id, prev);
-        });
-      });
-
-      const baseRates = {
-        bonesPerMin: blendedBonesPerMin,
-        magicPerHour: blendedMagicPerHour,
-        digsPerMin: blendedDigsPerMin,
-        perDogRates: Array.from(blendedDogMap.values()).map(d => ({
-          id: d.id,
-          digsPerMin: d.digsPerMin,
-          bonesPerMin: d.bonesPerMin,
-          xpPerMin: d.xpPerMin,
-          treasureChance: d.digsPerMin > 0 ? d.treasureChanceNum / d.digsPerMin : BASE_TREASURE_CHANCE
-        }))
-      };
-
-      // Exact piecewise credit for any treat seconds that remained when the player stepped away
-      const overlapBounds = Array.from(new Set(
-        [0, treatOverlapSec.cup, treatOverlapSec.feast, treatOverlapSec.bacon, treatOverlapSec.kong, treatOverlapSec.xp]
-          .filter(t => t >= 0)
-      )).sort((a, b) => a - b);
-      let extraTreatBones = 0;
-      let extraTreatMagic = 0;
-      for (let i = 0; i < overlapBounds.length - 1; i++) {
-        const segStart = overlapBounds[i];
-        const segEnd = overlapBounds[i + 1];
-        const segDur = segEnd - segStart;
-        if (segDur <= 0) continue;
-        const mid = (segStart + segEnd) * 0.5;
-        const segWeatherId = getWeatherIdForHour(getHourBucket(prevSaveTime + mid * 1000));
-        const segWeather = WEATHER_TYPES[segWeatherId];
-        const segBaseRates = baseRatesByWeather.get(segWeatherId) || getEstimatedPackRates({
-          cupActive: false,
-          feastActive: false,
-          baconActive: false,
-          kongActive: false,
-          xpTreatActive: false,
-          digPowerOverride: awayDigPower,
-          speedMultOverride: awaySpeedMult,
-          weatherOverride: segWeather
-        });
-        const segRates = getEstimatedPackRates({
-          cupActive: mid < treatOverlapSec.cup,
-          feastActive: mid < treatOverlapSec.feast,
-          baconActive: mid < treatOverlapSec.bacon,
-          kongActive: mid < treatOverlapSec.kong,
-          xpTreatActive: mid < treatOverlapSec.xp,
-          digPowerOverride: awayDigPower,
-          speedMultOverride: awaySpeedMult,
-          weatherOverride: segWeather
-        });
-        extraTreatBones += Math.max(0, segRates.bonesPerMin - segBaseRates.bonesPerMin) * (segDur / 60) * effectiveOfflineRate;
-        extraTreatMagic += Math.max(0, segRates.magicPerHour - segBaseRates.magicPerHour) * (segDur / 3600) * effectiveOfflineRate * BASE_OFFLINE_MAGIC_FACTOR;
-      }
-
-      const estimatedDigs = Math.max(0, Math.floor(baseRates.digsPerMin * (effectiveSeconds / 60) * effectiveOfflineRate));
-      const earned = Math.floor(baseRates.bonesPerMin * (effectiveSeconds / 60) * effectiveOfflineRate + extraTreatBones);
-
-      const baseOfflineMagic =
-        baseRates.magicPerHour * (effectiveSeconds / 3600) * effectiveOfflineRate * BASE_OFFLINE_MAGIC_FACTOR +
-        extraTreatMagic;
       const offlineMagicBonusMult = 1 + packTraits.offlineMagicBonus;
-      const rawMagicEarned = Math.floor(baseOfflineMagic * offlineMagicBonusMult);
+      const rawMagicEarned = Math.floor(totalBaseOfflineMagic * offlineMagicBonusMult);
       const bonusMagicEarned = packTraits.offlineMagicBonus > 0
-        ? Math.max(0, rawMagicEarned - Math.floor(baseOfflineMagic))
+        ? Math.max(0, rawMagicEarned - Math.floor(totalBaseOfflineMagic))
         : 0;
 
-      // Award partial offline Dog XP (25% * offlineRate) and Pack Growth bonesEarned (25% * offlineRate)
-      let offlineXpTotal = 0;
-      let offlineLevelUps = 0;
-      const perDogRateById = new Map(baseRates.perDogRates.map(r => [r.id, r]));
-      state.roster.forEach(entry => {
-        const dr = perDogRateById.get(entry.id);
-        if (!dr) return;
-        const dogOfflineBones = dr.bonesPerMin * (effectiveSeconds / 60) * effectiveOfflineRate * 0.25;
-        if (dogOfflineBones > 0) {
-          entry.bonesEarned = (entry.bonesEarned || 0) + Math.round(dogOfflineBones * 10) / 10;
-        }
-        if (entry.level < MAX_DOG_LEVEL) {
-          const xpGain = Math.floor(dr.xpPerMin * (effectiveSeconds / 60) * effectiveOfflineRate * 0.25);
-          if (xpGain > 0) {
-            const prevLvl = entry.level;
-            grantDogXp(entry, xpGain);
-            offlineXpTotal += xpGain;
-            if (entry.level > prevLvl) {
-              offlineLevelUps += entry.level - prevLvl;
-            }
-          }
-        }
-      });
-
-      // Strictly proportional offline treasure odds (zero flat floor to prevent rapid away-toggle farming)
-      const weightedTreasureNum = baseRates.perDogRates.reduce((sum, r) => sum + r.digsPerMin * r.treasureChance, 0);
-      const avgTreasurePerDig = baseRates.digsPerMin > 0 ? weightedTreasureNum / baseRates.digsPerMin : BASE_TREASURE_CHANCE;
-      const freshDuckTreasureMult = 1 + FRESH_DUCK_TREASURE_BONUS * freshDuckFrac;
-      const offlineTreasureDigs = baseRates.digsPerMin * (effectiveSeconds / 60) * effectiveOfflineRate * 0.5;
-      const perDigChance = Math.min(0.5, Math.max(0, avgTreasurePerDig * freshDuckTreasureMult));
-      const offlineTreasureChance = offlineTreasureDigs > 0
-        ? Math.min(0.30 * freshDuckTreasureMult, 1 - Math.pow(1 - perDigChance, offlineTreasureDigs))
+      // Strictly proportional offline treasure odds compounded across every simulated weather/treat/toy slice
+      const weightedFreshDuckTreasureMult = totalSimulatedSec > 0
+        ? freshDuckTreasureWeightSum / totalSimulatedSec
+        : 1;
+      const offlineTreasureChance = totalOfflineTreasureDigs > 0
+        ? Math.min(0.30 * weightedFreshDuckTreasureMult, Math.max(0, 1 - noTreasureProb))
         : 0;
       const foundTreasure = Math.random() < offlineTreasureChance ? rollOfflineTreasure() : null;
       if (foundTreasure) {
         state.treasurePityProgress = 0;
-      } else if (offlineTreasureDigs > 0 && perDigChance > 0) {
+      } else if (totalExpectedTreasures > 0) {
         const curPity = Math.max(0, Number(state.treasurePityProgress) || 0);
-        const awayPityGain = Math.min(0.75, offlineTreasureDigs * perDigChance);
+        const awayPityGain = Math.min(0.75, totalExpectedTreasures);
         state.treasurePityProgress = Math.min(TREASURE_PITY_HARD_CAP - 0.1, curPity + awayPityGain);
       }
 
@@ -3719,7 +3747,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         : 0;
       const actualMagicEarned = rawMagicEarned > 0 ? addMagicBones(rawMagicEarned, false) : 0;
       const moodBeforeRounded = Math.round(currentMood);
-      const moodAfterRounded = Math.round(nextMood);
+      const moodAfterRounded = Math.round(state.packHappiness);
 
       // Persist immediately so awarded rewards and the updated lastSaveTime commit atomically
       saveGameAt(now);
@@ -3820,7 +3848,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveRerollShinyOdds(): number {
-    return computeEffectiveRerollShinyOdds(hasGrandDoghousePlaced(), state.prestigeLevel);
+    return computeEffectiveRerollShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult);
   }
 
   function formatRerollShinyOddsLabel(odds = getEffectiveRerollShinyOdds()): string {
@@ -3829,7 +3857,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveSpawnShinyOdds(): number {
-    return computeEffectiveSpawnShinyOdds(hasGrandDoghousePlaced(), state.prestigeLevel);
+    return computeEffectiveSpawnShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult);
   }
 
   function getWaterBowlPos(): { gx: number; gy: number } {
@@ -3890,6 +3918,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (occupied.has(`${tx},${ty}`)) {
         return { ok: false, gx: tx, gy: ty, reason: 'That tile is occupied — tap an open tile!' };
       }
+      if (state.tileMap[`${tx},${ty}`] === 'water') {
+        return { ok: false, gx: tx, gy: ty, reason: "Can't place decor on water — paint it back to grass first!" };
+      }
       return { ok: true, gx: tx, gy: ty };
     }
 
@@ -3902,13 +3933,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       candidates.push(tx - 1);
     }
 
+    let blockedByWaterOnly = false;
     for (const anchorX of candidates) {
       const footprint = getDecorFootprint(type, anchorX, ty);
-      const fits = footprint.every(
+      const inBoundsAndClear = footprint.every(
         t => t.gx >= 0 && t.gx < gridSize && t.gy >= 0 && t.gy < gridSize && !occupied.has(`${t.gx},${t.gy}`)
       );
-      if (fits) {
-        return { ok: true, gx: anchorX, gy: ty };
+      if (inBoundsAndClear) {
+        const hasWater = footprint.some(t => state.tileMap[`${t.gx},${t.gy}`] === 'water');
+        if (!hasWater) {
+          return { ok: true, gx: anchorX, gy: ty };
+        }
+        blockedByWaterOnly = true;
       }
     }
 
@@ -3916,7 +3952,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ok: false,
       gx: tx,
       gy: ty,
-      reason: 'Dog Slide needs 2 open tiles side-by-side!'
+      reason: blockedByWaterOnly
+        ? "Can't place decor on water — paint it back to grass first!"
+        : 'Dog Slide needs 2 open dry tiles side-by-side!'
     };
   }
 
@@ -4043,13 +4081,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const sanitizedPrestige = sanitizePrestigeFields(state);
         state.prestigeLevel = sanitizedPrestige.prestigeLevel;
         state.totalPrestiges = sanitizedPrestige.totalPrestiges;
+        state.prestigeBonusTotal = sanitizedPrestige.prestigeBonusTotal;
         const loadedBoneCap = getCurrentBoneCap();
         state.magicChance = BASE_MAGIC_CHANCE;
         if (typeof state.lifetimeBones !== 'number' || Number.isNaN(state.lifetimeBones)) {
           state.lifetimeBones = Math.max(0, state.bones || 0);
         }
+        if (typeof state.runBonesEarned !== 'number' || !Number.isFinite(state.runBonesEarned) || state.runBonesEarned < 0) {
+          state.runBonesEarned = state.prestigeLevel === 0
+            ? Math.max(state.lifetimeBones || 0, state.bones || 0)
+            : Math.max(0, state.bones || 0);
+        }
         if (typeof state.boneCapEverShown !== 'boolean') {
           state.boneCapEverShown = Boolean(state.boneCapReachedNotified);
+        }
+        if (typeof state.runBoneCapReached !== 'boolean') {
+          state.runBoneCapReached = (state.prestigeLevel === 0 && Boolean(state.boneCapEverShown)) || (state.bones || 0) >= loadedBoneCap;
         }
         if (typeof state.boneCapReachedNotified !== 'boolean') {
           state.boneCapReachedNotified = state.boneCapEverShown || (state.bones || 0) >= loadedBoneCap;
@@ -4176,9 +4223,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           cobble: Boolean(rawUnlockedTiles.cobble),
           sand: Boolean(rawUnlockedTiles.sand),
           clover: Boolean(rawUnlockedTiles.clover),
-          moss: Boolean(rawUnlockedTiles.moss)
+          moss: Boolean(rawUnlockedTiles.moss),
+          water: Boolean(rawUnlockedTiles.water)
         };
         const cleanTileMap: Record<string, CustomTileStyle> = {};
+        const occupiedForWaterSanitize = getOccupiedTileMap();
+        const bowlPosForSanitize = getWaterBowlPos();
+        const bowlTileKeyForSanitize = `${Math.floor(bowlPosForSanitize.gx)},${Math.floor(bowlPosForSanitize.gy)}`;
+        const maxWaterAllowed = getMaxWaterTiles(activeGridSize);
+        let keptWaterCount = 0;
         if (state.tileMap && typeof state.tileMap === 'object') {
           Object.entries(state.tileMap).forEach(([k, val]) => {
             const parts = k.split(',');
@@ -4188,8 +4241,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             if (
               Number.isInteger(gx) && Number.isInteger(gy) &&
               gx >= 0 && gx < activeGridSize && gy >= 0 && gy < activeGridSize &&
-              (val === 'cobble' || val === 'sand' || val === 'clover' || val === 'moss')
+              (val === 'cobble' || val === 'sand' || val === 'clover' || val === 'moss' || val === 'water')
             ) {
+              if (val === 'water') {
+                const tileKey = `${gx},${gy}`;
+                if (
+                  isOuterEdgeTile(gx, gy, activeGridSize) ||
+                  occupiedForWaterSanitize.has(tileKey) ||
+                  tileKey === bowlTileKeyForSanitize ||
+                  keptWaterCount >= maxWaterAllowed
+                ) {
+                  return;
+                }
+                keptWaterCount += 1;
+              }
               cleanTileMap[`${gx},${gy}`] = val;
             }
           });
@@ -4307,6 +4372,29 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           typeof parsed.totalTreatsCount === 'number' && Number.isFinite(parsed.totalTreatsCount) && parsed.totalTreatsCount >= 0
             ? parsed.totalTreatsCount
             : 0;
+        state.totalDogTreatsServed =
+          typeof parsed.totalDogTreatsServed === 'number' && Number.isFinite(parsed.totalDogTreatsServed) && parsed.totalDogTreatsServed >= 0
+            ? Math.max(parsed.totalDogTreatsServed, state.totalTreatsCount)
+            : state.totalTreatsCount;
+        const cleanUniqueTreats = new Set<string>();
+        if (Array.isArray(parsed.uniqueTreatsGiven)) {
+          parsed.uniqueTreatsGiven.forEach((t: unknown) => {
+            if (typeof t === 'string' && VALID_TREAT_VARIETIES.has(t)) {
+              cleanUniqueTreats.add(t);
+            }
+          });
+        }
+        if (state.pupCupTimer > 0) cleanUniqueTreats.add('cup');
+        if (state.xpTreatTimer > 0) cleanUniqueTreats.add('xp');
+        if (state.kongTimer > 0) cleanUniqueTreats.add('kong');
+        if (state.feastTimer > 0) cleanUniqueTreats.add('feast');
+        if (state.baconTimer > 0) cleanUniqueTreats.add('bacon');
+        if ((Number(state.lastFreeTreatAt) || 0) > 0) cleanUniqueTreats.add('free');
+        state.uniqueTreatsGiven = Array.from(cleanUniqueTreats);
+        state.totalFeastsGiven =
+          typeof parsed.totalFeastsGiven === 'number' && Number.isFinite(parsed.totalFeastsGiven) && parsed.totalFeastsGiven >= 0
+            ? parsed.totalFeastsGiven
+            : (state.feastTimer > 0 ? 1 : 0);
         state.totalWhistlesCount =
           typeof parsed.totalWhistlesCount === 'number' && Number.isFinite(parsed.totalWhistlesCount) && parsed.totalWhistlesCount >= 0
             ? parsed.totalWhistlesCount
@@ -4365,6 +4453,48 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.everFullPack = Boolean(parsed.everFullPack) || (Array.isArray(state.roster) && state.roster.length >= BASE_MAX_DOGS);
         state.everJoyful = Boolean(parsed.everJoyful) || state.packHappiness >= 70;
         state.everEcstatic = Boolean(parsed.everEcstatic) || (state.packHappiness >= 90 && isEcstaticUnlocked());
+        const cleanWeathersSeen = new Set<WeatherId>();
+        if (Array.isArray(parsed.weathersSeen)) {
+          parsed.weathersSeen.forEach((w: unknown) => {
+            if (typeof w === 'string' && VALID_WEATHER_IDS.has(w as WeatherId)) {
+              cleanWeathersSeen.add(w as WeatherId);
+            }
+          });
+        }
+        state.weathersSeen = Array.from(cleanWeathersSeen);
+        const cleanAuroraNights = new Set<string>();
+        if (Array.isArray(parsed.auroraNightsVisited)) {
+          parsed.auroraNightsVisited.forEach((k: unknown) => {
+            if (typeof k === 'string' && k.trim()) cleanAuroraNights.add(k.trim());
+          });
+        }
+        state.auroraNightsVisited = Array.from(cleanAuroraNights);
+        state.totalRainDigs =
+          typeof parsed.totalRainDigs === 'number' && Number.isFinite(parsed.totalRainDigs) && parsed.totalRainDigs >= 0
+            ? parsed.totalRainDigs
+            : 0;
+        state.auroraShiniesFound =
+          typeof parsed.auroraShiniesFound === 'number' && Number.isFinite(parsed.auroraShiniesFound) && parsed.auroraShiniesFound >= 0
+            ? parsed.auroraShiniesFound
+            : 0;
+        state.totalPrestigeLegacyMilestones =
+          typeof parsed.totalPrestigeLegacyMilestones === 'number' &&
+          Number.isFinite(parsed.totalPrestigeLegacyMilestones) &&
+          parsed.totalPrestigeLegacyMilestones >= 0
+            ? Math.floor(parsed.totalPrestigeLegacyMilestones)
+            : 0;
+        state.bestPrestigeLegacyMilestones =
+          typeof parsed.bestPrestigeLegacyMilestones === 'number' &&
+          Number.isFinite(parsed.bestPrestigeLegacyMilestones) &&
+          parsed.bestPrestigeLegacyMilestones >= 0
+            ? Math.min(5, Math.floor(parsed.bestPrestigeLegacyMilestones))
+            : 0;
+        state.maxShiniesCarriedPrestige =
+          typeof parsed.maxShiniesCarriedPrestige === 'number' &&
+          Number.isFinite(parsed.maxShiniesCarriedPrestige) &&
+          parsed.maxShiniesCarriedPrestige >= 0
+            ? Math.floor(parsed.maxShiniesCarriedPrestige)
+            : 0;
         const cleanClaimedAch: Record<string, boolean> = {};
         if (parsed.claimedAchievements && typeof parsed.claimedAchievements === 'object') {
           Object.entries(parsed.claimedAchievements as Record<string, unknown>).forEach(([k, v]) => {
@@ -4649,11 +4779,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     lastReturnHandledAt = now;
 
     lastTime = performance.now();
-    if (!masterMuted && (state.soundEnabled || state.ambientEnabled) && audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().then(() => updateAmbientBed()).catch(() => {});
-    } else {
-      updateAmbientBed();
-    }
+    audioEngine.resumeIfAllowed();
 
     const recordedCheckIn = recordCheckInIfEligible(now);
 
@@ -5376,9 +5502,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function formatRerollRulesText(entry: RosterEntry): string {
     const dogRerolls = getDogRerollCount(entry);
     const manorActive = hasGrandDoghousePlaced();
+    const auroraActive = getCurrentWeather().shinyMult > 1;
     const shinyOddsLabel = formatRerollShinyOddsLabel(getEffectiveRerollShinyOdds());
-    const manorNote = manorActive ? ' (Manor bonus)' : '';
-    return `Rerolls for ${entry.name} cost 25 → 50 → 75 → … up to ${REROLL_MAX_COST} Magic max (+${REROLL_STEP_COST} per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${manorNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
+    const bonusParts: string[] = [];
+    if (manorActive) bonusParts.push('Manor');
+    if (auroraActive) bonusParts.push(`Aurora ${getCurrentWeather().shinyMult}×`);
+    const bonusNote = bonusParts.length > 0 ? ` (${bonusParts.join(' + ')} bonus)` : '';
+    return `Rerolls for ${entry.name} cost 25 → 50 → 75 → … up to ${REROLL_MAX_COST} Magic max (+${REROLL_STEP_COST} per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${bonusNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
   }
 
   function renderRerollModalContent(dogId: string, resultInfo: RerollResultInfo | null = null): void {
@@ -5548,6 +5678,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       becameShiny = true;
       state.totalShiniesFound = (Number(state.totalShiniesFound) || 0) + 1;
+      if (getCurrentWeather().id === 'aurora') {
+        state.auroraShiniesFound = (Number(state.auroraShiniesFound) || 0) + 1;
+      }
 
       const canvasDog = dogs.find(d => d.rosterId === entry.id);
       if (canvasDog) {
@@ -5889,7 +6022,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       rerollBtn.className = 'reroll-dice-btn';
       rerollBtn.setAttribute('aria-label', `Reroll stats for ${entry.name}`);
       rerollBtn.title = `Reroll Stats & Shiny Chance (${getRerollCost(entry)} Magic Bones)`;
-      rerollBtn.innerHTML = uiIconHtml('dice');
+      rerollBtn.innerHTML = `<img class="reroll-dice-img" src="${getGoalIconDataUrl('dice')}" alt="" aria-hidden="true" />`;
       rerollBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         openRerollModal(entry.id);
@@ -5946,7 +6079,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     cobble: 'Cobblestone',
     sand: 'Sandy Dig Pit',
     clover: 'Clover Meadow',
-    moss: 'Woodland Moss'
+    moss: 'Woodland Moss',
+    water: 'Sparkling Water'
   };
 
   function cancelDecorPlacement(): void {
@@ -6052,6 +6186,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const customTile = state.tileMap?.[key];
     if (customTile) {
       delete state.tileMap[key];
+      if (customTile === 'water') {
+        dogs.forEach(d => {
+          if (d.swimTarget && d.swimTarget.tileGx === tx && d.swimTarget.tileGy === ty) {
+            d.cancelSwim();
+          }
+        });
+      }
       tileRipples.push({
         gx: tx,
         gy: ty,
@@ -6097,6 +6238,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     sfx.thud();
   }
 
+  let tilePaintHintTimeout: ReturnType<typeof setTimeout> | null = null;
+  function showTilePaintHint(message: string | null): void {
+    const hintEl = document.getElementById('tilePaintHint');
+    if (tilePaintHintTimeout !== null) {
+      clearTimeout(tilePaintHintTimeout);
+      tilePaintHintTimeout = null;
+    }
+    if (!hintEl) return;
+    if (!message) {
+      hintEl.style.display = 'none';
+      hintEl.textContent = '';
+      return;
+    }
+    hintEl.textContent = message;
+    hintEl.style.display = 'block';
+    tilePaintHintTimeout = setTimeout(() => {
+      hintEl.style.display = 'none';
+      tilePaintHintTimeout = null;
+    }, 2800);
+  }
+
   function refreshTilePaintBar(): void {
     const brushBtns = document.querySelectorAll<HTMLButtonElement>('.tile-brush-btn');
     brushBtns.forEach(btn => {
@@ -6106,12 +6268,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btn.style.display = isUnlocked ? 'inline-flex' : 'none';
       btn.classList.toggle('active', state.activeTileBrush === brush);
     });
+    const waterCountEl = document.getElementById('tilePaintWaterCount');
+    if (waterCountEl) {
+      const showWaterCount = state.activeTileBrush === 'water' && Boolean(state.unlockedTiles?.water);
+      if (showWaterCount) {
+        const cur = getWaterTileCount();
+        const max = getMaxWaterTiles();
+        waterCountEl.textContent = `${cur}/${max}`;
+        waterCountEl.classList.toggle('at-limit', cur >= max);
+        waterCountEl.style.display = 'inline-flex';
+      } else {
+        waterCountEl.style.display = 'none';
+      }
+    }
   }
 
   function stopTilePaintMode(): void {
     state.isPaintingTiles = false;
     const paintBar = document.getElementById('tilePaintBar');
     if (paintBar) paintBar.style.display = 'none';
+    showTilePaintHint(null);
     canvas.classList.remove('is-painting-tiles');
   }
 
@@ -6121,6 +6297,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     state.isPaintingTiles = true;
     state.activeTileBrush = brush;
     closeMenu();
+    showTilePaintHint(null);
     refreshTilePaintBar();
     const paintBar = document.getElementById('tilePaintBar');
     if (paintBar) paintBar.style.display = 'flex';
@@ -6152,6 +6329,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (!brush) return;
       if (brush !== 'grass' && !state.unlockedTiles?.[brush]) return;
       state.activeTileBrush = brush;
+      showTilePaintHint(null);
       refreshTilePaintBar();
       sfx.collect();
     });
@@ -6248,12 +6426,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       gy: GRAND_DOGHOUSE_ANCHOR.gy
     });
     state.placedDecorations = keptDecor;
+    GRAND_DOGHOUSE_TILES.forEach(t => {
+      if (state.tileMap[`${t.gx},${t.gy}`] === 'water') {
+        delete state.tileMap[`${t.gx},${t.gy}`];
+      }
+    });
     invalidateNavCache();
 
-    // Safely release any pups sliding/drinking on evicted decor or standing inside the new 2x2 manor footprint
+    // Safely release any pups sliding/drinking/swimming on evicted decor or standing inside the new 2x2 manor footprint
     dogs.forEach(d => {
       if (removedSlide) d.cancelSlide();
       if (removedFountain) d.cancelDrink(true);
+      if (d.swimTarget && isGrandDoghouseTile(d.swimTarget.tileGx, d.swimTarget.tileGy)) {
+        d.cancelSwim();
+      }
       if (d.drinkTarget?.kind === 'bowl') d.cancelDrink();
       if (isInsideDoghouseObstacle(d.gx, d.gy)) {
         const safe = pushOutsideAllObstacles(2.15 + Math.random() * 0.45, 2.15 + Math.random() * 0.45, 0.08);
@@ -6450,7 +6636,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const rowClass = isDone
           ? 'manor-offering-tier-row is-done'
           : (isActive ? 'manor-offering-tier-row is-active' : 'manor-offering-tier-row');
-        const scaledTierMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
+        const scaledTierMagic = scaleMagicReward(tier.magic, getCurrentPrestigeBonus());
         const rightContent = isDone
           ? '<span class="manor-offering-tier-badge">Completed</span>'
           : magicInlineHtml(`+${scaledTierMagic.toLocaleString()}`);
@@ -6484,7 +6670,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (btn) btn.disabled = true;
     } else {
       const tier = MANOR_DAILY_OFFERINGS[used];
-      const scaledMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
+      const scaledMagic = scaleMagicReward(tier.magic, getCurrentPrestigeBonus());
       if (rewardEl) setHtmlIfChanged(rewardEl, `Offer for ${magicInlineHtml(`+${scaledMagic.toLocaleString()}`)}`);
       if (costEl) {
         costEl.style.display = '';
@@ -6520,7 +6706,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
-    const scaledMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
+    const scaledMagic = scaleMagicReward(tier.magic, getCurrentPrestigeBonus());
     spendRegularBones(tier.bones);
     addMagicBones(scaledMagic, false);
     state.manorOfferingsUsed = used + 1;
@@ -6569,8 +6755,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         startTilePaintMode(style);
         return;
       }
-      if (state.magicBones >= TILE_UNLOCK_COST) {
-        state.magicBones -= TILE_UNLOCK_COST;
+      if (state.magicBones >= cfg.cost) {
+        state.magicBones -= cfg.cost;
         state.unlockedTiles[style] = true;
         sfx.upgrade();
         updateUI();
@@ -6687,9 +6873,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
     const occupied = getOccupiedTileMap();
-    if (occupied.has(`${STARTER_TREE_TILE.gx},${STARTER_TREE_TILE.gy}`)) {
+    const starterTreeKey = `${STARTER_TREE_TILE.gx},${STARTER_TREE_TILE.gy}`;
+    if (occupied.has(starterTreeKey)) {
       sfx.thud();
       showLandmarkToggleNote('Clear the placed decor on the Starter Tree tile before restoring it.');
+      return;
+    }
+    if (state.tileMap[starterTreeKey] === 'water') {
+      sfx.thud();
+      showLandmarkToggleNote('Paint the water tile back to grass before restoring the Starter Tree.');
       return;
     }
     sp.showTree = true;
@@ -6717,9 +6909,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         return;
       }
       const occupied = getOccupiedTileMap();
-      if (occupied.has(`${m.gx},${m.gy}`)) {
+      const mKey = `${m.gx},${m.gy}`;
+      if (occupied.has(mKey)) {
         sfx.thud();
         showLandmarkToggleNote(`Clear the placed decor on the ${m.label} tile before restoring them.`);
+        return;
+      }
+      if (state.tileMap[mKey] === 'water') {
+        sfx.thud();
+        showLandmarkToggleNote(`Paint the water tile back to grass before restoring the ${m.label}.`);
         return;
       }
       sp.showMushrooms[idx] = true;
@@ -6764,6 +6962,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   document.getElementById('btnConfirmClearTiles')?.addEventListener('click', () => {
     initAudio();
     state.tileMap = {};
+    dogs.forEach(d => d.cancelSwim());
     sfx.thud();
     if (clearTilesConfirmModal) clearTilesConfirmModal.style.display = 'none';
     updateUI();
@@ -6771,22 +6970,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   });
 
   function syncAudioContextState(): void {
-    if (masterMuted || (!state.soundEnabled && !state.ambientEnabled)) {
-      updateAmbientBed();
-      if (audioCtx && audioCtx.state === 'running') {
-        audioCtx.suspend().catch(() => {});
-      }
-    } else {
-      initAudio();
-      updateAmbientBed();
-    }
+    audioEngine.syncState();
   }
 
   document.getElementById('btnQuickMute')?.addEventListener('click', () => {
     masterMuted = !masterMuted;
     syncAudioContextState();
     if (!masterMuted && state.soundEnabled) {
-      sfx.gather();
+      sfx.uiClick();
     }
     updateUI();
   });
@@ -6796,7 +6987,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (state.soundEnabled) {
       masterMuted = false;
       syncAudioContextState();
-      sfx.gather();
+      sfx.uiClick();
     } else {
       syncAudioContextState();
     }
@@ -6809,10 +7000,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (state.ambientEnabled) {
       masterMuted = false;
       syncAudioContextState();
-      setTimeout(() => playBirdChirp(), 60);
+      setTimeout(() => audioEngine.playAmbientPreview(), 60);
     } else {
       syncAudioContextState();
-      sfx.collect();
+      sfx.uiClick();
     }
     updateUI();
     saveGame();
@@ -6821,7 +7012,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   document.getElementById('btnToggleNameTags')?.addEventListener('click', () => {
     initAudio();
     state.showNameTags = !state.showNameTags;
-    sfx.gather();
+    sfx.uiClick();
     updateUI();
     saveGame();
   });
@@ -6943,6 +7134,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalTapsCount: 0,
       totalPetsCount: 0,
       totalTreatsCount: 0,
+      totalDogTreatsServed: 0,
+      uniqueTreatsGiven: [],
+      totalFeastsGiven: 0,
       totalWhistlesCount: 0,
       totalRerollsCount: 0,
       totalFreshToyBoosts: 0,
@@ -6959,13 +7153,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       everFullPack: false,
       everJoyful: false,
       everEcstatic: false,
+      weathersSeen: [],
+      auroraNightsVisited: [],
+      totalRainDigs: 0,
+      auroraShiniesFound: 0,
       claimedAchievements: {},
       dailyGoals: createEmptyDailyGoalsState(getLocalDateKey(resetNow)),
       prestigeLevel: 0,
       totalPrestiges: 0,
+      prestigeBonusTotal: 0,
+      totalPrestigeLegacyMilestones: 0,
+      bestPrestigeLegacyMilestones: 0,
+      maxShiniesCarriedPrestige: 0,
+      runBonesEarned: clampedBones,
+      runBoneCapReached: clampedBones >= MAX_BONES,
       lastSaveTime: resetNow
     };
 
+    recordWeatherExperience(getCurrentWeather().id, resetNow);
     recordCheckInIfEligible(resetNow);
     rebuildTileDetails();
     syncBreedCountsFromRoster();
@@ -7017,24 +7222,62 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (modal) modal.style.display = 'none';
   }
 
+  function renderPrestigeLegacyList(container: HTMLElement | null, milestones: PrestigeLegacyMilestone[]): void {
+    if (!container) return;
+    const sig = milestones.map(m => `${m.id}:${m.completed ? 1 : 0}:${m.progressLabel}`).join('|');
+    if (container.dataset.legacySig === sig) return;
+    container.dataset.legacySig = sig;
+    container.replaceChildren();
+    milestones.forEach(m => {
+      const row = document.createElement('div');
+      row.className = m.completed ? 'prestige-legacy-row is-done' : 'prestige-legacy-row';
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'prestige-legacy-label';
+      labelSpan.textContent = m.label;
+      const progressEl = document.createElement('strong');
+      progressEl.className = 'prestige-legacy-progress';
+      progressEl.textContent = m.progressLabel;
+      row.append(labelSpan, progressEl);
+      container.appendChild(row);
+    });
+  }
+
   function renderPrestigeModal(): void {
     const preview = getPrestigePreview(state);
     const titleEl = document.getElementById('prestigeModalTitle');
     if (titleEl) titleEl.textContent = `Prestige to Rank ★ ${preview.nextLevel}`;
 
+    const basePct = Math.round(preview.runBonus.baseBonus * 100);
+    const legacyPct = Math.round(preview.runBonus.legacyBonus * 100);
+    const totalPct = Math.round(preview.runBonus.totalRunBonus * 100);
+
     const setEl = (id: string, text: string) => {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
     };
+    setEl(
+      'prestigeModalSub',
+      `Locking in +${totalPct}% permanent Star Park bonus (+${basePct}% base + ${legacyPct}% Park Legacy).`
+    );
     setEl('prestigeNowBones', `${preview.currentBonuses.boneMult.toFixed(2)}×`);
     setEl('prestigeNextBones', `${preview.nextBonuses.boneMult.toFixed(2)}×`);
     setEl('prestigeNowMagic', `${preview.currentBonuses.magicMult.toFixed(2)}×`);
     setEl('prestigeNextMagic', `${preview.nextBonuses.magicMult.toFixed(2)}×`);
     setEl('prestigeNowCap', formatCompactBoneCap(preview.currentBonuses.boneCap));
     setEl('prestigeNextCap', formatCompactBoneCap(preview.nextBonuses.boneCap));
-    setEl('prestigeNowShiny', `${preview.currentBonuses.shinyBoost.toFixed(2)}×`);
-    setEl('prestigeNextShiny', `${preview.nextBonuses.shinyBoost.toFixed(2)}×`);
-    setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel}`);
+    const curShinyMaxed = preview.currentBonuses.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6;
+    const nextShinyMaxed = preview.nextBonuses.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6;
+    setEl('prestigeNowShiny', curShinyMaxed ? `${preview.currentBonuses.shinyBoost.toFixed(2)}× (MAX)` : `${preview.currentBonuses.shinyBoost.toFixed(2)}×`);
+    setEl('prestigeNextShiny', nextShinyMaxed ? `${preview.nextBonuses.shinyBoost.toFixed(2)}× (MAX)` : `${preview.nextBonuses.shinyBoost.toFixed(2)}×`);
+    setEl(
+      'prestigeModalLegacySummary',
+      `${preview.runBonus.completedCount} / ${preview.runBonus.totalCount} (+${legacyPct}%)`
+    );
+    renderPrestigeLegacyList(
+      document.getElementById('prestigeModalLegacyList'),
+      preview.runBonus.milestones
+    );
+    setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel} (+${totalPct}%)`);
 
     const shinyHeading = document.getElementById('prestigeShinyHeading');
     const shinyList = document.getElementById('prestigeShinyList');
@@ -7180,7 +7423,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     addFloatingText(
       viewportW * 0.5,
       viewportH * 0.42,
-      'Star Park Bonuses Active!',
+      `Star Park Active! (${getPrestigeBoneMult(getCurrentPrestigeBonus()).toFixed(2)}×)`,
       '#55efc4',
       'center'
     );
@@ -7216,13 +7459,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     initAudio();
     const grantBones = 10000000;
     const grantMagic = 50000;
+    const currentBoneCap = getCurrentBoneCap();
     const prevBones = state.bones;
-    state.bones = Math.min(getCurrentBoneCap(), state.bones + grantBones);
+    state.bones = Math.min(currentBoneCap, state.bones + grantBones);
     const addedBones = Math.max(0, state.bones - prevBones);
     state.magicBones += grantMagic;
     state.lifetimeBones += addedBones + grantMagic;
     state.lifetimeMagicBones += grantMagic;
-    playSound(660, 'triangle', 0.14, 0.06);
+    state.runBonesEarned = Math.max(0, Number(state.runBonesEarned) || 0) + addedBones;
+    if (state.bones >= currentBoneCap) {
+      state.runBoneCapReached = true;
+    }
+    sfx.magicCollect();
     updateUI();
     saveGameAt(Date.now());
     if (devTestStatusEl) {
@@ -7836,11 +8084,50 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const currentStyle: TileStyle = state.tileMap[key] || 'grass';
     if (currentStyle === brush) return false;
 
+    if (brush === 'water') {
+      const check = canPaintWaterAt(tx, ty);
+      if (!check.ok) {
+        tileRipples.push({
+          gx: tx,
+          gy: ty,
+          age: 0,
+          duration: 0.44,
+          color: '#ff7675'
+        });
+        showTilePaintHint(check.reason);
+        sfx.thud();
+        return false;
+      }
+    }
+
     if (brush === 'grass') {
       delete state.tileMap[key];
     } else {
       state.tileMap[key] = brush;
     }
+
+    if (currentStyle === 'water' && brush !== 'water') {
+      dogs.forEach(d => {
+        if (d.swimTarget && d.swimTarget.tileGx === tx && d.swimTarget.tileGy === ty) {
+          d.cancelSwim();
+        }
+      });
+    } else if (brush === 'water') {
+      // Any dog standing directly on the newly painted water tile immediately splashes into a swim!
+      dogs.forEach(d => {
+        if (
+          d.state !== 'SLIDE_CLIMB' &&
+          d.state !== 'SLIDE_DOWN' &&
+          Math.floor(d.gx) === tx &&
+          Math.floor(d.gy) === ty
+        ) {
+          d.enterWaterFromPaint(tx, ty);
+        }
+      });
+    }
+
+    showTilePaintHint(null);
+    refreshTilePaintBar();
 
     tileRipples.push({
       gx: tx,
@@ -7849,7 +8136,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       duration: 0.36,
       color: TILE_RIPPLE_COLORS[brush]
     });
-    sfx.collect();
+    if (brush === 'water') {
+      sfx.swimSplash(getScreenPan(clickX), 0.55);
+    } else {
+      sfx.collect();
+    }
     return true;
   }
 
@@ -8100,6 +8391,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
           state.placedDecorations.push(placedEntry);
           invalidateNavCache();
+          const placedFootprint = getDecorFootprint(placedType, check.gx, check.gy);
+          dogs.forEach(d => {
+            if (d.swimTarget && placedFootprint.some(ft => ft.gx === d.swimTarget?.tileGx && ft.gy === d.swimTarget?.tileGy)) {
+              d.cancelSwim();
+            }
+          });
           nudgeEntitiesOutsideObstacles();
           if (placedType === 'slide') {
             dogs.forEach(d => {
@@ -8206,6 +8503,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           duration: 0.45,
           color: (kongTapBonusReady || naturalMagic) ? '#ffeaa7' : '#55efc4'
         });
+        sfx.dig(getScreenPan(clickX));
 
         if (kongTapBonusReady) {
           lastKongTapMagicAt = tapNow;
@@ -8227,7 +8525,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             groundY: clickY + 5,
             age: 0,
             isMagic: true,
-            value: scaleMagicDrop(1, state.prestigeLevel)
+            value: scaleMagicDrop(1, getCurrentPrestigeBonus())
           });
         } else {
           droppedBones.push({
@@ -8238,11 +8536,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             groundY: clickY + 5,
             age: 0,
             isMagic: naturalMagic,
-            value: naturalMagic ? scaleMagicDrop(1, state.prestigeLevel) : tapBones
+            value: naturalMagic ? scaleMagicDrop(1, getCurrentPrestigeBonus()) : tapBones
           });
         }
         state.totalDigsCount = (Number(state.totalDigsCount) || 0) + 1;
         state.totalTapsCount = (Number(state.totalTapsCount) || 0) + 1;
+        const tapWeatherId = getCurrentWeather().id;
+        if (tapWeatherId === 'rain' || tapWeatherId === 'heavyRain') {
+          state.totalRainDigs = (Number(state.totalRainDigs) || 0) + 1;
+        }
         recordDailyProgress('taps', 1);
         recordDailyProgress('digs', 1);
         refreshGoalBadges();
@@ -8728,6 +9030,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return null;
   }
 
+  function isNearWaterTile(gx: number, gy: number, pad = 0.18): boolean {
+    const gridSize = getGridSize();
+    const baseTx = Math.floor(gx);
+    const baseTy = Math.floor(gy);
+    const padSq = pad * pad;
+    for (let tx = Math.max(0, baseTx - 1); tx <= Math.min(gridSize - 1, baseTx + 1); tx++) {
+      for (let ty = Math.max(0, baseTy - 1); ty <= Math.min(gridSize - 1, baseTy + 1); ty++) {
+        if (state.tileMap[`${tx},${ty}`] !== 'water') continue;
+        const dx = gx < tx ? tx - gx : (gx > tx + 1 ? gx - (tx + 1) : 0);
+        const dy = gy < ty ? ty - gy : (gy > ty + 1 ? gy - (ty + 1) : 0);
+        if (dx * dx + dy * dy < padSq) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function segmentCrossesWater(x0: number, y0: number, x1: number, y1: number, pad = 0): boolean {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(3, Math.ceil(dist * (pad > 0 ? 6 : 4)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x0 + (x1 - x0) * t;
+      const sy = y0 + (y1 - y0) * t;
+      if (pad > 0 ? isNearWaterTile(sx, sy, pad) : isWaterTile(sx, sy)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function findNavPath(
     startGx: number,
     startGy: number,
@@ -8735,8 +9069,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     goalGy: number
   ): Array<{ gx: number; gy: number }> | null {
     ensureNavCache();
-    // Fast path: direct line-of-sight unobstructed
-    if (!segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, 0.05)) {
+    const startOrGoalWater = isWaterTile(startGx, startGy) || isWaterTile(goalGx, goalGy);
+    const waterMargin = 0.18;
+    // Fast path: direct line-of-sight unobstructed (and maintains clean shoreline clearance around ponds on dry paths)
+    if (
+      !segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, 0.05) &&
+      (startOrGoalWater || !segmentCrossesWater(startGx, startGy, goalGx, goalGy, waterMargin))
+    ) {
       return [{ gx: goalGx, gy: goalGy }];
     }
 
@@ -8813,13 +9152,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (closed[nIdx] || cachedNavBlocked[nIdx]) continue;
 
         // Prevent diagonal corner cutting across solid obstacles
-        if (dirs[d][0] !== 0 && dirs[d][1] !== 0) {
+        const isDiag = dirs[d][0] !== 0 && dirs[d][1] !== 0;
+        if (isDiag) {
           if (cachedNavBlocked[cy * navSize + nx] || cachedNavBlocked[ny * navSize + cx]) {
             continue;
           }
         }
 
-        const tentativeG = gScore[current] + dirs[d][2];
+        // Soft terrain cost: steer cleanly wide around ponds & pond corners on dry paths while never trapping dogs
+        const nWorld = navCellToWorld(nx, ny);
+        let costMult = 1;
+        if (isWaterTile(nWorld.gx, nWorld.gy)) {
+          costMult = 12.0;
+        } else if (!startOrGoalWater) {
+          if (isDiag) {
+            const o1 = navCellToWorld(nx, cy);
+            const o2 = navCellToWorld(cx, ny);
+            if (isWaterTile(o1.gx, o1.gy) || isWaterTile(o2.gx, o2.gy)) {
+              costMult = 9.0;
+            }
+          }
+          if (costMult === 1 && isNearWaterTile(nWorld.gx, nWorld.gy, waterMargin)) {
+            costMult = 1.9;
+          }
+        }
+        const stepCost = dirs[d][2] * costMult;
+        const tentativeG = gScore[current] + stepCost;
         if (tentativeG < gScore[nIdx]) {
           cameFrom[nIdx] = current;
           gScore[nIdx] = tentativeG;
@@ -8854,7 +9212,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
     }
 
-    // String-pulling / line-of-sight smoothing for natural diagonal curves
+    // String-pulling / line-of-sight smoothing for natural diagonal curves (preserving pond avoidance on dry paths)
     const smoothed: Array<{ gx: number; gy: number }> = [];
     let anchorX = startGx;
     let anchorY = startGy;
@@ -8862,7 +9220,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     while (i < rawWaypoints.length) {
       let furthest = i;
       for (let j = rawWaypoints.length - 1; j > i; j--) {
-        if (!segmentBlockedByObstacles(anchorX, anchorY, rawWaypoints[j].gx, rawWaypoints[j].gy, 0.05)) {
+        const wp = rawWaypoints[j];
+        if (
+          !segmentBlockedByObstacles(anchorX, anchorY, wp.gx, wp.gy, 0.05) &&
+          (isWaterTile(anchorX, anchorY) || isWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin))
+        ) {
           furthest = j;
           break;
         }
@@ -9105,12 +9467,148 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return candidates.length > 0 ? candidates[0] : null;
   }
 
+  function getMaxWaterTiles(gridSize = getGridSize()): number {
+    // 12 tiles on 7x7 starter park, 16 tiles on 8x8 expanded park (keeps ~75%+ of the island dry land)
+    return Math.max(8, Math.floor(gridSize * gridSize * WATER_MAX_COVERAGE_RATIO));
+  }
+
+  function getWaterTileCount(): number {
+    const gridSize = getGridSize();
+    let count = 0;
+    Object.entries(state.tileMap || {}).forEach(([key, style]) => {
+      if (style !== 'water') return;
+      const [gxStr, gyStr] = key.split(',');
+      const tx = Number(gxStr);
+      const ty = Number(gyStr);
+      if (Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && tx < gridSize && ty >= 0 && ty < gridSize) {
+        count += 1;
+      }
+    });
+    return count;
+  }
+
+  function isOuterEdgeTile(tx: number, ty: number, gridSize = getGridSize()): boolean {
+    return tx <= 0 || ty <= 0 || tx >= gridSize - 1 || ty >= gridSize - 1;
+  }
+
+  function getWaterBlockingItemLabel(tx: number, ty: number): string | null {
+    const key = `${tx},${ty}`;
+    const occupied = getOccupiedTileMap();
+    const occ = occupied.get(key);
+    if (occ) {
+      if (occ === 'Doghouse' || occ === 'doghouseManor') return 'Doghouse';
+      if (occ === 'Starter Tree') return 'Starter Tree';
+      if (occ in DECOR_CONFIG) return 'decor';
+      return occ;
+    }
+    const bowlPos = getWaterBowlPos();
+    if (Math.floor(bowlPos.gx) === tx && Math.floor(bowlPos.gy) === ty) {
+      return 'Water Bowl';
+    }
+    if (state.hasTennisBall && Math.floor(tennisBall.gx) === tx && Math.floor(tennisBall.gy) === ty) {
+      return 'Tennis Ball';
+    }
+    if (state.hasFrisbee && Math.floor(frisbee.gx) === tx && Math.floor(frisbee.gy) === ty) {
+      return 'Frisbee';
+    }
+    if (state.hasDuck && Math.floor(duck.gx) === tx && Math.floor(duck.gy) === ty) {
+      return 'Squeaky Duck';
+    }
+    if (worldTreats.some(t => !t.consumed && Math.floor(t.gx) === tx && Math.floor(t.gy) === ty)) {
+      return 'treat';
+    }
+    return null;
+  }
+
+  function canPaintWaterAt(tx: number, ty: number): { ok: true } | { ok: false; reason: string } {
+    const gridSize = getGridSize();
+    if (tx < 0 || tx >= gridSize || ty < 0 || ty >= gridSize) {
+      return { ok: false, reason: 'Tap a tile inside your park!' };
+    }
+    if (isOuterEdgeTile(tx, ty, gridSize)) {
+      return { ok: false, reason: 'Keep the outer shoreline dry so ponds stay inside the island' };
+    }
+    const blockingItem = getWaterBlockingItemLabel(tx, ty);
+    if (blockingItem) {
+      if (blockingItem === 'decor') {
+        return { ok: false, reason: "Can't place water on a tile with decor" };
+      }
+      if (blockingItem === 'treat') {
+        return { ok: false, reason: 'Wait for your pup to finish that treat first' };
+      }
+      return { ok: false, reason: `Can't place water under the ${blockingItem}` };
+    }
+    if (state.tileMap[`${tx},${ty}`] !== 'water') {
+      const maxWater = getMaxWaterTiles(gridSize);
+      if (getWaterTileCount() >= maxWater) {
+        return { ok: false, reason: `Pond limit reached (${maxWater}/${maxWater}) — paint a water tile back to grass first` };
+      }
+    }
+    return { ok: true };
+  }
+
+  function isWaterTile(gx: number, gy: number): boolean {
+    const gridSize = getGridSize();
+    const tx = Math.floor(gx);
+    const ty = Math.floor(gy);
+    if (tx < 0 || tx >= gridSize || ty < 0 || ty >= gridSize) return false;
+    return state.tileMap[`${tx},${ty}`] === 'water';
+  }
+
+  function getOpenWaterTiles(): Array<{ gx: number; gy: number }> {
+    const gridSize = getGridSize();
+    const occupied = getOccupiedTileMap();
+    const open: Array<{ gx: number; gy: number }> = [];
+    Object.entries(state.tileMap || {}).forEach(([key, style]) => {
+      if (style !== 'water') return;
+      if (occupied.has(key)) return;
+      const [gxStr, gyStr] = key.split(',');
+      const tx = Number(gxStr);
+      const ty = Number(gyStr);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) return;
+      if (tx < 0 || tx >= gridSize || ty < 0 || ty >= gridSize) return;
+      const cx = tx + 0.5;
+      const cy = ty + 0.5;
+      if (isPointBlockedByObstacle(cx, cy, 0.08) || isNearSlideZone(cx, cy)) return;
+      open.push({ gx: tx, gy: ty });
+    });
+    return open;
+  }
+
+  interface SwimTarget {
+    tileGx: number;
+    tileGy: number;
+    centerGx: number;
+    centerGy: number;
+  }
+
+  function getAvailableSwimSpot(dog: Dog): SwimTarget | null {
+    const openWater = getOpenWaterTiles();
+    if (openWater.length === 0) return null;
+
+    const freeTiles = openWater.filter(t =>
+      !dogs.some(other => other !== dog && other.swimTarget?.tileGx === t.gx && other.swimTarget?.tileGy === t.gy)
+    );
+    const pool = freeTiles.length > 0 ? freeTiles : openWater;
+    // Shuffle lightly by sampling up to 6 reachable tiles
+    for (let i = 0; i < Math.min(6, pool.length); i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      const pick = pool[idx];
+      const cx = pick.gx + 0.5;
+      const cy = pick.gy + 0.5;
+      if (findNavPath(dog.gx, dog.gy, cx, cy) !== null) {
+        return { tileGx: pick.gx, tileGy: pick.gy, centerGx: cx, centerGy: cy };
+      }
+    }
+    return null;
+  }
+
   class Dog {
     gx: number;
     gy: number;
     targetGx: number;
     targetGy: number;
-    state: 'IDLE' | 'WALK' | 'DIG' | 'SLEEP' | 'SIT' | 'LAY' | 'DRINK' | 'EAT' | 'SLIDE_CLIMB' | 'SLIDE_DOWN';
+    state: 'IDLE' | 'WALK' | 'DIG' | 'SLEEP' | 'SIT' | 'LAY' | 'DRINK' | 'EAT' | 'SLIDE_CLIMB' | 'SLIDE_DOWN' | 'SWIM';
     timer: number;
     facingRight: boolean;
     sleepFacingRight: boolean;
@@ -9143,6 +9641,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     drinkCooldown: number;
     waterBoostTimer: number;
     onReachWater: (() => void) | null;
+    swimTarget: SwimTarget | null;
+    swimCooldown: number;
+    swimBoostTimer: number;
+    swimLapAngle: number;
+    swimLapDir: number;
+    swimFromPaint: boolean;
+    onReachSwim: (() => void) | null;
     treatTarget: WorldTreat | null;
     onReachTreat: (() => void) | null;
     digCount: number;
@@ -9201,6 +9706,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.drinkCooldown = 18 + Math.random() * 32;
       this.waterBoostTimer = 0;
       this.onReachWater = null;
+      this.swimTarget = null;
+      this.swimCooldown = 35 + Math.random() * 55;
+      this.swimBoostTimer = 0;
+      this.swimLapAngle = Math.random() * Math.PI * 2;
+      this.swimLapDir = Math.random() < 0.5 ? 1 : -1;
+      this.swimFromPaint = false;
+      this.onReachSwim = null;
       this.treatTarget = null;
       this.onReachTreat = null;
       this.digCount = 0;
@@ -9367,6 +9879,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.timer = 0.4 + Math.random() * 0.5;
 
       const pos = gridToScreen(target ? target.waterGx : this.gx, target ? target.waterGy : this.gy);
+      sfx.drink(getScreenPan(pos.x));
       const scale = getScale();
       for (let i = 0; i < 3; i++) {
         particles.push({
@@ -9423,6 +9936,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       this.cancelDrink();
+      this.cancelSwim();
       this.onReachSlide = null;
       this.slideTarget = null;
       this.onReachToy = null;
@@ -9496,6 +10010,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.petBounce = 0.32;
 
       const pos = gridToScreen(this.gx, this.gy);
+      sfx.eat(getScreenPan(pos.x));
       const scale = getScale();
       for (let i = 0; i < 3; i++) {
         particles.push({
@@ -9561,7 +10076,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const pos = gridToScreen(this.gx, this.gy);
       const scale = getScale();
       const trait = getBreedTrait(this.breed);
-      sfx.pet();
+      sfx.slide(getScreenPan(pos.x));
       awardPlayMood(0.6, trait.playMoodBonus || 0);
 
       for (let i = 0; i < 5; i++) {
@@ -9585,11 +10100,127 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const leveledUp = grantDogXp(entry, xpGain);
         addFloatingText(pos.x, pos.y - 34 * scale, leveledUp ? 'Level Up! Slide Rush!' : `Slide Rush! +${xpGain} XP`, '#ffeaa7');
         if (leveledUp) {
-          sfx.upgrade();
+          sfx.levelUp(getScreenPan(pos.x));
         }
         requestSave();
       } else {
         addFloatingText(pos.x, pos.y - 34 * scale, 'Slide Rush!', '#ffeaa7');
+      }
+      updateUI();
+    }
+
+    cancelSwim(): void {
+      this.swimTarget = null;
+      this.onReachSwim = null;
+      this.swimFromPaint = false;
+      if (this.state === 'SWIM') {
+        this.state = 'IDLE';
+        this.timer = 0.4 + Math.random() * 0.6;
+      }
+    }
+
+    enterWaterFromPaint(tx: number, ty: number): void {
+      if (this.state === 'SLIDE_CLIMB' || this.state === 'SLIDE_DOWN') return;
+      if (this.state === 'SWIM' && this.swimTarget && this.swimTarget.tileGx === tx && this.swimTarget.tileGy === ty) {
+        return;
+      }
+      this.cancelDrink();
+      this.cancelEat();
+      this.onReachToy = null;
+      this.onReachSwim = null;
+      this.isMagicDig = false;
+      this.digOnArrival = false;
+      this.isNightSleep = false;
+      this.nightSleepUntilMs = 0;
+      this.clearNavPath();
+      this.swimTarget = { tileGx: tx, tileGy: ty, centerGx: tx + 0.5, centerGy: ty + 0.5 };
+      this.startSwimming(true);
+    }
+
+    startSwimming(fromPlayerPaint = false): void {
+      if (!this.swimTarget) {
+        this.state = 'IDLE';
+        this.timer = 0.5;
+        return;
+      }
+      const key = `${this.swimTarget.tileGx},${this.swimTarget.tileGy}`;
+      if (state.tileMap[key] !== 'water' || isPointBlockedByObstacle(this.swimTarget.centerGx, this.swimTarget.centerGy, 0.08)) {
+        this.cancelSwim();
+        return;
+      }
+      this.swimFromPaint = fromPlayerPaint && this.swimCooldown > 0;
+      this.state = 'SWIM';
+      this.timer = SWIM_DURATION_MIN_SEC + Math.random() * (SWIM_DURATION_MAX_SEC - SWIM_DURATION_MIN_SEC);
+      this.swimLapAngle = Math.random() * Math.PI * 2;
+      this.swimLapDir = Math.random() < 0.5 ? 1 : -1;
+      const pos = gridToScreen(this.gx, this.gy);
+      const scale = getScale();
+      sfx.swimSplash(getScreenPan(pos.x), 0.9);
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+        particles.push({
+          x: pos.x + Math.cos(ang) * 8 * scale,
+          y: pos.y - 3 * scale,
+          vx: Math.cos(ang) * (24 + Math.random() * 18),
+          vy: -22 - Math.random() * 20,
+          life: 0.46,
+          maxLife: 0.46,
+          color: i % 2 === 0 ? '#dff9fb' : '#74d7ff',
+          size: (2.2 + Math.random() * 1.1) * scale
+        });
+      }
+    }
+
+    finishSwim(): void {
+      const skipXp = this.swimFromPaint;
+      this.swimTarget = null;
+      this.onReachSwim = null;
+      this.swimFromPaint = false;
+      this.swimCooldown = SWIM_COOLDOWN_MIN_SEC + Math.random() * (SWIM_COOLDOWN_MAX_SEC - SWIM_COOLDOWN_MIN_SEC);
+      this.swimBoostTimer = SWIM_BOOST_DURATION_SEC;
+      this.petBounce = 0.36;
+
+      const pos = gridToScreen(this.gx, this.gy);
+      const scale = getScale();
+      const trait = getBreedTrait(this.breed);
+      sfx.swimSplash(getScreenPan(pos.x), 0.72);
+      awardPlayMood(0.45, trait.playMoodBonus || 0);
+
+      for (let i = 0; i < 7; i++) {
+        particles.push({
+          x: pos.x + (Math.random() - 0.5) * 18 * scale,
+          y: pos.y - 10 * scale,
+          vx: (Math.random() - 0.5) * 52,
+          vy: -32 - Math.random() * 28,
+          life: 0.62,
+          maxLife: 0.62,
+          color: i % 3 === 0 ? '#ffeaa7' : (i % 2 === 0 ? '#74d7ff' : '#dff9fb'),
+          size: (2.4 + Math.random() * 1.2) * scale
+        });
+      }
+
+      const entry = this.getRosterEntry();
+      if (!skipXp && entry && entry.level < MAX_DOG_LEVEL) {
+        const stats = getEffectiveBreedStats(entry, this.breed);
+        const xpGain = Math.max(4, Math.round(BASE_SWIM_XP * (trait.playXpMult ?? 1) * stats.quickLearner * getActiveXpBoostMult()));
+        const leveledUp = grantDogXp(entry, xpGain);
+        addFloatingText(
+          pos.x,
+          pos.y - 34 * scale,
+          leveledUp ? 'Level Up! Swim Boost!' : `Swim Boost! +35% Bones`,
+          leveledUp ? '#ffeaa7' : '#74d7ff'
+        );
+        if (leveledUp) {
+          sfx.levelUp(getScreenPan(pos.x));
+        }
+        requestSave();
+      } else {
+        addFloatingText(pos.x, pos.y - 34 * scale, 'Swim Boost! +35% Bones', '#74d7ff');
+      }
+
+      if (!this.tryClaimNextTreat()) {
+        // Trot happily back onto dry land to dig boosted bones!
+        this.pickNewTarget();
       }
       updateUI();
     }
@@ -9601,7 +10232,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       this.cancelSlide();
       this.cancelDrink();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04)) {
+      this.cancelSwim();
+      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -9621,7 +10253,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       this.cancelSlide();
       this.cancelDrink();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04)) {
+      this.cancelSwim();
+      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -9645,7 +10278,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     enterSit(): void {
       this.cancelSlide();
       this.cancelDrink();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04)) {
+      this.cancelSwim();
+      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -9659,7 +10293,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     enterLayDown(): void {
       this.cancelSlide();
       this.cancelDrink();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04)) {
+      this.cancelSwim();
+      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -9681,9 +10316,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     triggerBark(): boolean {
       if (!this.canBark()) return false;
       this.barkCooldown = DOG_BARK_MIN_COOLDOWN + Math.random() * (DOG_BARK_MAX_COOLDOWN - DOG_BARK_MIN_COOLDOWN);
-      sfx.bark(this.breed);
-
       const pos = gridToScreen(this.gx, this.gy);
+      sfx.bark(this.breed, getScreenPan(pos.x));
       const word = BARK_WORDS[Math.floor(Math.random() * BARK_WORDS.length)];
       barkPopups.push({
         dog: this,
@@ -9711,7 +10345,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.timer = 1.2;
       }
       this.petBounce = 0.45;
-      sfx.pet();
+      sfx.pet(getScreenPan(pos.x));
       if (this.barkCooldown <= 3) {
         this.barkCooldown = 0;
         this.triggerBark();
@@ -9733,7 +10367,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const entry = this.getRosterEntry();
       const trait = getBreedTrait(this.breed);
-      const petMoodAmt = trait.petMoodBonus ?? 5;
+      const petMoodAmt = trait.petMoodBonus ?? BASE_PET_HAPPINESS_GAIN;
       const nowMs = Date.now();
       let gaveHappiness = false;
       if (entry && getDogPetHappinessCooldownMs(entry, nowMs) <= 0) {
@@ -9764,7 +10398,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             leveledUp ? 'spark' : 'heart'
           );
           if (leveledUp) {
-            sfx.upgrade();
+            sfx.levelUp(getScreenPan(pos.x));
           }
           requestSave();
         } else {
@@ -9791,6 +10425,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (waterSource && Math.random() < 0.10) {
           this.slideTarget = null;
           this.onReachSlide = null;
+          this.swimTarget = null;
+          this.onReachSwim = null;
           this.drinkTarget = waterSource;
           this.setWalkTarget(waterSource.standGx, waterSource.standGy);
           this.onReachWater = () => this.startDrinking();
@@ -9806,6 +10442,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           if (findNavPath(this.gx, this.gy, ladderGx, ladderGy) !== null) {
             this.drinkTarget = null;
             this.onReachWater = null;
+            this.swimTarget = null;
+            this.onReachSwim = null;
             this.slideTarget = { gx: openSlide.gx, gy: openSlide.gy };
             this.setWalkTarget(ladderGx, ladderGy);
             this.onReachSlide = () => this.startSlideClimb();
@@ -9814,23 +10452,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         }
       }
+      if (this.swimCooldown <= 0 && !this.onReachToy) {
+        const swimSpot = getAvailableSwimSpot(this);
+        if (swimSpot && Math.random() < SWIM_TRIGGER_CHANCE) {
+          this.slideTarget = null;
+          this.onReachSlide = null;
+          this.drinkTarget = null;
+          this.onReachWater = null;
+          this.swimTarget = swimSpot;
+          this.setWalkTarget(swimSpot.centerGx, swimSpot.centerGy);
+          this.onReachSwim = () => this.startSwimming();
+          this.state = 'WALK';
+          return;
+        }
+      }
       this.slideTarget = null;
       this.onReachSlide = null;
       this.drinkTarget = null;
       this.onReachWater = null;
+      this.swimTarget = null;
+      this.onReachSwim = null;
 
       let chosen: { gx: number; gy: number } | null = null;
       let chosenPath: Array<{ gx: number; gy: number }> | null = null;
 
-      // Sample open, reachable digging spots spaced away from obstacles and other dogs
+      // Sample open, reachable dry digging/strolling spots spaced away from obstacles, water, and other dogs
       const gridSize = getGridSize();
-      for (let attempt = 0; attempt < 18; attempt++) {
+      for (let attempt = 0; attempt < 24; attempt++) {
         const rx = 0.62 + Math.random() * (gridSize - 1.24);
         const ry = 0.62 + Math.random() * (gridSize - 1.24);
         if (isPointBlockedByObstacle(rx, ry, 0.12)) continue;
+        if (isWaterTile(rx, ry)) continue;
         if (Math.hypot(rx - this.gx, ry - this.gy) < 0.55) continue;
 
-        if (attempt < 12) {
+        if (attempt < 14) {
           const crowded = dogs.some(other =>
             other !== this &&
             (Math.hypot(other.gx - rx, other.gy - ry) < 0.62 ||
@@ -9847,16 +10502,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
-      // Guaranteed fallback in densely decorated parks: pick from reachable open sub-cells
+      // Guaranteed fallback in densely decorated or heavily water-painted parks: prefer dry open cells first
       if (!chosen) {
         const reachable = getReachableOpenPositions(this.gx, this.gy).filter(
           p => Math.hypot(p.gx - this.gx, p.gy - this.gy) > 0.35
         );
-        if (reachable.length > 0) {
-          const spread = reachable.filter(p =>
+        const dryReachable = reachable.filter(p => !isWaterTile(p.gx, p.gy));
+        const basePool = dryReachable.length > 0 ? dryReachable : reachable;
+        if (basePool.length > 0) {
+          const spread = basePool.filter(p =>
             dogs.every(other => other === this || Math.hypot(other.gx - p.gx, other.gy - p.gy) >= 0.45)
           );
-          const pool = spread.length > 0 ? spread : reachable;
+          const pool = spread.length > 0 ? spread : basePool;
           const pick = pool[Math.floor(Math.random() * pool.length)];
           chosen = pick;
           chosenPath = findNavPath(this.gx, this.gy, pick.gx, pick.gy);
@@ -9906,6 +10563,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (this.waterBoostTimer > 0) {
         this.waterBoostTimer = Math.max(0, this.waterBoostTimer - dt);
       }
+      if (this.swimCooldown > 0) {
+        this.swimCooldown = Math.max(0, this.swimCooldown - dt);
+      }
+      if (this.swimBoostTimer > 0) {
+        this.swimBoostTimer = Math.max(0, this.swimBoostTimer - dt);
+      }
       if (this.whistleBoostTimer > 0) {
         this.whistleBoostTimer = Math.max(0, this.whistleBoostTimer - dt);
       }
@@ -9932,9 +10595,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const treasureBonuses = getPerkMultipliers();
       const { workBonus } = treasureBonuses;
       const weather = getCurrentWeather();
-      const weatherMatch = trait.weatherAffinity && trait.weatherAffinity.weather === weather.id
-        ? trait.weatherAffinity
-        : null;
+      const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
       const moodInfo = getPackHappinessInfo();
 
       const baconPaceMult = getActiveBaconPaceMult();
@@ -9958,29 +10619,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         weatherTraitPaceMult *
         whistlePaceMult *
         tapHypePaceMult;
-      const walkSpeed = (cfg.walkMult || 1.1) * expandedWalkMult * visualPace;
+      const inWaterNow = this.state !== 'SLIDE_CLIMB' && this.state !== 'SLIDE_DOWN' && isWaterTile(this.gx, this.gy);
+      const walkSpeed = (cfg.walkMult || 1.1) * expandedWalkMult * weather.walkSpeedMult * visualPace;
 
       this.animPhase += dt * (
-        this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
-          ? 9 * Math.min(1.45, visualPace)
-          : this.state === 'SLEEP'
-            ? 1.4
-            : this.state === 'LAY' || this.state === 'SIT'
-              ? 2.2
-              : this.state === 'DRINK'
-                ? 7.4
-                : this.state === 'EAT'
-                  ? 7.8
-                  : 5 * Math.min(1.35, visualPace)
+        this.state === 'SWIM' || inWaterNow
+          ? 11.2
+          : this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
+            ? 9 * Math.min(1.45, visualPace)
+            : this.state === 'SLEEP'
+              ? 1.4
+              : this.state === 'LAY' || this.state === 'SIT'
+                ? 2.2
+                : this.state === 'DRINK'
+                  ? 7.4
+                  : this.state === 'EAT'
+                    ? 7.8
+                    : 5 * Math.min(1.35, visualPace)
       );
       this.wagPhase += dt * (
-        this.state === 'SLEEP'
+        this.state === 'SLEEP' && !inWaterNow
           ? 1.4
-          : this.state === 'LAY'
+          : this.state === 'LAY' && !inWaterNow
             ? 3.2 * moodInfo.wagMult
-            : this.state === 'SIT'
+            : this.state === 'SIT' && !inWaterNow
               ? 4.4 * moodInfo.wagMult
-              : this.state === 'SLIDE_DOWN'
+              : this.state === 'SLIDE_DOWN' || this.state === 'SWIM' || inWaterNow
                 ? 10.5 * moodInfo.wagMult
                 : this.state === 'EAT'
                   ? 8.4 * moodInfo.wagMult
@@ -10003,6 +10667,98 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           size: 4,
           isHeart: true
         });
+      }
+
+      // Subtle refreshed aqua-gold water shimmer droplets while Swim Boost (+35% Bones) is active
+      if (this.swimBoostTimer > 0 && this.state !== 'SWIM' && this.state !== 'SLEEP' && Math.random() < dt * 1.4) {
+        const p = gridToScreen(this.gx, this.gy);
+        const s = getScale();
+        particles.push({
+          x: p.x + (Math.random() - 0.5) * 16 * s,
+          y: p.y - (14 + this.slideElevation) * s,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -18 - Math.random() * 14,
+          life: 0.55,
+          maxLife: 0.55,
+          color: Math.random() < 0.45 ? '#ffeaa7' : '#74d7ff',
+          size: 2.2 * s
+        });
+      }
+
+      if (this.state === 'SWIM') {
+        if (!this.swimTarget) {
+          this.cancelSwim();
+          return;
+        }
+        const tx = this.swimTarget.tileGx;
+        const ty = this.swimTarget.tileGy;
+        if (state.tileMap[`${tx},${ty}`] !== 'water' || isPointBlockedByObstacle(tx + 0.5, ty + 0.5, 0.08)) {
+          this.cancelSwim();
+          return;
+        }
+
+        // Expand swim lap gently into connected unobstructed adjacent water tiles for natural pond gliding
+        const waterCanGo = (nx: number, ny: number): boolean =>
+          isWaterTile(nx + 0.5, ny + 0.5) && !isPointBlockedByObstacle(nx + 0.5, ny + 0.5, 0.08);
+        const minGx = tx + (waterCanGo(tx - 1, ty) ? -0.18 : 0.28);
+        const maxGx = tx + (waterCanGo(tx + 1, ty) ? 1.18 : 0.72);
+        const minGy = ty + (waterCanGo(tx, ty - 1) ? -0.18 : 0.28);
+        const maxGy = ty + (waterCanGo(tx, ty + 1) ? 1.18 : 0.72);
+
+        const lapCenterX = (minGx + maxGx) * 0.5;
+        const lapCenterY = (minGy + maxGy) * 0.5;
+        const radiusX = Math.max(0.16, (maxGx - minGx) * 0.42);
+        const radiusY = Math.max(0.16, (maxGy - minGy) * 0.42);
+
+        const prevGx = this.gx;
+        const prevGy = this.gy;
+        this.swimLapAngle += dt * 1.35 * this.swimLapDir;
+        const goalGx = lapCenterX + Math.cos(this.swimLapAngle) * radiusX;
+        const goalGy = lapCenterY + Math.sin(this.swimLapAngle * 1.15) * radiusY;
+        const blend = Math.min(1, dt * 3.6);
+        const candGx = this.gx + (goalGx - this.gx) * blend;
+        const candGy = this.gy + (goalGy - this.gy) * blend;
+        if (isWaterTile(candGx, candGy) && !isPointBlockedByObstacle(candGx, candGy, 0.04)) {
+          this.gx = candGx;
+          this.gy = candGy;
+        }
+
+        const stepGx = this.gx - prevGx;
+        const stepGy = this.gy - prevGy;
+        if (Math.hypot(stepGx, stepGy) > 0.0005) {
+          const sx = getGridVectorScreenX(stepGx, stepGy);
+          if (Math.abs(sx) > 0.002 && this.faceFlipCooldown <= 0) {
+            const wantRight = sx >= 0;
+            if (wantRight !== this.facingRight) {
+              this.facingRight = wantRight;
+              this.faceFlipCooldown = 0.24;
+            }
+          }
+        }
+        if (this.faceFlipCooldown > 0) this.faceFlipCooldown = Math.max(0, this.faceFlipCooldown - dt);
+
+        // Joyful paddling splash droplets around chest & kicking paws
+        if (Math.random() < dt * 11) {
+          const p = gridToScreen(this.gx, this.gy);
+          const s = getScale();
+          const frontSide = this.facingRight ? 1 : -1;
+          particles.push({
+            x: p.x + (frontSide * (5 + Math.random() * 8) + (Math.random() - 0.5) * 8) * s,
+            y: p.y - (2 + Math.random() * 4) * s,
+            vx: frontSide * (10 + Math.random() * 18) + (Math.random() - 0.5) * 16,
+            vy: -14 - Math.random() * 16,
+            life: 0.36,
+            maxLife: 0.36,
+            color: Math.random() < 0.55 ? '#dff9fb' : '#74d7ff',
+            size: (1.7 + Math.random() * 1.1) * s
+          });
+        }
+
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.finishSwim();
+        }
+        return;
       }
 
       if (this.state === 'SLIDE_CLIMB') {
@@ -10199,6 +10955,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         return;
       }
 
+      if (inWaterNow && (this.state === 'SLEEP' || this.state === 'SIT' || this.state === 'LAY' || this.state === 'DIG')) {
+        this.enterWaterFromPaint(Math.floor(this.gx), Math.floor(this.gy));
+        return;
+      }
+
       if (this.state === 'SLEEP') {
         this.facingRight = this.sleepFacingRight;
         if (this.isNightSleep) {
@@ -10240,10 +11001,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (this.tryClaimNextTreat()) {
           return;
         }
+        if (inWaterNow && this.timer > 0.35) {
+          this.timer = 0.35;
+        }
         this.timer -= dt * visualPace;
         if (this.timer <= 0) {
           const nowMs = Date.now();
-          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04);
+          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
 
           // Overnight (9:00 PM - 7:00 AM): flat 50% chance to curl up for up to 2 hours straight
           if (
@@ -10312,6 +11076,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             return;
           }
 
+          if (this.onReachSwim) {
+            const cb = this.onReachSwim;
+            this.onReachSwim = null;
+            cb();
+            return;
+          }
+
           if (this.onReachTreat) {
             const cb = this.onReachTreat;
             this.onReachTreat = null;
@@ -10326,8 +11097,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             return;
           }
 
-          if (!this.digOnArrival) {
-            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04);
+          if (!this.digOnArrival || isWaterTile(this.gx, this.gy)) {
+            this.digOnArrival = false;
+            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
             const postWalkRoll = Math.random();
             if (clearSpot && postWalkRoll < 0.35) {
               this.enterSit();
@@ -10394,6 +11166,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             if (!ok) {
               this.cancelSlide();
               this.cancelDrink();
+              this.cancelSwim();
               this.cancelEat();
               this.onReachToy = null;
               this.pickNewTarget();
@@ -10401,10 +11174,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             }
           }
 
-          // Advance through reached intermediate waypoints
+          // Advance through reached intermediate waypoints (tighter turn radius near ponds so corners aren't clipped)
           while (this.navWaypoints.length > 1) {
             const wp = this.navWaypoints[0];
-            if (Math.hypot(wp.gx - this.gx, wp.gy - this.gy) < 0.18) {
+            const reachRadius = isNearWaterTile(wp.gx, wp.gy, 0.28) ? 0.10 : 0.18;
+            if (Math.hypot(wp.gx - this.gx, wp.gy - this.gy) < reachRadius) {
               this.navWaypoints.shift();
             } else {
               break;
@@ -10425,6 +11199,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const gridSize = getGridSize();
           const edgeMargin = this.slideTarget ? 0.2 : 0.32;
           const nearObstacle = isPointBlockedByObstacle(this.gx, this.gy, 0.22);
+          const avoidWaterStep =
+            !this.swimTarget &&
+            !inWaterNow &&
+            !isWaterTile(this.targetGx, this.targetGy) &&
+            !isWaterTile(activeWp.gx, activeWp.gy);
 
           // Smooth dog-to-dog avoidance steering with obstacle-aware passing & consistent right-hand rule
           let avoidX = 0;
@@ -10480,11 +11259,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               const rightClear =
                 rGx >= edgeMargin && rGx <= gridSize - edgeMargin &&
                 rGy >= edgeMargin && rGy <= gridSize - edgeMargin &&
-                !isPointBlockedByObstacle(rGx, rGy, 0.04);
+                !isPointBlockedByObstacle(rGx, rGy, 0.04) &&
+                (!avoidWaterStep || !isNearWaterTile(rGx, rGy, 0.12));
               const leftClear =
                 lGx >= edgeMargin && lGx <= gridSize - edgeMargin &&
                 lGy >= edgeMargin && lGy <= gridSize - edgeMargin &&
-                !isPointBlockedByObstacle(lGx, lGy, 0.04);
+                !isPointBlockedByObstacle(lGx, lGy, 0.04) &&
+                (!avoidWaterStep || !isNearWaterTile(lGx, lGy, 0.12));
 
               let sideSign = 1;
               if (rightClear && !leftClear) {
@@ -10549,18 +11330,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const steerX = this.smoothSteerX;
           const steerY = this.smoothSteerY;
 
-          const step = Math.min(Math.max(sDist, 0.05), walkSpeed * dt);
+          const effectiveMoveSpeed = inWaterNow ? walkSpeed * 0.72 : walkSpeed;
+          const step = Math.min(Math.max(sDist, 0.05), effectiveMoveSpeed * dt);
           const prevGx = this.gx;
           const prevGy = this.gy;
 
           const tryGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + steerX * step));
           const tryGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step));
 
-          if (!isPointBlockedByObstacle(tryGx, tryGy, 0.02)) {
+          const stepBlocked = (gx: number, gy: number): boolean =>
+            isPointBlockedByObstacle(gx, gy, 0.02) || (avoidWaterStep && isWaterTile(gx, gy));
+
+          if (!stepBlocked(tryGx, tryGy)) {
             this.gx = tryGx;
             this.gy = tryGy;
           } else {
-            // Goal-aligned obstacle sliding: pick the clear slide/tangent that advances best toward the waypoint
+            // Goal-aligned obstacle & shoreline sliding: pick the clear dry slide/tangent that advances best toward the waypoint
             const candidates = [
               { gx: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + steerX * step)), gy: prevGy },
               { gx: prevGx, gy: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step)) },
@@ -10581,7 +11366,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               const cdy = cand.gy - prevGy;
               const cLen = Math.hypot(cdx, cdy);
               if (cLen < 0.002) continue;
-              if (isPointBlockedByObstacle(cand.gx, cand.gy, 0.02)) continue;
+              if (stepBlocked(cand.gx, cand.gy)) continue;
               const goalDot = (cdx / cLen) * moveX + (cdy / cLen) * moveY;
               if (goalDot > bestDot) {
                 bestDot = goalDot;
@@ -10594,6 +11379,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             }
           }
 
+          if (inWaterNow && Math.random() < dt * 7.5) {
+            const p = gridToScreen(this.gx, this.gy);
+            const s = getScale();
+            const frontSide = this.facingRight ? 1 : -1;
+            particles.push({
+              x: p.x + (frontSide * (5 + Math.random() * 7) + (Math.random() - 0.5) * 7) * s,
+              y: p.y - (2 + Math.random() * 3) * s,
+              vx: frontSide * (8 + Math.random() * 14) + (Math.random() - 0.5) * 14,
+              vy: -12 - Math.random() * 14,
+              life: 0.34,
+              maxLife: 0.34,
+              color: Math.random() < 0.55 ? '#dff9fb' : '#74d7ff',
+              size: (1.6 + Math.random() * 1.0) * s
+            });
+          }
+
           // Hard safety invariant: never allow a walking dog inside any solid park obstacle
           if (isPointBlockedByObstacle(this.gx, this.gy, 0.015)) {
             const pushed = pushOutsideAllObstacles(this.gx, this.gy, 0.03);
@@ -10601,7 +11402,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             this.gy = pushed.gy;
           }
 
-          // Smooth, dt-scaled personal-space separation that yields gracefully in tight corridors
+          // Smooth, dt-scaled personal-space separation that yields gracefully in tight corridors (never shoving dry dogs into water)
           const effectiveMinSep = (this.squeezeTimer > 0 || nearObstacle) ? 0.22 : DOG_MIN_SEPARATION;
           const sepBlend = Math.min(0.45, dt * 10);
           for (let i = 0; i < dogs.length; i++) {
@@ -10624,7 +11425,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               const push = Math.min(0.042, (effectiveMinSep - d) * sepBlend);
               const candGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gx + ux * push));
               const candGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gy + uy * push));
-              if (!isPointBlockedByObstacle(candGx, candGy, 0.02)) {
+              if (!stepBlocked(candGx, candGy)) {
                 this.gx = candGx;
                 this.gy = candGy;
               }
@@ -10674,6 +11475,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                 if (!this.computeNavPath(true)) {
                   this.cancelSlide();
                   this.cancelDrink();
+                  this.cancelSwim();
                   this.cancelEat();
                   this.onReachToy = null;
                   this.pickNewTarget();
@@ -10681,6 +11483,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               } else {
                 this.cancelSlide();
                 this.cancelDrink();
+                this.cancelSwim();
                 this.cancelEat();
                 this.onReachToy = null;
                 this.pickNewTarget();
@@ -10721,9 +11524,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const stats = getEffectiveBreedStats(entry, this.breed);
       const trait = getBreedTrait(this.breed);
       const weather = getCurrentWeather();
-      const weatherMatch = trait.weatherAffinity && trait.weatherAffinity.weather === weather.id
-        ? trait.weatherAffinity
-        : null;
+      const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
       const moodInfo = getPackHappinessInfo();
       const anyTreatActive = getActiveTreatTypeCount() > 0;
       const cupMult = getActiveCupMult();
@@ -10737,6 +11538,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (!this.isMagicDig) {
         if (this.slideRushTimer > 0) {
           personalBoneMult *= 1 + SLIDE_RUSH_BONE_BONUS;
+        }
+        if (this.swimBoostTimer > 0) {
+          personalBoneMult *= 1 + SWIM_BOOST_BONE_BONUS;
         }
         if (anyTreatActive && trait.treatBoneBonus) {
           personalBoneMult *= 1 + trait.treatBoneBonus;
@@ -10758,6 +11562,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const multLabel = Number.isInteger(trait.luckyDigMult)
             ? `${trait.luckyDigMult}x`
             : `${trait.luckyDigMult.toFixed(1)}x`;
+          sfx.luckyDig(getScreenPan(pos.x));
           addFloatingText(pos.x, pos.y - 34 * scale, `${multLabel} Lucky Dig!`, '#ffeaa7');
           for (let i = 0; i < 6; i++) {
             particles.push({
@@ -10774,13 +11579,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
+      sfx.dig(getScreenPan(pos.x));
       const rawAmount = getEffectiveDigPower() * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
       const amount = Math.max(1, Math.round(rawAmount * 10) / 10);
       const baseMagicYield = 1 + (this.isShiny ? SHINY_MAGIC_BONE_BONUS : 0);
-      const magicYield = scaleMagicDrop(baseMagicYield, state.prestigeLevel);
+      const magicYield = scaleMagicDrop(baseMagicYield, getCurrentPrestigeBonus());
       const boneValue = this.isMagicDig ? magicYield : amount;
 
       state.totalDigsCount = (Number(state.totalDigsCount) || 0) + 1;
+      const digWeatherId = getCurrentWeather().id;
+      if (digWeatherId === 'rain' || digWeatherId === 'heavyRain') {
+        state.totalRainDigs = (Number(state.totalRainDigs) || 0) + 1;
+      }
       recordDailyProgress('digs', 1);
       if (entry) {
         entry.digsCompleted = (entry.digsCompleted || 0) + 1;
@@ -10795,7 +11605,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const xpGain = Math.max(1, Math.round(baseXp * stats.quickLearner * xpTreatMult * weatherXpMult));
           const leveledUp = grantDogXp(entry, xpGain);
           if (leveledUp) {
-            sfx.upgrade();
+            sfx.levelUp(getScreenPan(pos.x));
             addFloatingText(pos.x, pos.y - 38 * scale, 'Level Up!', '#ffeaa7');
           }
         } else {
@@ -10824,12 +11634,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           groundY: pos.y + 4,
           age: 0,
           isMagic: true,
-          value: scaleMagicDrop(baseMagicYield, state.prestigeLevel)
+          value: scaleMagicDrop(baseMagicYield, getCurrentPrestigeBonus())
         });
       }
 
       if (!this.isMagicDig && trait.extraMagicChance && Math.random() < trait.extraMagicChance) {
-        const extraMagicAmt = scaleMagicDrop(1, state.prestigeLevel);
+        const extraMagicAmt = scaleMagicDrop(1, getCurrentPrestigeBonus());
         droppedBones.push({
           x: pos.x + 8,
           y: pos.y - 10,
@@ -10868,6 +11678,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isWatchingTreat = this.state === 'EAT' && !isEating;
       const isDipping = isDrinking || isEating;
       const isOnSlide = this.state === 'SLIDE_CLIMB' || this.state === 'SLIDE_DOWN';
+      const isSwimming = this.state === 'SWIM' || (!isOnSlide && isWaterTile(this.gx, this.gy));
       const effectiveFacingRight = (isGroundedRest || isSitting) ? this.sleepFacingRight : this.facingRight;
 
       c.save();
@@ -10909,7 +11720,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       let feastJump = 0;
-      if (state.feastAnimTimer > 0 && !isGroundedRest && !isSitting && !isOnSlide && !isDipping) {
+      if (state.feastAnimTimer > 0 && !isGroundedRest && !isSitting && !isOnSlide && !isDipping && !isSwimming) {
         feastJump = Math.abs(Math.sin(state.feastAnimTimer * Math.PI * 4)) * 14;
       }
 
@@ -10921,19 +11732,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           : isSitting
             ? Math.sin(this.animPhase * 0.7) * 0.14
             : 0;
-      const bounce = isSleeping
-        ? -4.2
-        : isLayingDown
-          ? -4.2 + petHop * 0.42
-          : isSitting
-            ? -0.8 + petHop * 0.65
-            : isOnSlide
-              ? this.slideElevation
-              : isDipping
-                ? petHop
-                : (this.state === 'WALK' ? Math.abs(Math.sin(this.animPhase)) * 3 : 0) + feastJump + petHop;
+      const swimBob = isSwimming ? Math.sin(this.animPhase * 0.72) * 1.7 : 0;
+      const swimSinkPx = isToyBreed ? -4.2 : isGiantBreed ? -7.2 : -5.8;
+      const bounce = isSwimming
+        ? swimSinkPx + swimBob + petHop * 0.45
+        : isSleeping
+          ? -4.2
+          : isLayingDown
+            ? -4.2 + petHop * 0.42
+            : isSitting
+              ? -0.8 + petHop * 0.65
+              : isOnSlide
+                ? this.slideElevation
+                : isDipping
+                  ? petHop
+                  : (this.state === 'WALK' ? Math.abs(Math.sin(this.animPhase)) * 3 : 0) + feastJump + petHop;
 
-      if (isOnSlide) {
+      if (isSwimming) {
+        // Soft underwater shadow & expanding animated swim ripple rings
+        c.fillStyle = 'rgba(8, 44, 78, 0.28)';
+        c.beginPath();
+        c.ellipse(0, 2.5, 19 * shadowScaleX, 8.8 * shadowScaleY, 0, 0, Math.PI * 2);
+        c.fill();
+
+        for (let r = 0; r < 2; r++) {
+          const cyc = ((this.animPhase * 0.11 + r * 0.5) % 1);
+          const rx = (15 + cyc * 14) * shadowScaleX;
+          const ry = (6.5 + cyc * 6.5) * shadowScaleY;
+          c.strokeStyle = `rgba(224, 249, 255, ${((1 - cyc) * 0.72).toFixed(3)})`;
+          c.lineWidth = 1.6 - cyc * 0.7;
+          c.beginPath();
+          c.ellipse(0, 1.5, rx, ry, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+      } else if (isOnSlide) {
         c.fillStyle = 'rgba(18, 12, 8, 0.20)';
         c.beginPath();
         c.ellipse(0, -this.slideElevation + 4.5, 11 * shadowScaleX, 4.2 * shadowScaleY, 0, 0, Math.PI * 2);
@@ -10963,7 +11795,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         c.fill();
       }
 
+      const waterlineY = isToyBreed ? -1.8 : isGiantBreed ? -3.2 : -2.5;
+
       c.save();
+      if (isSwimming) {
+        // Clip the lower submerged legs/belly cleanly at the animated pond waterline
+        c.beginPath();
+        c.rect(-48, -68, 96, 68 + waterlineY);
+        c.clip();
+      }
       if (!effectiveFacingRight) {
         c.scale(-1, 1);
       }
@@ -10971,22 +11811,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isoWalkPitch = this.state === 'WALK'
         ? Math.max(-0.052, Math.min(0.052, getGridVectorScreenY(this.moveDirGx, this.moveDirGy) * 0.036))
         : 0;
-      const poseTilt = isGroundedRest || isSitting
-        ? 0
-        : isOnSlide
-          ? this.slideTilt
-          : isDipping
-            ? 0.05
-            : (this.state === 'DIG' ? 0.25 : isoWalkPitch);
+      const poseTilt = isSwimming
+        ? -0.14 + Math.sin(this.animPhase * 0.72) * 0.05
+        : isGroundedRest || isSitting
+          ? 0
+          : isOnSlide
+            ? this.slideTilt
+            : isDipping
+              ? 0.05
+              : (this.state === 'DIG' ? 0.25 : isoWalkPitch);
 
       c.translate(0, -bounce);
       c.rotate(poseTilt);
 
-      const legSwing = isGroundedRest || isSitting || isDipping
-        ? 0
-        : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
-            ? Math.sin(this.animPhase) * 4.1
-            : (this.state === 'DIG' ? Math.sin(this.animPhase * 3) * 4.8 : (this.state === 'SLIDE_DOWN' ? 3.5 : 0)));
+      const legSwing = isSwimming
+        ? Math.sin(this.animPhase * 1.45) * 5.2
+        : isGroundedRest || isSitting || isDipping
+          ? 0
+          : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
+              ? Math.sin(this.animPhase) * 4.1
+              : (this.state === 'DIG' ? Math.sin(this.animPhase * 3) * 4.8 : (this.state === 'SLIDE_DOWN' ? 3.5 : 0)));
       const moodInfo = getPackHappinessInfo();
       const moodWagAmp = moodInfo.wagAmp;
       const tailWag = isSleeping
@@ -10997,17 +11841,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             ? Math.sin(this.wagPhase * 1.9) * 2.1 * moodWagAmp
             : Math.sin(this.wagPhase * 2.2) * 2.5 * moodWagAmp;
       const isBlinking = !isSleeping && this.blinkTimer < 0.13;
-      const isJoyful = !isSleeping && !isDipping && (this.petBounce > 0.05 || this.state === 'SLIDE_DOWN' || state.feastAnimTimer > 0 || isWatchingTreat);
-      const showTongue = isDipping
+      const isJoyful = !isSleeping && !isDipping && (isSwimming || this.petBounce > 0.05 || this.state === 'SLIDE_DOWN' || state.feastAnimTimer > 0 || isWatchingTreat);
+      const showTongue = isDipping || isSwimming
         ? true
         : isJoyful || (!isSleeping && moodInfo.tier === 'ecstatic' && Math.sin(this.wagPhase * 0.45) > 0.35);
       const earBounce = isSleeping
         ? 0
-        : this.state === 'SLIDE_DOWN'
-          ? -1.8
-          : this.petBounce > 0
-            ? -Math.sin((this.petBounce / 0.45) * Math.PI) * 2.0
-            : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB' ? Math.sin(this.animPhase * 2) * 0.95 : 0);
+        : isSwimming
+          ? Math.sin(this.animPhase * 1.1) * 1.35
+          : this.state === 'SLIDE_DOWN'
+            ? -1.8
+            : this.petBounce > 0
+              ? -Math.sin((this.petBounce / 0.45) * Math.PI) * 2.0
+              : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB' ? Math.sin(this.animPhase * 2) * 0.95 : 0);
 
       drawIllustratedDog(c, {
         breed: this.breed,
@@ -11031,6 +11877,34 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       });
 
       c.restore();
+
+      if (isSwimming) {
+        // Foreground water surface ribbon & frothy chest-wake collar right over the dog's waterline
+        const frontDir = effectiveFacingRight ? 1 : -1;
+        const waveShift = Math.sin(this.animPhase * 1.1) * 1.6;
+        c.save();
+        c.fillStyle = 'rgba(52, 184, 232, 0.46)';
+        c.beginPath();
+        c.ellipse(0, waterlineY + 1.4, 17.5 * shadowScaleX, 4.6 * shadowScaleY, 0, 0, Math.PI);
+        c.fill();
+
+        c.strokeStyle = 'rgba(232, 251, 255, 0.88)';
+        c.lineWidth = 2.0;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-16.5 * shadowScaleX, waterlineY + 0.4);
+        c.quadraticCurveTo(-5 * shadowScaleX + waveShift, waterlineY + 3.6, 5 * shadowScaleX - waveShift, waterlineY + 1.1);
+        c.quadraticCurveTo(12 * shadowScaleX, waterlineY + 3.2, 17 * shadowScaleX, waterlineY + 0.2);
+        c.stroke();
+
+        // Tiny bright bow-wave foam puffs at the pup's paddling chest
+        c.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        c.beginPath();
+        c.arc(frontDir * 12.5 * shadowScaleX, waterlineY + 0.6 + Math.sin(this.animPhase * 1.5) * 0.8, 1.9, 0, Math.PI * 2);
+        c.arc(frontDir * 16.0 * shadowScaleX, waterlineY + 1.8 - Math.cos(this.animPhase * 1.5) * 0.8, 1.3, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
 
       if (this.isShiny) {
         const t = performance.now() * 0.0044 + (this.rosterId.charCodeAt(this.rosterId.length - 1) || 0) * 0.9;
@@ -11131,7 +12005,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function triggerPerkDraft(): void {
     state.isDraftingPerk = true;
-    sfx.shiny();
+    sfx.treasure();
     const modal = document.getElementById('perkModal');
     const subtitleEl = document.getElementById('perkModalSubtitle');
     const choicesContainer = document.getElementById('perkChoices');
@@ -11148,7 +12022,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         subtitleEl.textContent = 'Every relic in your gallery has reached Rank V (MAX)!';
       }
       const jackpotCard = document.createElement('div');
-      const scaledJackpotMagic = scaleMagicReward(MAXED_TREASURE_JACKPOT_MAGIC, state.prestigeLevel);
+      const scaledJackpotMagic = scaleMagicReward(MAXED_TREASURE_JACKPOT_MAGIC, getCurrentPrestigeBonus());
       jackpotCard.className = 'perk-jackpot-card';
       jackpotCard.innerHTML = `
         <h3>Master Collector Jackpot</h3>
@@ -11329,6 +12203,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.closePath();
       ctx.fillStyle = edge.rim;
       ctx.fill();
+
+      // Soft scalloped snow lip overhanging the front cliff edge (melts cleanly with snowGroundCover)
+      if (snowGroundCover > 0.005) {
+        const meltScale = Math.pow(snowGroundCover, 0.72);
+        const lipDepth = (3.4 + 4.4 * meltScale) * scale;
+        const segments = Math.max(6, gridSize * 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(edge.a.x, edge.a.y - 0.4 * scale);
+        ctx.lineTo(edge.b.x, edge.b.y - 0.4 * scale);
+        for (let s = segments; s >= 0; s--) {
+          const t = s / segments;
+          const sx = edge.a.x + (edge.b.x - edge.a.x) * t;
+          const sy = edge.a.y + (edge.b.y - edge.a.y) * t;
+          const wave = Math.sin(t * Math.PI * segments + 0.9) * 1.45 * scale * meltScale;
+          ctx.lineTo(sx, sy + lipDepth + wave);
+        }
+        ctx.closePath();
+        const lipGrad = ctx.createLinearGradient(0, Math.min(edge.a.y, edge.b.y), 0, Math.max(edge.a.y, edge.b.y) + lipDepth + 2 * scale);
+        lipGrad.addColorStop(0, `rgba(252, 254, 255, ${(0.92 * snowGroundCover).toFixed(3)})`);
+        lipGrad.addColorStop(1, `rgba(202, 226, 245, ${(0.86 * snowGroundCover).toFixed(3)})`);
+        ctx.fillStyle = lipGrad;
+        ctx.fill();
+        ctx.restore();
+      }
     });
   }
 
@@ -11365,6 +12264,82 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
+  function drawTileSnowOverlay(
+    gx: number,
+    gy: number,
+    top: { x: number; y: number },
+    right: { x: number; y: number },
+    bottom: { x: number; y: number },
+    left: { x: number; y: number },
+    style: TileStyle,
+    isChecker: boolean,
+    seed: number,
+    scale: number
+  ): void {
+    const cover = snowGroundCover;
+    if (cover <= 0.005) return;
+    const meltScale = Math.pow(cover, 0.72);
+    const baseOpacity = (style === 'cobble' || style === 'sand' ? 0.64 : 0.80) * cover;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.lineTo(bottom.x, bottom.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.closePath();
+    ctx.clip();
+
+    // Soft feathered snow blanket across the tile surface
+    const snowGrad = ctx.createLinearGradient(top.x, top.y, bottom.x, bottom.y);
+    const tint = isChecker ? 1 : 0.94;
+    snowGrad.addColorStop(0, `rgba(255, 255, 255, ${(baseOpacity * tint).toFixed(3)})`);
+    snowGrad.addColorStop(0.58, `rgba(241, 248, 255, ${(baseOpacity * 0.96 * tint).toFixed(3)})`);
+    snowGrad.addColorStop(1, `rgba(218, 236, 250, ${(baseOpacity * 0.92 * tint).toFixed(3)})`);
+    ctx.fillStyle = snowGrad;
+    ctx.fill();
+
+    // Organic lingering snow-drift lobes that contract softly while melting
+    const hA = ((gx * 23 + gy * 41 + 5) % 13) / 13;
+    const hB = ((gx * 31 + gy * 19 + 9) % 13) / 13;
+    const drifts = [
+      { u: 0.28 + hA * 0.16, v: 0.30 + hB * 0.14, rx: 14.5, ry: 7.4 },
+      { u: 0.68 - hB * 0.16, v: 0.66 - hA * 0.14, rx: 13.0, ry: 6.8 },
+      { u: 0.50 + (seed - 0.5) * 0.22, v: 0.44 + (hA - 0.5) * 0.18, rx: 11.2, ry: 5.8 }
+    ];
+    const driftSize = 0.42 + 0.58 * meltScale;
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.52 * cover).toFixed(3)})`;
+    drifts.forEach(dr => {
+      const pt = gridToScreen(gx + dr.u, gy + dr.v);
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y, dr.rx * driftSize * scale, dr.ry * driftSize * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Subtle crisp ice-crystal sparkle glints once snow settles
+    if (cover > 0.32) {
+      const glintAlpha = Math.min(1, (cover - 0.32) / 0.48) * (0.45 + 0.35 * Math.sin(fountainAnimPhase * 1.6 + gx * 2.1 + gy * 1.7));
+      const gPt = gridToScreen(gx + 0.22 + hB * 0.56, gy + 0.22 + hA * 0.56);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.85 * glintAlpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(gPt.x, gPt.y, 1.15 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Soft icy tile contour highlight
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.lineTo(bottom.x, bottom.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(232, 245, 255, ${(0.24 * cover).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
   function drawIsometricTile(gx: number, gy: number): void {
     const top = gridToScreen(gx, gy);
     const right = gridToScreen(gx + 1, gy);
@@ -11373,6 +12348,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const isChecker = (gx + gy) % 2 === 0;
     const style = getTileStyle(gx, gy);
+    if (style === 'water') return;
     const scale = getScale();
     const seed = ((gx * 37 + gy * 17) % 11) / 11;
 
@@ -11389,10 +12365,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      return;
-    }
-
-    if (style === 'cobble') {
+    } else if (style === 'cobble') {
       ctx.fillStyle = isChecker ? '#756f66' : '#6c665d';
       ctx.fill();
       ctx.save();
@@ -11429,10 +12402,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.strokeStyle = 'rgba(42, 38, 34, 0.28)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      return;
-    }
-
-    if (style === 'sand') {
+    } else if (style === 'sand') {
       ctx.fillStyle = isChecker ? '#e8c785' : '#e0bc75';
       ctx.fill();
       ctx.save();
@@ -11477,10 +12447,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.strokeStyle = 'rgba(255, 245, 215, 0.22)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      return;
-    }
-
-    if (style === 'moss') {
+    } else if (style === 'moss') {
       // Soft velvety Woodland Moss with organic fading grass tones
       const hashA = ((gx * 19 + gy * 31 + 7) % 11) / 10;
       const hashB = ((gx * 29 + gy * 13 + 3) % 11) / 10;
@@ -11565,67 +12532,284 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.strokeStyle = 'rgba(176, 212, 122, 0.08)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      return;
+    } else {
+      // Clover Meadow
+      ctx.fillStyle = isChecker ? '#2fa857' : '#28994d';
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+
+      const clovers = [
+        { u: 0.26, v: 0.28 },
+        { u: 0.68, v: 0.34 },
+        { u: 0.38, v: 0.72 },
+        { u: 0.74, v: 0.74 }
+      ];
+      clovers.forEach((cl, idx) => {
+        const jitterU = ((gx * 7 + gy * 13 + idx * 5) % 9 - 4) * 0.02;
+        const jitterV = ((gx * 11 + gy * 3 + idx * 7) % 9 - 4) * 0.02;
+        const pt = gridToScreen(gx + cl.u + jitterU, gy + cl.v + jitterV);
+        const r = 2.4 * scale;
+        ctx.fillStyle = idx % 2 === 0 ? '#1e7e3c' : '#3bd16a';
+        ctx.beginPath();
+        ctx.arc(pt.x - r * 0.6, pt.y, r * 0.75, 0, Math.PI * 2);
+        ctx.arc(pt.x + r * 0.6, pt.y, r * 0.75, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y - r * 0.65, r * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const blossoms = [
+        { u: 0.22 + seed * 0.16, v: 0.56, c: '#fffef5' },
+        { u: 0.64, v: 0.22 + seed * 0.16, c: '#ffeaa7' },
+        { u: 0.52 - seed * 0.1, v: 0.80, c: '#fffef5' }
+      ];
+      blossoms.forEach(bl => {
+        const pt = gridToScreen(gx + bl.u, gy + bl.v);
+        ctx.fillStyle = bl.c;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 1.75 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.lineTo(bottom.x, bottom.y);
+      ctx.lineTo(left.x, left.y);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
 
-    // Clover Meadow
-    ctx.fillStyle = isChecker ? '#2fa857' : '#28994d';
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
+    if (snowGroundCover > 0.005) {
+      drawTileSnowOverlay(gx, gy, top, right, bottom, left, style, isChecker, seed, scale);
+    }
+  }
 
-    const clovers = [
-      { u: 0.26, v: 0.28 },
-      { u: 0.68, v: 0.34 },
-      { u: 0.38, v: 0.72 },
-      { u: 0.74, v: 0.74 }
-    ];
-    clovers.forEach((cl, idx) => {
-      const jitterU = ((gx * 7 + gy * 13 + idx * 5) % 9 - 4) * 0.02;
-      const jitterV = ((gx * 11 + gy * 3 + idx * 7) % 9 - 4) * 0.02;
-      const pt = gridToScreen(gx + cl.u + jitterU, gy + cl.v + jitterV);
-      const r = 2.4 * scale;
-      ctx.fillStyle = idx % 2 === 0 ? '#1e7e3c' : '#3bd16a';
-      ctx.beginPath();
-      ctx.arc(pt.x - r * 0.6, pt.y, r * 0.75, 0, Math.PI * 2);
-      ctx.arc(pt.x + r * 0.6, pt.y, r * 0.75, 0, Math.PI * 2);
-      ctx.arc(pt.x, pt.y - r * 0.65, r * 0.75, 0, Math.PI * 2);
-      ctx.fill();
+  function drawConnectedWaterLayer(): void {
+    const gridSize = getGridSize();
+    const waterTiles: Array<{ gx: number; gy: number }> = [];
+    for (let gx = 0; gx < gridSize; gx++) {
+      for (let gy = 0; gy < gridSize; gy++) {
+        if (getTileStyle(gx, gy) === 'water') {
+          waterTiles.push({ gx, gy });
+        }
+      }
+    }
+    if (waterTiles.length === 0) return;
+
+    const neighborIsWater = (nx: number, ny: number): boolean =>
+      nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize && getTileStyle(nx, ny) === 'water';
+
+    const scale = getScale();
+    const tWater = fountainAnimPhase * 0.48;
+    const nightTint = Math.min(1, weatherWeights.twilight * 0.85 + weatherWeights.aurora * 0.72);
+    const rainTint = Math.min(1, weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.78);
+    const auroraSheen = weatherWeights.aurora;
+
+    let minSX = Infinity;
+    let maxSX = -Infinity;
+    let minSY = Infinity;
+    let maxSY = -Infinity;
+    let minGx = gridSize;
+    let maxGx = 0;
+    let minGy = gridSize;
+    let maxGy = 0;
+
+    // Tiny overlap ONLY along shared water-to-water edges fuses adjacent tiles with zero hairline cracks
+    const seamPad = 0.028;
+    const outerShoreSegments: Array<{ a: { x: number; y: number }; b: { x: number; y: number }; phase: number }> = [];
+
+    ctx.save();
+    ctx.beginPath();
+    waterTiles.forEach(({ gx, gy }) => {
+      const nUp = neighborIsWater(gx, gy - 1);
+      const nRight = neighborIsWater(gx + 1, gy);
+      const nDown = neighborIsWater(gx, gy + 1);
+      const nLeft = neighborIsWater(gx - 1, gy);
+
+      const x0 = gx - (nLeft ? seamPad : 0);
+      const x1 = gx + 1 + (nRight ? seamPad : 0);
+      const y0 = gy - (nUp ? seamPad : 0);
+      const y1 = gy + 1 + (nDown ? seamPad : 0);
+
+      const p0 = gridToScreen(x0, y0);
+      const p1 = gridToScreen(x1, y0);
+      const p2 = gridToScreen(x1, y1);
+      const p3 = gridToScreen(x0, y1);
+
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+
+      minSX = Math.min(minSX, p0.x, p1.x, p2.x, p3.x);
+      maxSX = Math.max(maxSX, p0.x, p1.x, p2.x, p3.x);
+      minSY = Math.min(minSY, p0.y, p1.y, p2.y, p3.y);
+      maxSY = Math.max(maxSY, p0.y, p1.y, p2.y, p3.y);
+      if (gx < minGx) minGx = gx;
+      if (gx > maxGx) maxGx = gx;
+      if (gy < minGy) minGy = gy;
+      if (gy > maxGy) maxGy = gy;
+
+      // Collect ONLY outer perimeter edges bordering dry land (never shared edges between connected water tiles)
+      if (!nUp || !nRight || !nDown || !nLeft) {
+        const top = gridToScreen(gx, gy);
+        const right = gridToScreen(gx + 1, gy);
+        const bottom = gridToScreen(gx + 1, gy + 1);
+        const left = gridToScreen(gx, gy + 1);
+        const phase = gx * 0.8 + gy * 0.9;
+        if (!nUp) outerShoreSegments.push({ a: top, b: right, phase });
+        if (!nRight) outerShoreSegments.push({ a: right, b: bottom, phase: phase + 0.5 });
+        if (!nDown) outerShoreSegments.push({ a: bottom, b: left, phase: phase + 1.1 });
+        if (!nLeft) outerShoreSegments.push({ a: left, b: top, phase: phase + 1.6 });
+      }
     });
 
-    const blossoms = [
-      { u: 0.22 + seed * 0.16, v: 0.56, c: '#fffef5' },
-      { u: 0.64, v: 0.22 + seed * 0.16, c: '#ffeaa7' },
-      { u: 0.52 - seed * 0.1, v: 0.80, c: '#fffef5' }
-    ];
-    blossoms.forEach(bl => {
-      const pt = gridToScreen(gx + bl.u, gy + bl.v);
-      ctx.fillStyle = bl.c;
+    // Clip to the entire merged water union so gradients, caustics, waves & ripples flow seamlessly across tiles
+    ctx.clip();
+
+    // 1) Continuous unified sky-reactive water gradient across the whole pond surface (zero per-tile color jumps!)
+    const gradBottomY = Math.max(maxSY, minSY + 92 * scale);
+    const baseGrad = ctx.createLinearGradient(0, minSY, 0, gradBottomY);
+    if (nightTint > 0.45) {
+      baseGrad.addColorStop(0, '#24669c');
+      baseGrad.addColorStop(0.55, '#16497a');
+      baseGrad.addColorStop(1, '#0f335c');
+    } else if (rainTint > 0.45) {
+      baseGrad.addColorStop(0, '#3196bd');
+      baseGrad.addColorStop(0.55, '#1f749c');
+      baseGrad.addColorStop(1, '#15577a');
+    } else {
+      baseGrad.addColorStop(0, '#3bc6f0');
+      baseGrad.addColorStop(0.54, '#1e9ad1');
+      baseGrad.addColorStop(1, '#1476ae');
+    }
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(minSX - 4, minSY - 4, maxSX - minSX + 8, maxSY - minSY + 8);
+
+    // 2) World-space drifting underwater caustic shimmer pools that glide smoothly across tile boundaries
+    waterTiles.forEach(({ gx, gy }) => {
+      const caustPhase = tWater + gx * 0.85 + gy * 0.65;
+      const caustU = 0.5 + Math.sin(caustPhase * 0.72) * 0.30;
+      const caustV = 0.5 + Math.cos(caustPhase * 0.58) * 0.28;
+      const caustPt = gridToScreen(gx + caustU, gy + caustV);
+      const caustR = (26 + Math.sin(caustPhase) * 4.5) * scale;
+      const caustGrad = ctx.createRadialGradient(caustPt.x, caustPt.y, 0, caustPt.x, caustPt.y, caustR);
+      if (auroraSheen > 0.15) {
+        caustGrad.addColorStop(0, `rgba(116, 255, 214, ${(0.24 + auroraSheen * 0.14).toFixed(3)})`);
+        caustGrad.addColorStop(0.55, `rgba(162, 155, 254, ${(0.10 + auroraSheen * 0.11).toFixed(3)})`);
+        caustGrad.addColorStop(1, 'rgba(116, 255, 214, 0)');
+      } else {
+        const caustAlpha = nightTint > 0.45 ? 0.20 : 0.28;
+        caustGrad.addColorStop(0, `rgba(186, 246, 255, ${caustAlpha.toFixed(3)})`);
+        caustGrad.addColorStop(0.58, `rgba(128, 224, 252, ${(caustAlpha * 0.42).toFixed(3)})`);
+        caustGrad.addColorStop(1, 'rgba(128, 224, 252, 0)');
+      }
+      ctx.fillStyle = caustGrad;
+      ctx.fillRect(caustPt.x - caustR, caustPt.y - caustR, caustR * 2, caustR * 2);
+    });
+
+    // 3) Continuous world-space sinusoidal wave ribbons flowing smoothly across connected water tiles
+    const waveAlpha = nightTint > 0.45 ? 0.36 : 0.52;
+    ctx.strokeStyle = auroraSheen > 0.25
+      ? `rgba(184, 255, 238, ${(waveAlpha + 0.08).toFixed(3)})`
+      : `rgba(226, 250, 255, ${waveAlpha.toFixed(3)})`;
+    ctx.lineWidth = Math.max(1, 1.35 * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const waveSpacing = 0.44;
+    const waveDrift = (tWater * 0.14) % waveSpacing;
+    const uStep = 0.28;
+    let rowIdx = 0;
+    for (let vBase = minGy - waveSpacing + waveDrift; vBase <= maxGy + 1.2; vBase += waveSpacing) {
+      rowIdx += 1;
+      const rowAlpha = 0.55 + 0.38 * Math.sin(tWater * 1.15 + rowIdx * 1.7);
+      ctx.save();
+      ctx.globalAlpha = rowAlpha;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 1.75 * scale, 0, Math.PI * 2);
-      ctx.fill();
+      let started = false;
+      for (let u = minGx - 0.1; u <= maxGx + 1.15; u += uStep) {
+        const bob = Math.sin(tWater * 1.45 + u * 2.3 + vBase * 1.7) * 0.055;
+        const pt = gridToScreen(u, vBase + bob);
+        if (!started) {
+          ctx.moveTo(pt.x, pt.y);
+          started = true;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4) Twinkling specular water glints & raindrop splash rings (can ripple cleanly across tile boundaries)
+    const activeRain = Math.max(weatherWeights.rain, weatherWeights.heavyRain);
+    waterTiles.forEach(({ gx, gy }) => {
+      const seed = ((gx * 37 + gy * 17) % 11) / 11;
+      const glintPulse = Math.max(0, Math.sin(tWater * 2.2 + gx * 2.7 + gy * 1.9));
+      if (glintPulse > 0.22) {
+        const gPt = gridToScreen(gx + 0.22 + seed * 0.56, gy + 0.24 + ((gx * 13 + gy * 29) % 10) * 0.05);
+        const gA = ((glintPulse - 0.22) / 0.78) * (nightTint > 0.45 ? 0.68 : 0.92);
+        drawMiniSparkle(gPt.x, gPt.y, (1.5 + glintPulse * 1.6) * scale, auroraSheen > 0.25 ? '#b8ffee' : '#ffffff', gA, ctx);
+      }
+
+      if (activeRain > 0.08) {
+        const dropCyc = (tWater * 0.85 + seed * 1.7 + (gx * 0.31 + gy * 0.47)) % 1;
+        const dPt = gridToScreen(gx + 0.20 + ((gx * 17 + gy * 11) % 7) * 0.095, gy + 0.20 + ((gx * 7 + gy * 23) % 7) * 0.095);
+        const dr = (2.2 + dropCyc * 9.0) * scale;
+        ctx.strokeStyle = `rgba(224, 248, 255, ${((1 - dropCyc) * 0.62 * activeRain).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.85, 1.1 * scale);
+        ctx.beginPath();
+        ctx.ellipse(dPt.x, dPt.y, dr, dr * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    });
+
+    // 5) Soft inner shallow-water turquoise foam glow ONLY along outer shoreline edges
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(2.6, 5.2 * scale);
+    outerShoreSegments.forEach(seg => {
+      const foamAlpha = 0.38 + 0.16 * Math.sin(tWater * 1.9 + seg.phase);
+      ctx.strokeStyle = `rgba(210, 247, 255, ${foamAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(seg.a.x, seg.a.y);
+      ctx.lineTo(seg.b.x, seg.b.y);
+      ctx.stroke();
     });
 
     ctx.restore();
+
+    // 6) Crisp recessed outer shoreline bank rim ONLY along outer perimeter bordering dry land
+    const bankCol = snowGroundCover > 0.2
+      ? `rgba(222, 242, 255, ${(0.58 + snowGroundCover * 0.32).toFixed(3)})`
+      : 'rgba(130, 108, 76, 0.56)';
+    ctx.save();
+    ctx.strokeStyle = bankCol;
+    ctx.lineWidth = Math.max(1.4, 2.3 * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(top.x, top.y);
-    ctx.lineTo(right.x, right.y);
-    ctx.lineTo(bottom.x, bottom.y);
-    ctx.lineTo(left.x, left.y);
-    ctx.closePath();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
-    ctx.lineWidth = 1;
+    outerShoreSegments.forEach(seg => {
+      ctx.moveTo(seg.a.x, seg.a.y);
+      ctx.lineTo(seg.b.x, seg.b.y);
+    });
     ctx.stroke();
+    ctx.restore();
   }
 
   function drawTileGrassTufts(): void {
     const scale = getScale();
+    const greenFade = 1 - snowGroundCover * 0.52;
     ctx.save();
     ctx.lineCap = 'round';
     tileDetails.forEach(td => {
       const style = getTileStyle(td.gx, td.gy);
       if (style === 'grass') {
-        ctx.strokeStyle = 'rgba(30, 130, 45, 0.55)';
+        ctx.strokeStyle = `rgba(30, 130, 45, ${(0.55 * greenFade).toFixed(3)})`;
         ctx.lineWidth = Math.max(1, 1.4 * scale);
         td.tufts.forEach(t => {
           const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
@@ -11637,12 +12821,28 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
           ctx.stroke();
         });
+        if (snowGroundCover > 0.08) {
+          ctx.strokeStyle = `rgba(244, 251, 255, ${(0.72 * snowGroundCover).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.9, 1.25 * scale);
+          td.tufts.forEach(t => {
+            const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
+            const h = t.h * scale;
+            ctx.beginPath();
+            ctx.moveTo(p.x - 1.1 * scale, p.y - h * 0.44);
+            ctx.lineTo(p.x - 2.5 * scale, p.y - h);
+            ctx.moveTo(p.x + 0.9 * scale, p.y - h * 0.40);
+            ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
+            ctx.stroke();
+          });
+        }
       } else if (style === 'moss') {
         ctx.lineWidth = Math.max(0.9, 1.15 * scale);
         td.tufts.forEach((t, idx) => {
           const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
           const h = t.h * 0.72 * scale;
-          ctx.strokeStyle = idx % 2 === 0 ? 'rgba(156, 198, 102, 0.52)' : 'rgba(42, 74, 28, 0.44)';
+          ctx.strokeStyle = idx % 2 === 0
+            ? `rgba(156, 198, 102, ${(0.52 * greenFade).toFixed(3)})`
+            : `rgba(42, 74, 28, ${(0.44 * greenFade).toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p.x - 2.0 * scale, p.y - h * 0.9);
@@ -11651,6 +12851,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p.x + 1.8 * scale, p.y - h * 0.82);
           ctx.stroke();
+          if (snowGroundCover > 0.12) {
+            ctx.strokeStyle = `rgba(240, 249, 255, ${(0.62 * snowGroundCover).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(p.x - 0.9 * scale, p.y - h * 0.42);
+            ctx.lineTo(p.x - 2.0 * scale, p.y - h * 0.9);
+            ctx.moveTo(p.x + 0.8 * scale, p.y - h * 0.40);
+            ctx.lineTo(p.x + 1.8 * scale, p.y - h * 0.82);
+            ctx.stroke();
+          }
         });
       }
     });
@@ -12139,7 +13348,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function drawDoghouse(): void {
     const pos = getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
     const scale = getScale();
-    const glowStrength = Math.min(1, 0.28 + weatherWeights.twilight * 0.9 + weatherWeights.rain * 0.45);
+    const glowStrength = Math.min(1, 0.28 + weatherWeights.twilight * 0.9 + weatherWeights.aurora * 0.92 + weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.75 + weatherWeights.snow * 0.38);
     const iso = createIsoProjector();
 
     ctx.save();
@@ -12399,6 +13608,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
+
+      // Accumulating & melting roof snow blanket
+      if (snowGroundCover > 0.005) {
+        const reach = 0.48 + 0.47 * Math.pow(snowGroundCover, 0.72);
+        const snowEaveU = eaveU * reach;
+        const snowEaveZ = zRidge + (zEave - zRidge) * reach + 0.6;
+        const snowPts = isRight
+          ? [
+              iso.pt(snowEaveU, roofOverVFront - 0.015, snowEaveZ),
+              iso.pt(snowEaveU, roofOverVBack + 0.015, snowEaveZ),
+              iso.pt(0, roofOverVBack + 0.015, zRidge + 0.7),
+              iso.pt(0, roofOverVFront - 0.015, zRidge + 0.7)
+            ]
+          : [
+              iso.pt(snowEaveU, roofOverVBack + 0.015, snowEaveZ),
+              iso.pt(snowEaveU, roofOverVFront - 0.015, snowEaveZ),
+              iso.pt(0, roofOverVFront - 0.015, zRidge + 0.7),
+              iso.pt(0, roofOverVBack + 0.015, zRidge + 0.7)
+            ];
+        const sTop = iso.pt(0, 0, zRidge + 0.7);
+        const sBot = iso.pt(snowEaveU, 0, snowEaveZ);
+        const sGrad = ctx.createLinearGradient(sTop.x, sTop.y, sBot.x, sBot.y);
+        sGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * snowGroundCover).toFixed(3)})`);
+        sGrad.addColorStop(1, `rgba(218, 236, 250, ${(0.90 * snowGroundCover).toFixed(3)})`);
+        iso.drawShadedPoly(snowPts, sGrad, isRight ? 1 : -1, 0, `rgba(196, 222, 244, ${(0.55 * snowGroundCover).toFixed(3)})`, 0.85, 0.14);
+      }
     };
 
     const farRoof: 'left' | 'right' = iso.camU >= 0 ? 'left' : 'right';
@@ -12451,13 +13686,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.lineTo(rFront.x, rFront.y);
     ctx.stroke();
 
+    if (snowGroundCover > 0.005) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * snowGroundCover).toFixed(3)})`;
+      ctx.lineWidth = 2.6 + 1.6 * Math.pow(snowGroundCover, 0.72);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(rBack.x, rBack.y - 0.8);
+      ctx.lineTo(rFront.x, rFront.y - 0.8);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
   function drawGrandDoghouseManor(): void {
     const pos = gridToScreen(1.0, 1.0);
     const scale = getScale();
-    const glowStrength = Math.min(1, 0.34 + weatherWeights.twilight * 0.9 + weatherWeights.rain * 0.45);
+    const glowStrength = Math.min(1, 0.34 + weatherWeights.twilight * 0.9 + weatherWeights.aurora * 0.92 + weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.75 + weatherWeights.snow * 0.38);
     const palette = MANOR_COLOR_PALETTES[state.manorColor || 'classic'] || MANOR_COLOR_PALETTES.classic;
     const iso = createIsoProjector();
 
@@ -12889,6 +14134,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             ctx.stroke();
           }
         }
+
+        if (snowGroundCover > 0.005) {
+          const wg = ctx.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
+          wg.addColorStop(0, `rgba(255, 255, 255, ${(0.92 * snowGroundCover).toFixed(3)})`);
+          wg.addColorStop(1, `rgba(216, 236, 250, ${(0.84 * snowGroundCover).toFixed(3)})`);
+          iso.drawShadedPoly(face.pts, wg, face.nu, face.nv, `rgba(198, 224, 245, ${(0.5 * snowGroundCover).toFixed(3)})`, 0.85, 0.14);
+        }
       });
     };
 
@@ -13077,6 +14329,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
+
+      // Accumulating & melting manor pavilion roof snow blanket
+      if (snowGroundCover > 0.005) {
+        const reach = 0.48 + 0.48 * Math.pow(snowGroundCover, 0.72);
+        const snowEaveU = eaveU * reach;
+        const snowEaveZ = zPavRidge + (zPavEave - zPavRidge) * reach + 0.65;
+        const snowPts = isRight
+          ? [
+              iso.pt(snowEaveU, pavRoofHalfV - 0.015, snowEaveZ),
+              iso.pt(snowEaveU, -pavRoofHalfV + 0.015, snowEaveZ),
+              iso.pt(0, -pavRoofHalfV + 0.015, zPavRidge + 0.75),
+              iso.pt(0, pavRoofHalfV - 0.015, zPavRidge + 0.75)
+            ]
+          : [
+              iso.pt(snowEaveU, -pavRoofHalfV + 0.015, snowEaveZ),
+              iso.pt(snowEaveU, pavRoofHalfV - 0.015, snowEaveZ),
+              iso.pt(0, pavRoofHalfV - 0.015, zPavRidge + 0.75),
+              iso.pt(0, -pavRoofHalfV + 0.015, zPavRidge + 0.75)
+            ];
+        const sTop = iso.pt(0, 0, zPavRidge + 0.75);
+        const sBot = iso.pt(snowEaveU, 0, snowEaveZ);
+        const sg = ctx.createLinearGradient(sTop.x, sTop.y, sBot.x, sBot.y);
+        sg.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * snowGroundCover).toFixed(3)})`);
+        sg.addColorStop(1, `rgba(218, 236, 250, ${(0.90 * snowGroundCover).toFixed(3)})`);
+        iso.drawShadedPoly(snowPts, sg, isRight ? 1 : -1, 0, `rgba(196, 222, 244, ${(0.55 * snowGroundCover).toFixed(3)})`, 0.9, 0.14);
+      }
     };
 
     const farPavSlope: 'left' | 'right' = iso.camU >= 0 ? 'left' : 'right';
@@ -13121,6 +14399,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.moveTo(prBack.x, prBack.y);
     ctx.lineTo(prFront.x, prFront.y);
     ctx.stroke();
+
+    if (snowGroundCover > 0.005) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * snowGroundCover).toFixed(3)})`;
+      ctx.lineWidth = 2.8 + 1.8 * Math.pow(snowGroundCover, 0.72);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(prBack.x, prBack.y - 0.9);
+      ctx.lineTo(prFront.x, prFront.y - 0.9);
+      ctx.stroke();
+    }
 
     // Gleaming 24k gold roof spire & miniature orb crowning the exact 3D peak center
     const spireBase = iso.pt(0, 0, zPavRidge + 0.2);
@@ -13506,6 +14794,35 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.fill();
     });
 
+    // Pillowy storybook snow caps resting across the upper canopy crowns
+    if (snowGroundCover > 0.005) {
+      const m = 0.55 + 0.45 * Math.pow(snowGroundCover, 0.72);
+      const snowCrowns = [
+        { x: -11.4, y: -32.2, rx: 6.4 * m, ry: 3.4 * m },
+        { x: 11.4, y: -31.8, rx: 6.2 * m, ry: 3.3 * m },
+        { x: -6.8, y: -38.8, rx: 7.4 * m, ry: 4.1 * m },
+        { x: 7.2, y: -38.2, rx: 7.1 * m, ry: 3.9 * m },
+        { x: 0.4, y: -44.2, rx: 8.6 * m, ry: 4.9 * m }
+      ];
+      ctx.save();
+      ctx.globalAlpha = 0.94 * snowGroundCover;
+      // Soft ice-blue snow underside
+      ctx.fillStyle = '#d3e9fa';
+      snowCrowns.forEach(c => {
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y + 1.4 * m, c.rx, c.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Bright fresh top snow pillows
+      ctx.fillStyle = '#ffffff';
+      snowCrowns.forEach(c => {
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, c.rx * 0.94, c.ry * 0.86, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -13766,6 +15083,36 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.fill();
     });
 
+    // Delicate winter snow dusting on border stones & foliage pockets (keeps blooms peeking out)
+    if (snowGroundCover > 0.005) {
+      const m = 0.55 + 0.45 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.86 * snowGroundCover;
+      ctx.fillStyle = '#f5fbff';
+      borderStones.forEach(st => {
+        ctx.save();
+        ctx.translate(st.x, st.y - 0.95);
+        ctx.rotate(st.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, st.rx * 0.78 * m, st.ry * 0.52 * m, 0, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+      // Soft snow tufts nestled in garden soil
+      [
+        { x: -6.8, y: 1.8, rx: 3.4 * m, ry: 1.5 * m },
+        { x: 5.8, y: 2.2, rx: 3.2 * m, ry: 1.4 * m },
+        { x: 0.4, y: -1.6, rx: 3.0 * m, ry: 1.3 * m }
+      ].forEach(p => {
+        ctx.fillStyle = 'rgba(245, 251, 255, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -13991,6 +15338,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.fill();
     });
 
+    // Soft snow pillows clinging to marble fountain rims while water continues flowing
+    if (snowGroundCover > 0.005) {
+      const m = 0.55 + 0.45 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.9 * snowGroundCover;
+      const rimPatches = [
+        { x: -16.2, y: -3.2, rx: 4.1 * m, ry: 1.7 * m, rot: -0.35 },
+        { x: 16.0, y: -3.0, rx: 4.2 * m, ry: 1.7 * m, rot: 0.35 },
+        { x: -8.6, y: 5.3, rx: 4.6 * m, ry: 1.65 * m, rot: 0.22 },
+        { x: 8.8, y: 5.2, rx: 4.5 * m, ry: 1.65 * m, rot: -0.22 },
+        { x: 0, y: 6.4, rx: 4.8 * m, ry: 1.55 * m, rot: 0 },
+        { x: -9.6, y: -17.6, rx: 2.7 * m, ry: 1.25 * m, rot: -0.2 },
+        { x: 9.6, y: -17.6, rx: 2.7 * m, ry: 1.25 * m, rot: 0.2 },
+        { x: 0, y: -13.0, rx: 3.4 * m, ry: 1.2 * m, rot: 0 }
+      ];
+      rimPatches.forEach(rp => {
+        ctx.save();
+        ctx.translate(rp.x, rp.y);
+        ctx.rotate(rp.rot);
+        ctx.fillStyle = '#d8ecfb';
+        ctx.beginPath();
+        ctx.ellipse(0, 0.45, rp.rx, rp.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rp.rx * 0.9, rp.ry * 0.82, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -14161,6 +15540,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.beginPath();
     ctx.roundRect(-3.8, -19.0, 1.7, 13.5, 0.8);
     ctx.fill();
+
+    // Cute snow cap hugging the hydrant bonnet & top valve nut
+    if (snowGroundCover > 0.005) {
+      const m = 0.55 + 0.45 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.94 * snowGroundCover;
+      ctx.fillStyle = '#d4eaf9';
+      ctx.beginPath();
+      ctx.arc(0, -21.5, 6.95 * (0.72 + 0.28 * m), Math.PI * 1.04, Math.PI * 1.96);
+      ctx.quadraticCurveTo(3.2 * m, -22.8, 0, -23.4);
+      ctx.quadraticCurveTo(-3.2 * m, -22.8, -6.95 * (0.72 + 0.28 * m), -22.4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(0, -25.6, 5.7 * m, 2.7 * m, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny snow puff perched on top valve nut
+      ctx.beginPath();
+      ctx.ellipse(0, -30.7, 2.8 * m, 1.45 * m, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawFireHydrant(gx: number, gy: number): void {
@@ -14443,6 +15847,37 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.stroke();
     });
 
+    // Fresh snow pad resting on the top platform & frosted chute rails
+    if (snowGroundCover > 0.005) {
+      const m = 0.55 + 0.45 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.9 * snowGroundCover;
+      const deckMidX = (deckTop.x + deckFront.x) * 0.5;
+      const deckMidY = (deckTop.y + deckFront.y) * 0.5;
+      ctx.fillStyle = '#f5fbff';
+      ctx.beginPath();
+      ctx.moveTo(deckMidX + (deckTop.x - deckMidX - latX * 0.88) * m, deckMidY + (deckTop.y - deckMidY - latY * 0.88) * m);
+      ctx.lineTo(deckMidX + (deckTop.x - deckMidX + latX * 0.88) * m, deckMidY + (deckTop.y - deckMidY + latY * 0.88) * m);
+      ctx.lineTo(deckMidX + (deckFront.x - deckMidX + latX * 0.88) * m, deckMidY + (deckFront.y - deckMidY + latY * 0.88) * m);
+      ctx.lineTo(deckMidX + (deckFront.x - deckMidX - latX * 0.88) * m, deckMidY + (deckFront.y - deckMidY - latY * 0.88) * m);
+      ctx.closePath();
+      ctx.fill();
+
+      // Light snow frosting along both chute guardrails
+      [-1, 1].forEach(side => {
+        const sx = side * latX;
+        const sy = side * latY;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.lineWidth = (1.5 + 0.9 * m) * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(deckFront.x + sx, deckFront.y + sy - 3.3 * scale);
+        ctx.quadraticCurveTo(chuteCtrl.x + sx, chuteCtrl.y + sy - 3.3 * scale, chuteFoot.x + sx, chuteFoot.y + sy - 1.9 * scale);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     // Front royal-blue safety handrail on top platform
     drawBluePipe(
       deckTop.x + latX,
@@ -14467,7 +15902,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function drawLampPost(gx: number, gy: number): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
-    const glowStrength = Math.min(1, 0.24 + weatherWeights.twilight * 0.95 + weatherWeights.rain * 0.52);
+    const glowStrength = Math.min(1, 0.24 + weatherWeights.twilight * 0.95 + weatherWeights.aurora * 0.96 + weatherWeights.rain * 0.52 + weatherWeights.heavyRain * 0.82 + weatherWeights.snow * 0.45);
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
@@ -14573,13 +16008,33 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.arc(0, -47.6, 1.35, 0, Math.PI * 2);
     ctx.fill();
 
+    // Snow cap perched on the peaked Victorian lantern roof
+    if (snowGroundCover > 0.005) {
+      const m = 0.52 + 0.48 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.94 * snowGroundCover;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-6.7 * m, -41.7);
+      ctx.quadraticCurveTo(-3.4 * m, -45.4, 0, -47.6);
+      ctx.quadraticCurveTo(3.4 * m, -45.4, 6.7 * m, -41.7);
+      ctx.quadraticCurveTo(3.2 * m, -42.5, 0, -43.0);
+      ctx.quadraticCurveTo(-3.2 * m, -42.5, -6.7 * m, -41.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -48.3, 1.35 * m, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
   function drawMushroomCluster(m: { gx: number; gy: number; color: string; capDark: string; glow: string }): void {
     const pos = getCenteredTilePos(m.gx, m.gy);
     const scale = getScale();
-    const glowBoost = 0.72 + weatherWeights.twilight * 0.6 + weatherWeights.rain * 0.35 + Math.sin(fountainAnimPhase * 0.8 + m.gx) * 0.12;
+    const glowBoost = 0.72 + weatherWeights.twilight * 0.6 + weatherWeights.aurora * 0.75 + weatherWeights.rain * 0.35 + weatherWeights.heavyRain * 0.52 + Math.sin(fountainAnimPhase * 0.8 + m.gx) * 0.12;
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
@@ -14665,6 +16120,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.arc(sp.sx, sp.sy, sp.r, 0, Math.PI * 2);
         ctx.fill();
       });
+
+      // Cute snow cap hugging each mushroom dome
+      if (snowGroundCover > 0.005) {
+        const m = 0.52 + 0.48 * Math.pow(snowGroundCover, 0.72);
+        ctx.save();
+        ctx.globalAlpha = 0.92 * snowGroundCover;
+        ctx.fillStyle = '#d4eaf9';
+        ctx.beginPath();
+        ctx.ellipse(0, -14.8, 6.9 * m, 3.2 * m, 0, Math.PI, 0);
+        ctx.quadraticCurveTo(3.2 * m, -13.6, 0, -14.0);
+        ctx.quadraticCurveTo(-3.2 * m, -13.6, -6.9 * m, -14.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, -15.6, 6.2 * m, 2.7 * m, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.restore();
     });
@@ -15354,6 +16829,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       if (isShiny) {
         state.totalShiniesFound = (Number(state.totalShiniesFound) || 0) + 1;
+        if (getCurrentWeather().id === 'aurora') {
+          state.auroraShiniesFound = (Number(state.auroraShiniesFound) || 0) + 1;
+        }
         sfx.shiny();
       } else {
         sfx.upgrade();
@@ -15485,6 +16963,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       addPackHappiness(8);
       state.totalTreatsCount = (Number(state.totalTreatsCount) || 0) + 1;
+      recordTreatServedMetrics(treatKey, dogs.length);
       recordDailyProgress('treats', 1);
       dropTreatForActivePack(treatKey as WorldTreatKind);
       sfx.treat();
@@ -15503,6 +16982,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const nextMood = Math.round(state.packHappiness || getCozyFloor());
     const gainedMood = Math.max(0, nextMood - prevMood);
     state.totalTreatsCount = (Number(state.totalTreatsCount) || 0) + 1;
+    recordTreatServedMetrics('free', dogs.length);
     recordDailyProgress('treats', 1);
     dropTreatForActivePack('free');
     sfx.treat();
@@ -16359,7 +17839,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (offeringBtn) offeringBtn.disabled = true;
       } else {
         const tier = MANOR_DAILY_OFFERINGS[usedOfferings];
-        const scaledTierMagic = scaleMagicReward(tier.magic, state.prestigeLevel);
+        const scaledTierMagic = scaleMagicReward(tier.magic, getCurrentPrestigeBonus());
         if (offeringDescEl) offeringDescEl.textContent = `Offering ${usedOfferings + 1} of ${maxOfferings}: Trade surplus Bones at the Manor altar for Magic Bones.`;
         if (offeringRewardEl) setHtmlIfChanged(offeringRewardEl, magicInlineHtml(`+${scaledTierMagic.toLocaleString()}`));
         if (offeringCostEl) {
@@ -16397,6 +17877,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     // Park Prestige card UI sync
     const prestigePreview = getPrestigePreview(state);
+    const runTotalPct = Math.round(prestigePreview.runBonus.totalRunBonus * 100);
     const prestigeRankEl = document.getElementById('prestigeCurrentRank');
     if (prestigeRankEl) {
       prestigeRankEl.textContent = `Rank ★ ${prestigePreview.currentLevel}`;
@@ -16413,10 +17894,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       expandStatusEl.classList.toggle('is-ready', prestigePreview.eligibility.hasExpansion);
       expandStatusEl.classList.toggle('is-incomplete', !prestigePreview.eligibility.hasExpansion);
     }
+    const runPayoutLabelEl = document.getElementById('prestigeRunPayoutLabel');
+    if (runPayoutLabelEl) {
+      runPayoutLabelEl.textContent = `This Run: +${runTotalPct}%`;
+    }
+    renderPrestigeLegacyList(
+      document.getElementById('prestigeLegacyList'),
+      prestigePreview.runBonus.milestones
+    );
     const nextPreviewEl = document.getElementById('prestigeNextPreview');
     if (nextPreviewEl) {
       const nb = prestigePreview.nextBonuses;
-      nextPreviewEl.textContent = `Next Rank (★ ${prestigePreview.nextLevel}): ${nb.boneMult.toFixed(2)}× Bones · ${nb.magicMult.toFixed(2)}× Magic · ${formatCompactBoneCap(nb.boneCap)} Bone Cap · ${nb.shinyBoost.toFixed(2)}× Shiny Odds`;
+      const shinyCapTag = nb.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6 ? ' (MAX)' : '';
+      nextPreviewEl.textContent = `After Prestige (★ ${prestigePreview.nextLevel}, +${runTotalPct}%): ${nb.boneMult.toFixed(2)}× Bones · ${nb.magicMult.toFixed(2)}× Magic · ${formatCompactBoneCap(nb.boneCap)} Bone Cap · ${nb.shinyBoost.toFixed(2)}× Shiny${shinyCapTag}`;
     }
     const btnOpenPrestige = document.getElementById('btnOpenPrestigeModal') as HTMLButtonElement | null;
     const btnOpenPrestigeLabel = document.getElementById('btnOpenPrestigeLabel');
@@ -16431,7 +17921,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (btnOpenPrestigeSub) {
       btnOpenPrestigeSub.textContent = prestigePreview.eligibility.canPrestige
-        ? `${prestigePreview.shinyDogsToKeep.length} Shiny Kept`
+        ? `+${runTotalPct}% · ${prestigePreview.shinyDogsToKeep.length} Shiny Kept`
         : 'Requires Milestones';
     }
 
@@ -16461,9 +17951,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           if (nameSpan) nameSpan.textContent = 'Unlock';
           if (costSpan) {
             costSpan.style.display = '';
-            setHtmlIfChanged(costSpan, magicInlineHtml(TILE_UNLOCK_COST.toLocaleString()));
+            setHtmlIfChanged(costSpan, magicInlineHtml(cfg.cost.toLocaleString()));
           }
-          btn.disabled = state.magicBones < TILE_UNLOCK_COST;
+          btn.disabled = state.magicBones < cfg.cost;
         }
       }
     });
@@ -16610,11 +18100,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     const statPrestigeBonusesEl = document.getElementById('statPrestigeBonuses');
     if (statPrestigeBonusesEl) {
-      const pBone = getPrestigeBoneMult(prestigeLevel);
-      const pMagic = getPrestigeMagicMult(prestigeLevel);
+      const pBonus = getCurrentPrestigeBonus();
+      const pBone = getPrestigeBoneMult(pBonus);
+      const pMagic = getPrestigeMagicMult(pBonus);
       const pCap = formatCompactBoneCap(getCurrentBoneCap());
-      const pShiny = getPrestigeShinyBoost(prestigeLevel);
-      statPrestigeBonusesEl.textContent = prestigeLevel > 0
+      const pShiny = getPrestigeShinyBoost(pBonus);
+      statPrestigeBonusesEl.textContent = prestigeLevel > 0 || pBonus > 0
         ? `${pBone.toFixed(2)}× Bones | ${pMagic.toFixed(2)}× Magic | ${pCap} Cap | ${pShiny.toFixed(2)}× Shiny`
         : `Base (${pCap} Cap)`;
     }
@@ -16696,6 +18187,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const hasGoldenHydrant =
       state.placedDecorations.some(d => d.type === 'goldenHydrant') || (state.decorInventory?.goldenHydrant || 0) > 0;
 
+    const weathersSeenSet = new Set<WeatherId>(
+      Array.isArray(state.weathersSeen)
+        ? state.weathersSeen.filter((w): w is WeatherId => VALID_WEATHER_IDS.has(w))
+        : []
+    );
+    const currentWeatherNow = getCurrentWeather().id;
+    weathersSeenSet.add(currentWeatherNow);
+    const auroraNightsCount = Array.isArray(state.auroraNightsVisited)
+      ? state.auroraNightsVisited.length
+      : (weathersSeenSet.has('aurora') ? 1 : 0);
+    const prestigeBonusPct = Math.round(getCurrentPrestigeBonus() * 100);
+    const uniqueTreatsCount = Array.isArray(state.uniqueTreatsGiven) ? state.uniqueTreatsGiven.length : 0;
+
     return {
       lifetimeBones: Math.max(0, Number(state.lifetimeBones) || 0),
       lifetimeMagicBones: Math.max(0, Number(state.lifetimeMagicBones) || 0),
@@ -16718,6 +18222,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalRerolls: Math.max(0, Number(state.totalRerollsCount) || 0),
       hasMaxRollPup,
       totalTreats: Math.max(0, Number(state.totalTreatsCount) || 0),
+      totalDogTreatsServed: Math.max(
+        Math.max(0, Number(state.totalTreatsCount) || 0),
+        Math.max(0, Number(state.totalDogTreatsServed) || 0)
+      ),
+      uniqueTreatsGivenCount: uniqueTreatsCount,
+      totalFeastsGiven: Math.max(0, Number(state.totalFeastsGiven) || 0),
       totalWhistles: Math.max(0, Number(state.totalWhistlesCount) || 0),
       toysOwnedCount,
       maxedToysCount,
@@ -16744,7 +18254,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       bestCheckInStreak: Math.max(Number(state.bestCheckInStreak) || 0, Number(state.checkInStreak) || 0),
       totalDailyGoalsClaimed: Math.max(0, Number(state.totalDailyGoalsClaimed) || 0),
       totalDailyBonusesClaimed: Math.max(0, Number(state.totalDailyBonusesClaimed) || 0),
-      prestigeLevel: normalizePrestigeLevel(state.prestigeLevel)
+      prestigeLevel: normalizePrestigeLevel(state.prestigeLevel),
+      prestigeBonusPercent: prestigeBonusPct,
+      totalPrestigeLegacyMilestones: Math.max(0, Math.floor(Number(state.totalPrestigeLegacyMilestones) || 0)),
+      bestPrestigeLegacyMilestones: Math.max(0, Math.floor(Number(state.bestPrestigeLegacyMilestones) || 0)),
+      maxShiniesCarriedPrestige: Math.max(0, Math.floor(Number(state.maxShiniesCarriedPrestige) || 0)),
+      weathersSeenCount: weathersSeenSet.size,
+      seenWindy: weathersSeenSet.has('windy'),
+      seenRain: weathersSeenSet.has('rain'),
+      seenHeavyRain: weathersSeenSet.has('heavyRain'),
+      seenTwilight: weathersSeenSet.has('twilight'),
+      seenSnow: weathersSeenSet.has('snow'),
+      seenAurora: weathersSeenSet.has('aurora'),
+      auroraNightsVisitedCount: Math.max(weathersSeenSet.has('aurora') ? 1 : 0, auroraNightsCount),
+      totalRainDigs: Math.max(0, Number(state.totalRainDigs) || 0),
+      auroraShiniesFound: Math.max(0, Number(state.auroraShiniesFound) || 0)
     };
   }
 
@@ -16793,9 +18317,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function awardGoalMagicPopup(magicAmount: number, label: string): void {
     if (magicAmount <= 0) return;
-    const scaledMagic = scaleMagicReward(magicAmount, state.prestigeLevel);
+    const scaledMagic = scaleMagicReward(magicAmount, getCurrentPrestigeBonus());
     addMagicBones(scaledMagic, false);
-    sfx.shiny();
+    sfx.goalClaim();
     const anchor = getCurrencyPillAnchor(true);
     addFloatingText(anchor.textX, anchor.textY, `+${scaledMagic.toLocaleString()} ${label}`, '#ffeaa7', 'left', 'magic');
   }
@@ -17052,7 +18576,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       initAudio();
       const rawCat = btn.dataset.achCat || 'all';
       activeAchFilter =
-        rawCat === 'bones' || rawCat === 'pack' || rawCat === 'park' || rawCat === 'relics'
+        rawCat === 'bones' ||
+        rawCat === 'pack' ||
+        rawCat === 'park' ||
+        rawCat === 'weather' ||
+        rawCat === 'prestige' ||
+        rawCat === 'relics'
           ? rawCat
           : 'all';
       document.querySelectorAll<HTMLButtonElement>('#achCategoryFilters .dogs-tier-btn').forEach(b => {
@@ -17076,6 +18605,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function formatWeatherCountdown(ms: number): string {
     const totalSec = Math.max(0, Math.floor(ms / 1000));
+    if (totalSec >= 3600) {
+      const hours = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      return `Next change in ${hours}h ${String(mins).padStart(2, '0')}m`;
+    }
     const mins = Math.floor(totalSec / 60);
     const secs = totalSec % 60;
     return `Next change in ${mins}m ${String(secs).padStart(2, '0')}s`;
@@ -17230,7 +18764,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     setHtmlIfChanged(badgeIcon, uiIconHtml(weather.icon));
     if (badgeText) badgeText.textContent = `${weather.name} | ${weather.shortMod}`;
     if (weatherBadgeBtn) {
-      weatherBadgeBtn.classList.remove('weather-sunny', 'weather-windy', 'weather-rain', 'weather-twilight');
+      weatherBadgeBtn.classList.remove('weather-sunny', 'weather-windy', 'weather-rain', 'weather-heavyRain', 'weather-twilight', 'weather-snow', 'weather-aurora');
       weatherBadgeBtn.classList.add(`weather-${weather.id}`);
     }
 
@@ -17246,7 +18780,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (popMod) popMod.textContent = weather.modLabel;
     if (popDesc) popDesc.textContent = weather.desc;
     setHtmlIfChanged(popSky, `${uiIconHtml(tod.icon)} <span>${tod.name}</span> <span>|</span> ${uiIconHtml(moon.icon)} <span>${moon.name}</span>`);
-    if (popCount) popCount.textContent = formatWeatherCountdown(msRemaining);
+    if (popCount) {
+      popCount.textContent = formatWeatherCountdown(msRemaining);
+    }
     setHtmlIfChanged(popNext, `<span>Next:</span> ${uiIconHtml(next.icon)} <span>${next.name}</span>`);
   }
 
@@ -17654,7 +19190,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ambientEventCooldown -= dt;
         if (ambientEventCooldown <= 0) {
           playAmbientParkEvent();
-          ambientEventCooldown = 3.5 + Math.random() * 4.5;
+          const activeWeatherId = getCurrentWeather().id;
+          if (activeWeatherId === 'rain' || activeWeatherId === 'heavyRain') {
+            ambientEventCooldown = 2.2 + Math.random() * 2.8;
+          } else if (activeWeatherId === 'windy') {
+            ambientEventCooldown = 3.0 + Math.random() * 3.4;
+          } else if (activeWeatherId === 'snow') {
+            ambientEventCooldown = 4.6 + Math.random() * 4.2;
+          } else if (activeWeatherId === 'aurora') {
+            ambientEventCooldown = 4.4 + Math.random() * 3.8;
+          } else if (activeWeatherId === 'twilight') {
+            ambientEventCooldown = 3.2 + Math.random() * 3.8;
+          } else {
+            ambientEventCooldown = 3.4 + Math.random() * 4.2;
+          }
         }
       }
 
@@ -17687,7 +19236,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             const pos = gridToScreen(walker.gx, walker.gy);
             addFloatingText(pos.x, pos.y - 34 * getScale(), leveledUp ? 'Level Up!' : `Bounce! +${xpGain} XP`, '#ffeaa7');
             if (leveledUp) {
-              sfx.upgrade();
+              sfx.levelUp(getScreenPan(pos.x));
             }
             requestSave();
             updateUI();
@@ -17779,7 +19328,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
             const candScreen = gridToScreen(cand.gx, cand.gy);
             const screenForward = (candScreen.x - dogScreen.x) * faceSign;
-            const score = forwardDot * 3.0 + (screenForward > 0 ? 1.8 : -1.5) + Math.min(actualDist, maxDist) * 0.4;
+            const waterPenalty = isWaterTile(cand.gx, cand.gy) ? -6.0 : 0;
+            const score = forwardDot * 3.0 + (screenForward > 0 ? 1.8 : -1.5) + Math.min(actualDist, maxDist) * 0.4 + waterPenalty;
             if (score > bestScore) {
               bestScore = score;
               bestSpot = cand;
@@ -17804,7 +19354,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             const actualDist = Math.hypot(actualDx, actualDy);
             if (actualDist < 0.45) continue;
             const forwardDot = (actualDx * fwdGx + actualDy * fwdGy) / actualDist;
-            const score = forwardDot * 2.5 + actualDist * 0.5;
+            const waterPenalty = isWaterTile(cand.gx, cand.gy) ? -6.0 : 0;
+            const score = forwardDot * 2.5 + actualDist * 0.5 + waterPenalty;
             if (score > bestScore) {
               bestScore = score;
               bestSpot = cand;
@@ -17979,7 +19530,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           let kickedBallToReceiver = false;
 
           if (toyKind === 'ball') {
-            sfx.squeak();
+            sfx.squeak(getGridPan(tennisBall.gx, tennisBall.gy));
             const startGx = tennisBall.gx;
             const startGy = tennisBall.gy;
             const nextSpot = pickForwardToySpot(walker, startGx, startGy, 1.25, 2.55);
@@ -18010,13 +19561,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             }
           } else if (toyKind === 'frisbee') {
-            sfx.shiny();
+            sfx.frisbeeWhoosh(getGridPan(frisbee.gx, frisbee.gy));
             const startGx = frisbee.gx;
             const startGy = frisbee.gy;
             const nextSpot = pickForwardToySpot(walker, startGx, startGy, 1.45, 2.85);
             launchFrisbeeToward(walker, startGx, startGy, nextSpot.gx, nextSpot.gy);
           } else {
-            sfx.quack();
+            sfx.quack(getGridPan(duck.gx, duck.gy));
             const startGx = duck.gx;
             const startGy = duck.gy;
             const nextSpot = pickForwardToySpot(walker, startGx, startGy, 0.95, 1.75);
@@ -18331,10 +19882,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           tennisBall.squash = Math.max(tennisBall.squash, Math.min(0.36, 0.16 + impactSpeed * 0.03));
 
           if (tennisBall.soundCooldown <= 0) {
+            const hitPan = getGridPan(hitGx, hitGy);
             if (overrideQuack) {
-              sfx.duckBonk(tennisBall.ricochetCount - 1);
+              sfx.duckBonk(tennisBall.ricochetCount - 1, hitPan);
             } else {
-              sfx.ballBounce(tennisBall.ricochetCount - 1);
+              sfx.ballBounce(tennisBall.ricochetCount - 1, hitPan);
             }
             tennisBall.soundCooldown = 0.075;
             spawnToyImpactParticles(hitGx, hitGy, tennisBall.z, '#d8ff66', splashBlue);
@@ -18521,10 +20073,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
 
           if (frisbee.soundCooldown <= 0) {
+            const hitPan = getGridPan(hitGx, hitGy);
             if (overrideQuack) {
-              sfx.duckBonk(frisbee.ricochetCount - 1);
+              sfx.duckBonk(frisbee.ricochetCount - 1, hitPan);
             } else {
-              sfx.frisbeeClack(frisbee.ricochetCount - 1);
+              sfx.frisbeeClack(frisbee.ricochetCount - 1, hitPan);
             }
             frisbee.soundCooldown = 0.08;
             spawnToyImpactParticles(hitGx, hitGy, frisbee.z, '#74b9ff', splashBlue);
@@ -18729,7 +20282,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
 
           if (duck.soundCooldown <= 0) {
-            sfx.duckBonk(duck.ricochetCount - 1);
+            sfx.duckBonk(duck.ricochetCount - 1, getGridPan(hitGx, hitGy));
             duck.soundCooldown = 0.095;
             spawnToyImpactParticles(hitGx, hitGy, duck.z, '#ffeaa7', splashBlue);
           }
@@ -18882,10 +20435,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const nowMs = Date.now();
       const liveHour = getHourBucket(nowMs);
       if (liveHour !== currentWeatherHour) {
+        const prevWeatherId = getCurrentWeather().id;
         currentWeatherHour = liveHour;
         const w = getCurrentWeather();
-        addFloatingText(viewportW / 2, Math.max(96, viewportH * 0.16), `${w.name} (${w.shortMod})`, '#ffeaa7');
-        sfx.gather();
+        const recordedWeather = recordWeatherExperience(w.id, nowMs);
+        if (w.id !== prevWeatherId || w.id !== 'aurora') {
+          addFloatingText(
+            viewportW / 2,
+            Math.max(96, viewportH * 0.16),
+            w.id === 'aurora' ? `Rare ${w.name}! (${w.modLabel})` : `${w.name} (${w.shortMod})`,
+            w.id === 'aurora' ? '#7efce0' : '#ffeaa7'
+          );
+          sfx.gather();
+        }
+        if (recordedWeather) {
+          requestSave();
+        }
         updateAmbientBed();
         updateUI();
       } else if (weatherPopoverEl && weatherPopoverEl.style.display !== 'none') {
@@ -18902,7 +20467,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       const activeWeatherId = getCurrentWeather().id;
-      (['sunny', 'windy', 'rain', 'twilight'] as WeatherId[]).forEach(wId => {
+      (['sunny', 'windy', 'rain', 'heavyRain', 'twilight', 'snow', 'aurora'] as WeatherId[]).forEach(wId => {
         const target = wId === activeWeatherId ? 1 : 0;
         const diff = target - weatherWeights[wId];
         if (Math.abs(diff) < 0.005) {
@@ -18911,13 +20476,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           weatherWeights[wId] += diff * Math.min(1, dt * 0.9);
         }
       });
+      snowGroundCover = stepSnowCover(snowGroundCover, activeWeatherId, dt);
 
       const hourFloat = getLocalHourFloat(nowMs);
       const baseSky = sampleTimeOfDaySky(hourFloat);
       const sunnyWeight = weatherWeights.sunny;
       const windyWeight = weatherWeights.windy;
       const rainWeight = weatherWeights.rain;
+      const heavyRainWeight = weatherWeights.heavyRain;
       const twilightWeight = weatherWeights.twilight;
+      const snowWeight = weatherWeights.snow;
+      const auroraWeight = weatherWeights.aurora;
+
+      if (heavyRainWeight > 0.35) {
+        nextLightningTimer -= dt;
+        if (nextLightningTimer <= 0) {
+          triggerLightningStrike(viewportW, viewportH);
+          nextLightningTimer = 5.5 + Math.random() * 8.5;
+        }
+      } else {
+        nextLightningTimer = Math.min(nextLightningTimer, 1.8);
+      }
+      if (lightningBoltAge < lightningBoltDuration) {
+        lightningBoltAge += dt;
+      }
+      if (lightningFlashAlpha > 0) {
+        lightningFlashAlpha = Math.max(0, lightningFlashAlpha - dt * 2.9);
+      }
+      if (pendingThunderTimer >= 0) {
+        pendingThunderTimer -= dt;
+        if (pendingThunderTimer <= 0) {
+          pendingThunderTimer = -1;
+          playThunderRumble(pendingThunderIntensity);
+        }
+      }
 
       let skyTop = baseSky.top;
       let skyMid = baseSky.mid;
@@ -18948,6 +20540,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         skyGlow = lerpRgb(skyGlow, [116, 165, 212], 0.5 * rainWeight);
         skyGlowAlpha *= (1 - 0.55 * rainWeight);
       }
+      if (heavyRainWeight > 0.001) {
+        const k = 0.80 * heavyRainWeight;
+        skyTop = lerpRgb(skyTop, [9, 13, 27], k);
+        skyMid = lerpRgb(skyMid, [20, 30, 50], k);
+        skyBot = lerpRgb(skyBot, [35, 48, 70], k);
+        skyGlow = lerpRgb(skyGlow, [98, 132, 182], 0.55 * heavyRainWeight);
+        skyGlowAlpha *= (1 - 0.78 * heavyRainWeight);
+      }
       if (twilightWeight > 0.001) {
         const k = 0.56 * twilightWeight;
         skyTop = lerpRgb(skyTop, [14, 12, 38], k);
@@ -18955,19 +20555,39 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         skyBot = lerpRgb(skyBot, [78, 48, 96], k);
         skyGlow = lerpRgb(skyGlow, [172, 156, 252], 0.5 * twilightWeight);
       }
+      if (snowWeight > 0.001) {
+        const isNightSnow = baseSky.sunMix < 0.25;
+        const k = (isNightSnow ? 0.48 : 0.52) * snowWeight;
+        skyTop = lerpRgb(skyTop, isNightSnow ? [24, 38, 66] : [116, 146, 178], k);
+        skyMid = lerpRgb(skyMid, isNightSnow ? [44, 66, 100] : [164, 192, 216], k);
+        skyBot = lerpRgb(skyBot, isNightSnow ? [74, 100, 134] : [206, 224, 238], k);
+        skyGlow = lerpRgb(skyGlow, [224, 242, 255], 0.52 * snowWeight);
+        skyGlowAlpha *= (1 - 0.35 * snowWeight);
+      }
+      if (auroraWeight > 0.001) {
+        const k = 0.9 * auroraWeight;
+        skyTop = lerpRgb(skyTop, [5, 11, 28], k);
+        skyMid = lerpRgb(skyMid, [10, 26, 48], k);
+        skyBot = lerpRgb(skyBot, [15, 40, 62], k);
+        skyGlow = lerpRgb(skyGlow, [64, 238, 198], 0.65 * auroraWeight);
+        skyGlowAlpha = Math.max(skyGlowAlpha, 0.12 * auroraWeight);
+      }
 
-      const starVis = Math.max(0, Math.min(1, Math.max(baseSky.starMix, twilightWeight * 0.72) * (1 - 0.85 * rainWeight)));
-      const moonVis = Math.max(0, Math.min(1, Math.max(baseSky.moonMix, twilightWeight * 0.78) * (1 - 0.72 * rainWeight)));
-      const sunVis = Math.max(0, Math.min(1, baseSky.sunMix * (1 - 0.72 * rainWeight) * (1 - 0.55 * twilightWeight)));
+      const starVis = Math.max(0, Math.min(1, Math.max(baseSky.starMix, twilightWeight * 0.72, auroraWeight * 0.96) * (1 - 0.85 * rainWeight) * (1 - 0.94 * heavyRainWeight) * (1 - 0.55 * snowWeight)));
+      const moonVis = Math.max(0, Math.min(1, Math.max(baseSky.moonMix, twilightWeight * 0.78, auroraWeight * 0.85) * (1 - 0.72 * rainWeight) * (1 - 0.88 * heavyRainWeight) * (1 - 0.32 * snowWeight)));
+      const sunVis = Math.max(0, Math.min(1, baseSky.sunMix * (1 - 0.72 * rainWeight) * (1 - 0.90 * heavyRainWeight) * (1 - 0.55 * twilightWeight) * (1 - 0.45 * snowWeight) * (1 - 0.95 * auroraWeight)));
 
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       // Dynamic Time-of-Day + Weather Skybox Backdrop
       const skyTopStr = rgbaStr(skyTop, 1);
       const skyBotStr = rgbaStr(skyBot, 1);
-      const overlayBotAlphaPreview = 0.04 + 0.05 * sunnyWeight + 0.04 * windyWeight + Math.min(0.06, skyGlowAlpha * 0.25);
+      const overlayBotAlphaPreview = 0.04 + 0.05 * sunnyWeight + 0.04 * windyWeight + 0.05 * snowWeight + 0.05 * auroraWeight + Math.min(0.06, skyGlowAlpha * 0.25);
       const botOverlayPreviewRgb = lerpRgb(skyBot, skyGlow, 0.25);
       let finalBotRgb = lerpRgb(skyBot, [9, 132, 227], 0.07 * rainWeight);
+      finalBotRgb = lerpRgb(finalBotRgb, [14, 24, 48], 0.14 * heavyRainWeight);
+      finalBotRgb = lerpRgb(finalBotRgb, [225, 242, 255], 0.08 * snowWeight);
+      finalBotRgb = lerpRgb(finalBotRgb, [28, 178, 162], 0.06 * auroraWeight);
       finalBotRgb = lerpRgb(finalBotRgb, botOverlayPreviewRgb, overlayBotAlphaPreview);
       const skyBotTuple: [number, number, number] = [
         Math.round(finalBotRgb[0]),
@@ -19169,6 +20789,236 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.restore();
       }
 
+      // Distant background sky lightning & storm-cloud illumination (strictly behind the floating park island)
+      if (heavyRainWeight > 0.01 && (lightningFlashAlpha > 0.01 || lightningBoltAge < lightningBoltDuration)) {
+        ctx.save();
+        if (lightningFlashAlpha > 0.01) {
+          const glowX = lightningOriginX > 0 ? lightningOriginX : viewportW * 0.5;
+          const glowY = viewportH * 0.14;
+          const glowR = Math.max(viewportW * 0.5, viewportH * 0.48);
+          const peakGlow = Math.min(0.36, lightningFlashAlpha * 0.42 * heavyRainWeight);
+          const cloudGlow = ctx.createRadialGradient(glowX, glowY, 8, glowX, glowY, glowR);
+          cloudGlow.addColorStop(0, `rgba(218, 236, 255, ${peakGlow.toFixed(3)})`);
+          cloudGlow.addColorStop(0.42, `rgba(154, 194, 248, ${(peakGlow * 0.45).toFixed(3)})`);
+          cloudGlow.addColorStop(1, 'rgba(130, 174, 240, 0)');
+          ctx.fillStyle = cloudGlow;
+          ctx.fillRect(0, 0, viewportW, viewportH * 0.72);
+        }
+
+        if (lightningBoltAge < lightningBoltDuration && lightningBoltSegments.length > 0) {
+          const progress = lightningBoltAge / lightningBoltDuration;
+          const doubleFlicker = progress < 0.18
+            ? 1
+            : progress < 0.32
+              ? 0.32
+              : progress < 0.52
+                ? 0.9
+                : Math.max(0, 1 - (progress - 0.52) / 0.48);
+          const boltAlpha = doubleFlicker * heavyRainWeight * 0.82;
+
+          if (boltAlpha > 0.02) {
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = 'rgba(155, 206, 255, 0.62)';
+            ctx.globalAlpha = boltAlpha * 0.58;
+            lightningBoltSegments.forEach(seg => {
+              ctx.lineWidth = seg.width * 3.4;
+              ctx.beginPath();
+              ctx.moveTo(seg.x1, seg.y1);
+              ctx.lineTo(seg.x2, seg.y2);
+              ctx.stroke();
+            });
+
+            ctx.strokeStyle = '#edf6ff';
+            ctx.globalAlpha = boltAlpha;
+            lightningBoltSegments.forEach(seg => {
+              ctx.lineWidth = seg.width;
+              ctx.beginPath();
+              ctx.moveTo(seg.x1, seg.y1);
+              ctx.lineTo(seg.x2, seg.y2);
+              ctx.stroke();
+            });
+          }
+        }
+        ctx.restore();
+      }
+
+      // Rare Weekly Aurora Borealis seamless multicolored flowing ribbons in the distant night sky (strictly behind the floating park island)
+      if (auroraWeight > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const auroraTime = nowMs * 0.00048;
+        const bands = [
+          {
+            // Vivid emerald & electric aqua sweeping into cyan-violet
+            baseY: 0.28,
+            amp: 0.056,
+            freq: 1.4,
+            speed: 0.78,
+            height: 0.24,
+            colLow: [34, 245, 160],
+            colMid: [0, 212, 245],
+            colHigh: [139, 92, 246],
+            crestStops: [
+              [0, '46, 245, 168'],
+              [0.35, '0, 229, 255'],
+              [0.7, '168, 85, 247'],
+              [1, '56, 239, 196']
+            ] as Array<[number, string]>,
+            alpha: 0.30
+          },
+          {
+            // Rich royal violet & orchid magenta ribbon glowing across the mid-upper sky
+            baseY: 0.21,
+            amp: 0.052,
+            freq: 1.85,
+            speed: -0.62,
+            height: 0.23,
+            colLow: [168, 85, 247],
+            colMid: [236, 72, 153],
+            colHigh: [244, 114, 182],
+            crestStops: [
+              [0, '168, 85, 247'],
+              [0.4, '236, 72, 153'],
+              [0.75, '192, 132, 252'],
+              [1, '244, 63, 142']
+            ] as Array<[number, string]>,
+            alpha: 0.27
+          },
+          {
+            // Luminous sapphire blue & turquoise wave weaving between emerald and violet
+            baseY: 0.34,
+            amp: 0.044,
+            freq: 1.22,
+            speed: 0.5,
+            height: 0.19,
+            colLow: [56, 189, 248],
+            colMid: [45, 212, 191],
+            colHigh: [167, 139, 250],
+            crestStops: [
+              [0, '56, 189, 248'],
+              [0.5, '45, 212, 191'],
+              [1, '167, 139, 250']
+            ] as Array<[number, string]>,
+            alpha: 0.24
+          },
+          {
+            // High crimson-rose & cosmic magenta crown dancing near the top of the sky
+            baseY: 0.14,
+            amp: 0.038,
+            freq: 2.15,
+            speed: 0.44,
+            height: 0.16,
+            colLow: [244, 63, 142],
+            colMid: [192, 132, 252],
+            colHigh: [96, 165, 250],
+            crestStops: [
+              [0, '244, 114, 182'],
+              [0.5, '192, 132, 252'],
+              [1, '96, 165, 250']
+            ] as Array<[number, string]>,
+            alpha: 0.20
+          }
+        ];
+
+        const ptCount = 24;
+        const startX = -viewportW * 0.08;
+        const spanW = viewportW * 1.16;
+
+        const traceSmoothPolyline = (pts: Array<{ x: number; y: number }>, moveToFirst: boolean): void => {
+          if (pts.length === 0) return;
+          if (moveToFirst) ctx.moveTo(pts[0].x, pts[0].y);
+          else ctx.lineTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+            const my = (pts[i].y + pts[i + 1].y) * 0.5;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x, last.y);
+        };
+
+        bands.forEach((band, bIdx) => {
+          const ribbonH = viewportH * band.height;
+          const lowerPts: Array<{ x: number; y: number }> = [];
+          const upperPts: Array<{ x: number; y: number }> = [];
+          const haloUpperPts: Array<{ x: number; y: number }> = [];
+          let minTopY = viewportH;
+          let maxBotY = 0;
+
+          for (let i = 0; i <= ptCount; i++) {
+            const u = i / ptCount;
+            const x = startX + u * spanW;
+            const wave =
+              Math.sin(u * Math.PI * band.freq + auroraTime * band.speed + bIdx * 1.75) * band.amp +
+              Math.sin(u * Math.PI * (band.freq * 2.05) - auroraTime * (band.speed * 0.68) + bIdx * 1.1) * (band.amp * 0.36);
+            const heightBreath = 0.82 + 0.26 * Math.sin(u * Math.PI * 2.3 + auroraTime * 1.1 + bIdx * 2.1);
+            const botY = viewportH * (band.baseY + wave);
+            const topY = botY - ribbonH * heightBreath;
+            const haloY = botY - ribbonH * heightBreath * 1.48;
+            lowerPts.push({ x, y: botY });
+            upperPts.push({ x, y: topY });
+            haloUpperPts.push({ x, y: haloY });
+            if (haloY < minTopY) minTopY = haloY;
+            if (botY > maxBotY) maxBotY = botY;
+          }
+
+          const pulse = 0.86 + 0.14 * Math.sin(auroraTime * 1.25 + bIdx * 1.8);
+          const a = band.alpha * auroraWeight * pulse;
+          if (a <= 0.004) return;
+
+          // 1. Broad diffused upper aurora veil with angled chromatic sweep
+          const tiltX = (bIdx % 2 === 0 ? 1 : -1) * viewportW * 0.14;
+          ctx.beginPath();
+          traceSmoothPolyline(lowerPts, true);
+          traceSmoothPolyline([...haloUpperPts].reverse(), false);
+          ctx.closePath();
+          const haloGrad = ctx.createLinearGradient(viewportW * 0.5 - tiltX, maxBotY + 12, viewportW * 0.5 + tiltX, minTopY);
+          haloGrad.addColorStop(0, `rgba(${band.colLow[0]}, ${band.colLow[1]}, ${band.colLow[2]}, 0)`);
+          haloGrad.addColorStop(0.24, `rgba(${band.colLow[0]}, ${band.colLow[1]}, ${band.colLow[2]}, ${(a * 0.44).toFixed(3)})`);
+          haloGrad.addColorStop(0.56, `rgba(${band.colMid[0]}, ${band.colMid[1]}, ${band.colMid[2]}, ${(a * 0.38).toFixed(3)})`);
+          haloGrad.addColorStop(0.84, `rgba(${band.colHigh[0]}, ${band.colHigh[1]}, ${band.colHigh[2]}, ${(a * 0.26).toFixed(3)})`);
+          haloGrad.addColorStop(1, `rgba(${band.colHigh[0]}, ${band.colHigh[1]}, ${band.colHigh[2]}, 0)`);
+          ctx.fillStyle = haloGrad;
+          ctx.fill();
+
+          // 2. Silky luminous core ribbon
+          ctx.beginPath();
+          traceSmoothPolyline(lowerPts, true);
+          traceSmoothPolyline([...upperPts].reverse(), false);
+          ctx.closePath();
+          const coreGrad = ctx.createLinearGradient(viewportW * 0.5 - tiltX * 0.6, maxBotY, viewportW * 0.5 + tiltX * 0.6, minTopY + ribbonH * 0.24);
+          coreGrad.addColorStop(0, `rgba(${band.colLow[0]}, ${band.colLow[1]}, ${band.colLow[2]}, 0)`);
+          coreGrad.addColorStop(0.18, `rgba(${band.colLow[0]}, ${band.colLow[1]}, ${band.colLow[2]}, ${(a * 0.86).toFixed(3)})`);
+          coreGrad.addColorStop(0.52, `rgba(${band.colMid[0]}, ${band.colMid[1]}, ${band.colMid[2]}, ${(a * 0.66).toFixed(3)})`);
+          coreGrad.addColorStop(0.84, `rgba(${band.colHigh[0]}, ${band.colHigh[1]}, ${band.colHigh[2]}, ${(a * 0.38).toFixed(3)})`);
+          coreGrad.addColorStop(1, `rgba(${band.colHigh[0]}, ${band.colHigh[1]}, ${band.colHigh[2]}, 0)`);
+          ctx.fillStyle = coreGrad;
+          ctx.fill();
+
+          // 3. Soft shimmering horizontal rainbow-aurora lower crest glow
+          const crestGradWide = ctx.createLinearGradient(0, 0, viewportW, 0);
+          const crestGradThin = ctx.createLinearGradient(0, 0, viewportW, 0);
+          band.crestStops.forEach(([stop, rgb]) => {
+            crestGradWide.addColorStop(stop, `rgba(${rgb}, ${(a * 0.34).toFixed(3)})`);
+            crestGradThin.addColorStop(stop, `rgba(${rgb}, ${(a * 0.56).toFixed(3)})`);
+          });
+
+          ctx.beginPath();
+          traceSmoothPolyline(lowerPts, true);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = crestGradWide;
+          ctx.lineWidth = Math.max(9, viewportH * 0.022);
+          ctx.stroke();
+
+          ctx.strokeStyle = crestGradThin;
+          ctx.lineWidth = Math.max(2.6, viewportH * 0.0065);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
       // 3D Soil & Bedrock Island Platform
       drawIslandBase();
 
@@ -19179,13 +21029,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
+      drawConnectedWaterLayer();
       drawTileGrassTufts();
 
-      // Occupied-Tile Overlay while placing decor so open tiles are unmistakable
+      // Occupied-Tile & Water-Tile Overlay while placing decor so open dry tiles are unmistakable
       if (state.isPlacingDecor) {
         const occupied = getOccupiedTileMap();
+        const blockedKeys = new Set<string>(occupied.keys());
+        Object.entries(state.tileMap || {}).forEach(([k, style]) => {
+          if (style === 'water') blockedKeys.add(k);
+        });
         ctx.save();
-        occupied.forEach((_, key) => {
+        blockedKeys.forEach(key => {
           const [gxStr, gyStr] = key.split(',');
           const ogx = Number(gxStr);
           const ogy = Number(gyStr);
@@ -19218,6 +21073,62 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           ctx.lineTo(cPos.x - r, cPos.y + r * 0.55);
           ctx.stroke();
         });
+        ctx.restore();
+      }
+
+      // Pond Zone Guide Overlay while painting Sparkling Water tiles (shows protected outer shoreline & item-occupied tiles)
+      if (state.isPaintingTiles && state.activeTileBrush === 'water') {
+        const atWaterCap = getWaterTileCount() >= getMaxWaterTiles(activeGridSize);
+        ctx.save();
+        for (let tx = 0; tx < activeGridSize; tx++) {
+          for (let ty = 0; ty < activeGridSize; ty++) {
+            const isEdge = isOuterEdgeTile(tx, ty, activeGridSize);
+            const hasItem = !isEdge && getWaterBlockingItemLabel(tx, ty) !== null;
+            if (!isEdge && !hasItem && !atWaterCap) continue;
+            if (!isEdge && !hasItem && state.tileMap[`${tx},${ty}`] === 'water') continue;
+
+            const top = gridToScreen(tx, ty);
+            const right = gridToScreen(tx + 1, ty);
+            const bottom = gridToScreen(tx + 1, ty + 1);
+            const left = gridToScreen(tx, ty + 1);
+
+            ctx.beginPath();
+            ctx.moveTo(top.x, top.y);
+            ctx.lineTo(right.x, right.y);
+            ctx.lineTo(bottom.x, bottom.y);
+            ctx.lineTo(left.x, left.y);
+            ctx.closePath();
+
+            if (hasItem) {
+              ctx.fillStyle = 'rgba(255, 107, 107, 0.22)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 118, 117, 0.68)';
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+
+              const cPos = getCenteredTilePos(tx, ty);
+              const r = 5.5 * getScale();
+              ctx.strokeStyle = 'rgba(255, 224, 224, 0.65)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(cPos.x - r, cPos.y - r * 0.55);
+              ctx.lineTo(cPos.x + r, cPos.y + r * 0.55);
+              ctx.moveTo(cPos.x + r, cPos.y - r * 0.55);
+              ctx.lineTo(cPos.x - r, cPos.y + r * 0.55);
+              ctx.stroke();
+            } else if (isEdge) {
+              ctx.fillStyle = 'rgba(20, 34, 48, 0.16)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(182, 232, 255, 0.24)';
+              ctx.lineWidth = 1.0;
+              ctx.stroke();
+            } else {
+              // At water cap: softly mute remaining dry interior tiles
+              ctx.fillStyle = 'rgba(253, 203, 110, 0.10)';
+              ctx.fill();
+            }
+          }
+        }
         ctx.restore();
       }
 
@@ -19445,17 +21356,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const scale = getScale();
 
-      // Gentle twilight fireflies drifting over the park (extra dense during Cozy Twilight)
+      // Gentle twilight & aurora fireflies drifting over the park
+      const nightGlowWeight = Math.max(twilightWeight, auroraWeight);
       fireflies.forEach(f => {
-        if (f.twilightOnly && twilightWeight <= 0.02) return;
+        if (f.twilightOnly && nightGlowWeight <= 0.02) return;
         f.phase += dt * f.speed;
         const p = gridToScreen(f.gx + Math.sin(f.phase * 0.7) * 0.25, f.gy + Math.cos(f.phase * 0.6) * 0.25);
         const fy = p.y - (f.height + Math.sin(f.phase * 1.6) * 6) * scale;
         const baseAlpha = 0.25 + (Math.sin(f.phase * 2.4) + 1) * 0.28;
-        const alpha = f.twilightOnly ? baseAlpha * twilightWeight : baseAlpha * (1 + twilightWeight * 0.35);
+        const alpha = f.twilightOnly ? baseAlpha * nightGlowWeight : baseAlpha * (1 + nightGlowWeight * 0.35);
         ctx.save();
         ctx.globalAlpha = Math.min(0.95, alpha);
-        ctx.fillStyle = f.twilightOnly ? '#a29bfe' : '#ffeaa7';
+        ctx.fillStyle = auroraWeight > twilightWeight
+          ? (f.twilightOnly ? '#55efc4' : '#7efce0')
+          : (f.twilightOnly ? '#a29bfe' : '#ffeaa7');
         ctx.beginPath();
         ctx.arc(p.x, fy, (f.twilightOnly ? 2.2 : 1.8) * scale, 0, Math.PI * 2);
         ctx.fill();
@@ -19576,6 +21490,88 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.restore();
       }
 
+      // Weather Overlay: Heavy Rain & Thunderstorm (dense slanted downpour sheets & splashes; lightning renders in distant background sky)
+      if (heavyRainWeight > 0.01) {
+        ctx.save();
+        ctx.fillStyle = `rgba(14, 26, 54, ${(0.14 * heavyRainWeight).toFixed(3)})`;
+        ctx.fillRect(0, 0, viewportW, viewportH);
+
+        ctx.strokeStyle = 'rgba(148, 210, 255, 0.56)';
+        ctx.lineCap = 'round';
+        stormRainDrops.forEach(drop => {
+          drop.x -= drop.speed * 0.24 * dt;
+          drop.y += drop.speed * dt;
+          if (drop.y > 1.06) {
+            drop.y = -0.06;
+            drop.x = Math.random() * 1.24;
+          }
+          if (drop.x < -0.08) drop.x = 1.12;
+          const rx = drop.x * viewportW;
+          const ry = drop.y * viewportH;
+          ctx.lineWidth = drop.width;
+          ctx.globalAlpha = 0.62 * heavyRainWeight;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 6.5, ry + drop.len);
+          ctx.stroke();
+        });
+
+        stormSplashes.forEach(sp => {
+          sp.age += dt;
+          if (sp.age >= sp.duration) {
+            sp.age = 0;
+            const gridSize = getGridSize();
+            sp.gx = 0.35 + Math.random() * (gridSize - 0.7);
+            sp.gy = 0.35 + Math.random() * (gridSize - 0.7);
+          }
+          const t = sp.age / sp.duration;
+          const pos = gridToScreen(sp.gx, sp.gy);
+          ctx.globalAlpha = (1 - t) * 0.56 * heavyRainWeight;
+          ctx.strokeStyle = '#a6dcff';
+          ctx.lineWidth = 1.65;
+          ctx.beginPath();
+          ctx.ellipse(pos.x, pos.y, (3.6 + t * 9.5) * scale, (1.8 + t * 4.8) * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        ctx.restore();
+      }
+
+      // Weather Overlay: Seasonal Snowfall (soft winter mist & multi-depth drifting snowflakes)
+      if (snowWeight > 0.01) {
+        ctx.save();
+        ctx.fillStyle = `rgba(214, 238, 255, ${(0.06 * snowWeight).toFixed(3)})`;
+        ctx.fillRect(0, 0, viewportW, viewportH);
+
+        snowFlakes.forEach(fl => {
+          fl.phase += dt * fl.driftFreq;
+          fl.y += fl.speedY * dt;
+          fl.x += Math.sin(fl.phase) * fl.driftAmp * dt;
+          if (fl.y > 1.04) {
+            fl.y = -0.04;
+            fl.x = Math.random();
+          }
+          if (fl.x < -0.04) fl.x = 1.04;
+          else if (fl.x > 1.04) fl.x = -0.04;
+
+          const fx = fl.x * viewportW;
+          const fy = fl.y * viewportH;
+          if (fl.foreground) {
+            ctx.globalAlpha = fl.alpha * 0.32 * snowWeight;
+            ctx.fillStyle = '#dff2ff';
+            ctx.beginPath();
+            ctx.arc(fx, fy, fl.r * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = fl.alpha * snowWeight;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(fx, fy, fl.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
       // Cozy Twilight subtle starlit dusk aura
       if (twilightWeight > 0.01) {
         ctx.save();
@@ -19587,13 +21583,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.restore();
       }
 
+      // Rare Aurora Borealis drifting stardust motes & subtle emerald-violet night sheen
+      if (auroraWeight > 0.01) {
+        ctx.save();
+        const auroraTint = ctx.createLinearGradient(0, 0, 0, viewportH);
+        auroraTint.addColorStop(0, `rgba(0, 245, 212, ${(0.055 * auroraWeight).toFixed(3)})`);
+        auroraTint.addColorStop(0.55, `rgba(162, 155, 254, ${(0.03 * auroraWeight).toFixed(3)})`);
+        auroraTint.addColorStop(1, 'rgba(12, 24, 48, 0)');
+        ctx.fillStyle = auroraTint;
+        ctx.fillRect(0, 0, viewportW, viewportH);
+
+        auroraMotes.forEach(m => {
+          m.phase += dt * 1.65;
+          m.y += m.speedY * dt;
+          m.x += Math.sin(m.phase + m.drift) * 0.009 * dt;
+          if (m.y < -0.04) m.y = 1.04;
+          if (m.x < -0.04) m.x = 1.04;
+          if (m.x > 1.04) m.x = -0.04;
+          const twinkle = 0.25 + (Math.sin(m.phase * 2.6) + 1) * 0.32;
+          ctx.globalAlpha = twinkle * auroraWeight;
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.arc(m.x * viewportW, m.y * viewportH, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
       // Subtle atmospheric skybox gradient overlay blending weather & time-of-day across the park
       ctx.save();
       const overlayGrad = ctx.createLinearGradient(0, 0, 0, viewportH);
       const topOverlayRgb = lerpRgb(skyTop, skyMid, 0.35);
       const botOverlayRgb = lerpRgb(skyBot, skyGlow, 0.25);
-      const overlayTopAlpha = 0.05 + 0.05 * rainWeight + 0.04 * twilightWeight;
-      const overlayBotAlpha = 0.04 + 0.05 * sunnyWeight + 0.04 * windyWeight + Math.min(0.06, skyGlowAlpha * 0.25);
+      const overlayTopAlpha = 0.05 + 0.05 * rainWeight + 0.08 * heavyRainWeight + 0.04 * twilightWeight + 0.04 * snowWeight + 0.05 * auroraWeight;
+      const overlayBotAlpha = 0.04 + 0.05 * sunnyWeight + 0.04 * windyWeight + 0.05 * snowWeight + 0.05 * auroraWeight + Math.min(0.06, skyGlowAlpha * 0.25);
       overlayGrad.addColorStop(0, rgbaStr(topOverlayRgb, overlayTopAlpha));
       overlayGrad.addColorStop(0.55, rgbaStr(skyMid, 0.02));
       overlayGrad.addColorStop(1, rgbaStr(botOverlayRgb, overlayBotAlpha));
@@ -19676,7 +21699,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             if (b.isMagic) {
               const magicAmt = Math.max(1, Math.round(b.value || 1));
               addMagicBones(magicAmt, true);
-              sfx.magicCollect();
+              sfx.magicCollect(getScreenPan(b.x));
               updateUI();
               const freshAnchor = getCurrencyPillAnchor(true);
               const overlap = floatingTexts.some(
@@ -19692,7 +21715,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               );
             } else {
               const added = addRegularBones(b.value);
-              sfx.collect();
+              sfx.collect(getScreenPan(b.x));
               updateUI();
               if (added > 0) {
                 const labelVal = Number.isInteger(added) ? added.toLocaleString() : added.toFixed(1);
@@ -19929,6 +21952,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     reportFirstFrame();
   }
 
+  if (recordWeatherExperience(getCurrentWeather().id, Date.now())) {
+    saveGame();
+  }
   syncRootBackgroundColor();
   updateUI();
   requestAnimationFrame(startFrameLoop);

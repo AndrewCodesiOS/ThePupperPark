@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   PrestigeRosterDog,
   buildPrestigedState,
+  calculateRunPrestigeBonus,
   canPrestigePark,
   canRecruitNewDog,
+  evaluatePrestigeLegacyMilestones,
   getPrestigePreview,
   getSafeMaxActiveDogs
 } from '../prestige';
@@ -31,17 +33,20 @@ function makeDog(overrides: Partial<PrestigeRosterDog> = {}): PrestigeRosterDog 
 
 function makeEndgameState(roster: PrestigeRosterDog[], overrides: Record<string, unknown> = {}) {
   return {
-    bones: 48_500_000,
+    bones: 2_500_000,
     magicBones: 9_200,
     lifetimeBones: 120_000_000,
     lifetimeMagicBones: 24_000,
+    runBonesEarned: 4_000_000,
+    runBoneCapReached: false,
     prestigeLevel: 0,
     totalPrestiges: 0,
+    prestigeBonusTotal: 0,
     parkExpanded: true,
     decorInventory: { doghouseManor: 1, fountain: 2, slide: 1 },
     placedDecorations: [{ id: 'm1', type: 'doghouseManor', gx: 0, gy: 0 }],
     tileMap: { '2,2': 'moss', '3,3': 'sand' },
-    unlockedTiles: { cobble: true, sand: true, clover: true, moss: true },
+    unlockedTiles: { cobble: true, sand: true, clover: true, moss: true, water: true },
     unlockedManorColors: { ivory: true, sage: false, rose: true, midnight: false },
     manorColor: 'rose',
     selectedMushroomColor: 'mint',
@@ -54,9 +59,9 @@ function makeEndgameState(roster: PrestigeRosterDog[], overrides: Record<string,
     hasTennisBall: true,
     hasFrisbee: true,
     hasDuck: true,
-    digPower: 15,
-    speedMultiplier: 1.8,
-    idleMultiplier: 0.3,
+    digPower: 10,
+    speedMultiplier: 1.4,
+    idleMultiplier: 0.2,
     freshBallUntil: 9999999999999,
     kongTimer: 45,
     kongStacks: 2,
@@ -88,19 +93,115 @@ function runPrestige(prevState: ReturnType<typeof makeEndgameState>) {
   });
 }
 
-describe('Park Prestige Eligibility & State Transition', () => {
+describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', () => {
   it('requires BOTH Grand Doghouse Manor and Park Expansion (8x8) to prestige', () => {
     const base = makeEndgameState([makeDog()]);
 
     expect(canPrestigePark({ ...base, parkExpanded: false }).canPrestige).toBe(false);
     expect(canPrestigePark({ ...base, decorInventory: { doghouseManor: 0 }, placedDecorations: [] }).canPrestige).toBe(false);
 
-    // Manor in inventory (unplaced) + Expansion still counts as owning Manor
     expect(
       canPrestigePark({ ...base, decorInventory: { doghouseManor: 1 }, placedDecorations: [], parkExpanded: true }).canPrestige
     ).toBe(true);
 
     expect(() => runPrestige(makeEndgameState([makeDog()], { parkExpanded: false }))).toThrow();
+  });
+
+  it('awards +5% base with 0/5 Legacy milestones, +11% with 3/5, and +15% with all 5/5', () => {
+    const bare = makeEndgameState([makeDog({ level: 40 })]);
+    const bareSummary = calculateRunPrestigeBonus(bare);
+    expect(bareSummary.completedCount).toBe(0);
+    expect(bareSummary.baseBonus).toBeCloseTo(0.05, 6);
+    expect(bareSummary.legacyBonus).toBeCloseTo(0, 6);
+    expect(bareSummary.totalRunBonus).toBeCloseTo(0.05, 6);
+
+    const mid = makeEndgameState(
+      [makeDog({ level: 130 }), makeDog({ level: 125 })], // 255 combined levels (1)
+      {
+        digPower: 15,
+        idleMultiplier: 0.30,
+        speedMultiplier: 1.80, // all 3 toys maxed (2)
+        runBonesEarned: 18_000_000 // 15M+ run bones (3)
+      }
+    );
+    const midSummary = calculateRunPrestigeBonus(mid);
+    expect(midSummary.completedCount).toBe(3);
+    expect(midSummary.legacyBonus).toBeCloseTo(0.06, 6);
+    expect(midSummary.totalRunBonus).toBeCloseTo(0.11, 6);
+
+    const maxed = makeEndgameState(
+      [makeDog({ level: 150 }), makeDog({ level: 110 })],
+      {
+        digPower: 15,
+        idleMultiplier: 0.30,
+        speedMultiplier: 1.80,
+        placedDecorations: Array.from({ length: 10 }, (_, idx) => ({
+          id: `d_${idx}`,
+          type: idx === 0 ? 'doghouseManor' : 'flowers',
+          gx: idx % 7,
+          gy: Math.floor(idx / 7)
+        })),
+        runBonesEarned: 52_000_000,
+        runBoneCapReached: true
+      }
+    );
+    const milestones = evaluatePrestigeLegacyMilestones(maxed);
+    expect(milestones.every(m => m.completed)).toBe(true);
+    const maxedSummary = calculateRunPrestigeBonus(maxed);
+    expect(maxedSummary.completedCount).toBe(5);
+    expect(maxedSummary.legacyBonus).toBeCloseTo(0.10, 6);
+    expect(maxedSummary.totalRunBonus).toBeCloseTo(0.15, 6);
+  });
+
+  it('accumulates prestigeBonusTotal across consecutive prestiges and resets run trackers', () => {
+    // Run 1: maxed all 5 Legacy milestones -> +15%
+    const run1End = makeEndgameState(
+      [makeDog({ isShiny: true, name: 'Nova', level: 260 })],
+      {
+        digPower: 15,
+        idleMultiplier: 0.30,
+        speedMultiplier: 1.80,
+        placedDecorations: Array.from({ length: 10 }, (_, idx) => ({
+          id: `d_${idx}`,
+          type: idx === 0 ? 'doghouseManor' : 'flowers',
+          gx: idx % 7,
+          gy: Math.floor(idx / 7)
+        })),
+        runBonesEarned: 50_000_000,
+        runBoneCapReached: true
+      }
+    );
+    const afterRun1 = runPrestige(run1End);
+    expect(afterRun1.prestigeLevel).toBe(1);
+    expect(afterRun1.prestigeBonusTotal).toBeCloseTo(0.15, 6);
+    expect(afterRun1.totalPrestigeLegacyMilestones).toBe(5);
+    expect(afterRun1.bestPrestigeLegacyMilestones).toBe(5);
+    expect(afterRun1.maxShiniesCarriedPrestige).toBe(1);
+    expect(afterRun1.runBonesEarned).toBe(0);
+    expect(afterRun1.runBoneCapReached).toBe(false);
+
+    // Run 2: quick rush with only 1 Legacy milestone (15M+ bones) -> +7% -> total 0.22
+    const run2End = makeEndgameState(
+      [...afterRun1.roster, makeDog({ isShiny: true, name: 'Comet' })],
+      {
+        prestigeLevel: afterRun1.prestigeLevel,
+        totalPrestiges: afterRun1.totalPrestiges,
+        prestigeBonusTotal: afterRun1.prestigeBonusTotal,
+        totalPrestigeLegacyMilestones: afterRun1.totalPrestigeLegacyMilestones,
+        bestPrestigeLegacyMilestones: afterRun1.bestPrestigeLegacyMilestones,
+        maxShiniesCarriedPrestige: afterRun1.maxShiniesCarriedPrestige,
+        runBonesEarned: 16_000_000,
+        runBoneCapReached: false
+      }
+    );
+    const afterRun2 = runPrestige(run2End);
+    expect(afterRun2.prestigeLevel).toBe(2);
+    expect(afterRun2.prestigeBonusTotal).toBeCloseTo(0.22, 6);
+    expect(afterRun2.totalPrestigeLegacyMilestones).toBe(6);
+    expect(afterRun2.bestPrestigeLegacyMilestones).toBe(5);
+    expect(afterRun2.maxShiniesCarriedPrestige).toBe(2);
+    expect(afterRun2.runBonesEarned).toBe(0);
+    expect(afterRun2.runBoneCapReached).toBe(false);
   });
 
   it('gives a fresh Level 1 starter Aussie Biscuit when player has 0 Shiny Dogs', () => {
@@ -180,7 +281,6 @@ describe('Park Prestige Eligibility & State Transition', () => {
     expect(next.roster).toHaveLength(8);
     expect(next.roster.every(d => d.isShiny && d.level === 1)).toBe(true);
 
-    // Safe max active cap preserves all 8, while recruiting new pups stays locked until 8x8 re-unlocks
     expect(getSafeMaxActiveDogs(next.parkExpanded, next.roster.length)).toBe(8);
     expect(canRecruitNewDog(next.parkExpanded, next.roster.length)).toBe(false);
     expect(canRecruitNewDog(true, 7)).toBe(true);
@@ -190,7 +290,6 @@ describe('Park Prestige Eligibility & State Transition', () => {
     const prev = makeEndgameState([makeDog({ isShiny: true, name: 'Nova' })]);
     const next = runPrestige(prev);
 
-    // Kept permanently
     expect(next.perks).toEqual(prev.perks);
     expect(next.claimedAchievements).toEqual(prev.claimedAchievements);
     expect(next.unlockedTiles).toEqual(prev.unlockedTiles);
@@ -202,9 +301,10 @@ describe('Park Prestige Eligibility & State Transition', () => {
     expect(next.checkInStreak).toBe(7);
     expect(next.bestCheckInStreak).toBe(12);
 
-    // Reset for new run
     expect(next.bones).toBe(0);
     expect(next.magicBones).toBe(0);
+    expect(next.runBonesEarned).toBe(0);
+    expect(next.runBoneCapReached).toBe(false);
     expect(next.parkExpanded).toBe(false);
     expect(next.placedDecorations).toEqual([]);
     expect(next.decorInventory.doghouseManor).toBe(0);
@@ -221,21 +321,34 @@ describe('Park Prestige Eligibility & State Transition', () => {
     expect(next.costs.aussie).toBe(25);
   });
 
-  it('computes accurate before-and-after Prestige preview summary', () => {
-    const prev = makeEndgameState([
-      makeDog({ id: 's1', isShiny: true, name: 'Comet', breed: 'aussie' }),
-      makeDog({ id: 'n1', isShiny: false, name: 'Buddy', breed: 'corgi' })
-    ], { prestigeLevel: 2 });
+  it('computes accurate before-and-after Hybrid Prestige preview summary', () => {
+    const prev = makeEndgameState(
+      [
+        makeDog({ id: 's1', isShiny: true, name: 'Comet', breed: 'aussie', level: 130 }),
+        makeDog({ id: 'n1', isShiny: false, name: 'Buddy', breed: 'corgi', level: 130 })
+      ],
+      {
+        prestigeLevel: 2,
+        prestigeBonusTotal: 0.24,
+        runBonesEarned: 20_000_000 // +2% pack levels + +2% 15M run bones -> +9% this run -> 0.33 total
+      }
+    );
 
     const preview = getPrestigePreview(prev);
     expect(preview.currentLevel).toBe(2);
     expect(preview.nextLevel).toBe(3);
+    expect(preview.currentBonusTotal).toBeCloseTo(0.24, 6);
+    expect(preview.runBonus.completedCount).toBe(2);
+    expect(preview.runBonus.totalRunBonus).toBeCloseTo(0.09, 6);
+    expect(preview.nextBonusTotal).toBeCloseTo(0.33, 6);
     expect(preview.eligibility.canPrestige).toBe(true);
     expect(preview.shinyDogsToKeep).toHaveLength(1);
     expect(preview.willReceiveStarterPup).toBe(false);
     expect(preview.currentBonuses.boneCap).toBe(100_000_000);
     expect(preview.nextBonuses.boneCap).toBe(125_000_000);
-    expect(preview.nextBonuses.boneMult).toBeCloseTo(1.75, 6);
-    expect(preview.nextBonuses.magicMult).toBeCloseTo(1.45, 6);
+    expect(preview.currentBonuses.boneMult).toBeCloseTo(1.24, 6);
+    expect(preview.nextBonuses.boneMult).toBeCloseTo(1.33, 6);
+    expect(preview.nextBonuses.magicMult).toBeCloseTo(1.33, 6);
+    expect(preview.nextBonuses.shinyBoost).toBeCloseTo(1.33, 6);
   });
 });

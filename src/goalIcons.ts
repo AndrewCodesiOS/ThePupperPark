@@ -41,7 +41,16 @@ export type GoalIconId =
   | 'dice'
   | 'paintBrush'
   | 'level500Crest'
-  | 'level1000Crest';
+  | 'level1000Crest'
+  | 'treatFeast'
+  | 'weatherWind'
+  | 'weatherRain'
+  | 'weatherStorm'
+  | 'weatherTwilight'
+  | 'weatherSnow'
+  | 'weatherAurora'
+  | 'weatherSpectrum'
+  | 'prestigeStar';
 
 import { HUD_BONE_PRESETS, drawHudStyleBone, uiIconHtml } from './uiIcons';
 
@@ -1632,6 +1641,403 @@ function drawGoalIconArt(ctx: CanvasRenderingContext2D, id: GoalIconId): void {
       ctx.fillText('1000', 32, 35);
       drawSparkle(ctx, 13, 15, 4.8, '#ffffff', 0.98);
       drawSparkle(ctx, 51, 15, 4.8, '#fff9c4', 0.98);
+      break;
+    }
+
+    case 'treatFeast': {
+      drawAura(ctx, 'rgba(255, 198, 108, 0.44)', 'rgba(255, 148, 88, 0)');
+      // Golden serving platter
+      const platter = ctx.createLinearGradient(10, 39, 54, 52);
+      platter.addColorStop(0, '#fff4b8');
+      platter.addColorStop(0.5, '#ffd052');
+      platter.addColorStop(1, '#c97512');
+      ctx.fillStyle = platter;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(32, 44, 21, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Stacked gourmet biscuits & feast bone
+      drawHudStyleBone(ctx, { x: 25, y: 34, width: 29, rot: -0.35, ...HUD_BONE_PRESETS.biscuit });
+      drawHudStyleBone(ctx, { x: 38, y: 33, width: 30, rot: 0.32, ...HUD_BONE_PRESETS.regular });
+      drawHudStyleBone(ctx, { x: 32, y: 24, width: 31, rot: -0.08, ...HUD_BONE_PRESETS.magic });
+
+      // Festive garnish sparkles
+      drawSparkle(ctx, 14, 18, 4.8, '#fff8c9', 0.96);
+      drawSparkle(ctx, 50, 17, 5.2, '#ffeaa7', 0.96);
+      drawSparkle(ctx, 32, 11, 4.0, '#ffffff', 0.92);
+      break;
+    }
+
+    case 'weatherWind': {
+      drawAura(ctx, 'rgba(130, 236, 224, 0.36)', 'rgba(130, 236, 224, 0)');
+      // Swirling breeze ribbons
+      ctx.lineCap = 'round';
+      const drawSwirl = (y: number, len: number, curlR: number, curlUp: boolean, col: string): void => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6.2;
+        ctx.beginPath();
+        ctx.moveTo(11, y);
+        ctx.lineTo(11 + len, y);
+        if (curlUp) {
+          ctx.arc(11 + len, y - curlR, curlR, Math.PI * 0.5, -Math.PI * 0.85, true);
+        } else {
+          ctx.arc(11 + len, y + curlR, curlR, -Math.PI * 0.5, Math.PI * 0.85, false);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      };
+      drawSwirl(24, 29, 6.2, true, '#a6fff2');
+      drawSwirl(34, 34, 6.5, false, '#74b9ff');
+      drawSwirl(43, 21, 5.0, false, '#dff9fb');
+
+      // Drifting golden-emerald leaves
+      const drawLeaf = (lx: number, ly: number, rot: number, fill: string): void => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(rot);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.quadraticCurveTo(0, -5.5, 7, 0);
+        ctx.quadraticCurveTo(0, 5.5, -7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawLeaf(46, 15, -0.45, '#55efc4');
+      drawLeaf(17, 15, 0.35, '#ffeaa7');
+      drawLeaf(49, 48, 0.4, '#fdcb6e');
+      break;
+    }
+
+    case 'weatherRain': {
+      drawAura(ctx, 'rgba(116, 185, 255, 0.38)', 'rgba(116, 185, 255, 0)');
+      // Soft raincloud
+      const cloudGrad = ctx.createLinearGradient(14, 12, 50, 34);
+      cloudGrad.addColorStop(0, '#eef7ff');
+      cloudGrad.addColorStop(0.6, '#b7d7f7');
+      cloudGrad.addColorStop(1, '#7ea8d8');
+      ctx.fillStyle = cloudGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(18, 34);
+      ctx.arc(20, 27, 8, Math.PI * 0.5, Math.PI * 1.45);
+      ctx.arc(31, 21, 10.5, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.arc(44, 26, 8.2, Math.PI * 1.4, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gentle falling raindrops
+      const drops: Array<[number, number]> = [
+        [20, 44],
+        [32, 47],
+        [44, 43]
+      ];
+      for (const [dx, dy] of drops) {
+        ctx.fillStyle = '#74d7ff';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 7);
+        ctx.bezierCurveTo(dx + 5.5, dy - 1, dx + 5, dy + 6, dx, dy + 6);
+        ctx.bezierCurveTo(dx - 5, dy + 6, dx - 5.5, dy - 1, dx, dy - 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      drawSparkle(ctx, 49, 15, 4.0, '#dff6ff', 0.92);
+      break;
+    }
+
+    case 'weatherStorm': {
+      drawAura(ctx, 'rgba(120, 148, 255, 0.42)', 'rgba(255, 214, 70, 0)');
+      // Deep thundercloud
+      const stormGrad = ctx.createLinearGradient(14, 11, 50, 34);
+      stormGrad.addColorStop(0, '#96a7cf');
+      stormGrad.addColorStop(0.55, '#596a99');
+      stormGrad.addColorStop(1, '#36416b');
+      ctx.fillStyle = stormGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(17, 33);
+      ctx.arc(19, 26, 8, Math.PI * 0.5, Math.PI * 1.45);
+      ctx.arc(31, 20, 10.8, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.arc(44, 25, 8.2, Math.PI * 1.4, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Slanted rain streaks
+      ctx.strokeStyle = '#74d7ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(18, 38);
+      ctx.lineTo(14, 48);
+      ctx.moveTo(46, 38);
+      ctx.lineTo(42, 48);
+      ctx.stroke();
+
+      // Golden lightning bolt
+      const boltGrad = ctx.createLinearGradient(26, 28, 39, 54);
+      boltGrad.addColorStop(0, '#fff9c4');
+      boltGrad.addColorStop(0.5, '#ffd43b');
+      boltGrad.addColorStop(1, '#f08c00');
+      ctx.fillStyle = boltGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(35, 27);
+      ctx.lineTo(25, 41);
+      ctx.lineTo(31.5, 41);
+      ctx.lineTo(28, 54);
+      ctx.lineTo(40, 38);
+      ctx.lineTo(33.5, 38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'weatherTwilight': {
+      drawAura(ctx, 'rgba(155, 118, 255, 0.42)', 'rgba(80, 62, 168, 0)');
+      // Crescent moon
+      const moonGrad = ctx.createLinearGradient(16, 14, 44, 48);
+      moonGrad.addColorStop(0, '#fff9c4');
+      moonGrad.addColorStop(0.6, '#ffe066');
+      moonGrad.addColorStop(1, '#f0a52b');
+      ctx.fillStyle = moonGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(30, 32, 16.5, 0.35 * Math.PI, 1.65 * Math.PI, false);
+      ctx.quadraticCurveTo(25, 32, 30 + Math.cos(0.35 * Math.PI) * 16.5, 32 + Math.sin(0.35 * Math.PI) * 16.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm firefly glows & evening stars
+      drawSparkle(ctx, 45, 20, 5.2, '#fff8c9', 0.98);
+      drawSparkle(ctx, 48, 36, 4.2, '#ffe066', 0.95);
+      drawSparkle(ctx, 39, 46, 3.6, '#b8f7ff', 0.9);
+      ctx.fillStyle = '#ffeaa7';
+      ctx.beginPath();
+      ctx.arc(41, 29, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'weatherSnow': {
+      drawAura(ctx, 'rgba(165, 232, 255, 0.44)', 'rgba(108, 172, 240, 0)');
+      // Six-armed crystal snowflake
+      ctx.save();
+      ctx.translate(32, 32);
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 3);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 5.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -19);
+        ctx.moveTo(0, -11);
+        ctx.lineTo(-5.5, -15.5);
+        ctx.moveTo(0, -11);
+        ctx.lineTo(5.5, -15.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e8fbff';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#9be8ff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      drawSparkle(ctx, 14, 15, 4.2, '#ffffff', 0.95);
+      drawSparkle(ctx, 50, 48, 4.0, '#c8f5ff', 0.92);
+      break;
+    }
+
+    case 'weatherAurora': {
+      drawAura(ctx, 'rgba(92, 245, 206, 0.46)', 'rgba(148, 92, 255, 0)');
+      // Starlit night disc
+      const sky = ctx.createLinearGradient(12, 12, 52, 52);
+      sky.addColorStop(0, '#141e46');
+      sky.addColorStop(0.55, '#1d2d66');
+      sky.addColorStop(1, '#2b1b5a');
+      ctx.fillStyle = sky;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.arc(32, 32, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clip interior for flowing aurora ribbons
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(32, 32, 18.6, 0, Math.PI * 2);
+      ctx.clip();
+
+      const ribbon1 = ctx.createLinearGradient(12, 28, 52, 22);
+      ribbon1.addColorStop(0, '#4ef8c8');
+      ribbon1.addColorStop(0.5, '#59d2fe');
+      ribbon1.addColorStop(1, '#b66dff');
+      ctx.strokeStyle = ribbon1;
+      ctx.lineWidth = 7.5;
+      ctx.beginPath();
+      ctx.moveTo(10, 35);
+      ctx.bezierCurveTo(22, 16, 38, 36, 54, 18);
+      ctx.stroke();
+
+      const ribbon2 = ctx.createLinearGradient(12, 42, 52, 30);
+      ribbon2.addColorStop(0, 'rgba(255, 132, 214, 0.9)');
+      ribbon2.addColorStop(0.5, 'rgba(110, 255, 212, 0.95)');
+      ribbon2.addColorStop(1, 'rgba(128, 178, 255, 0.9)');
+      ctx.strokeStyle = ribbon2;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(10, 42);
+      ctx.bezierCurveTo(26, 26, 39, 44, 54, 28);
+      ctx.stroke();
+
+      // Tiny silhouette hill at base
+      ctx.fillStyle = '#12122b';
+      ctx.beginPath();
+      ctx.ellipse(32, 51, 22, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Re-stroke crisp ring
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(32, 32, 20, 0, Math.PI * 2);
+      ctx.stroke();
+
+      drawSparkle(ctx, 21, 18, 4.0, '#ffffff', 0.98);
+      drawSparkle(ctx, 48, 15, 4.8, '#8effe3', 0.98);
+      break;
+    }
+
+    case 'weatherSpectrum': {
+      drawAura(ctx, 'rgba(130, 232, 255, 0.42)', 'rgba(255, 214, 112, 0)');
+      // Four-quadrant weather medallion (Sun, Rain, Snow, Aurora)
+      const cx = 32;
+      const cy = 32;
+      const r = 19;
+      const quads: Array<[number, number, string]> = [
+        [-Math.PI, -Math.PI * 0.5, '#ffd452'],     // Sun
+        [-Math.PI * 0.5, 0, '#74b9ff'],            // Rain
+        [0, Math.PI * 0.5, '#c7f4ff'],             // Snow
+        [Math.PI * 0.5, Math.PI, '#7efce0']        // Aurora
+      ];
+      for (const [a0, a1, col] of quads) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy);
+      ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx, cy + r);
+      ctx.stroke();
+
+      // Golden center compass star
+      ctx.fillStyle = '#fff9d6';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 - Math.PI / 2;
+        const rad = i % 2 === 0 ? 10.5 : 4.2;
+        const px = cx + Math.cos(ang) * rad;
+        const py = cy + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      drawSparkle(ctx, 50, 14, 4.6, '#fff8c9', 0.96);
+      break;
+    }
+
+    case 'prestigeStar': {
+      drawAura(ctx, 'rgba(255, 224, 102, 0.5)', 'rgba(155, 89, 246, 0)');
+      // Royal violet ribbon tails
+      ctx.fillStyle = '#7c3aed';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(22, 39);
+      ctx.lineTo(15, 55);
+      ctx.lineTo(24, 51);
+      ctx.lineTo(29, 55);
+      ctx.lineTo(29, 39);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(42, 39);
+      ctx.lineTo(49, 55);
+      ctx.lineTo(40, 51);
+      ctx.lineTo(35, 55);
+      ctx.lineTo(35, 39);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Radiant 5-point Star Park emblem
+      const starGrad = ctx.createLinearGradient(14, 10, 50, 48);
+      starGrad.addColorStop(0, '#fffbe0');
+      starGrad.addColorStop(0.45, '#ffd43b');
+      starGrad.addColorStop(1, '#d97706');
+      ctx.fillStyle = starGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = (i * Math.PI) / 5 - Math.PI / 2;
+        const rad = i % 2 === 0 ? 20 : 9.2;
+        const px = 32 + Math.cos(ang) * rad;
+        const py = 29 + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      drawPawPrint(ctx, 32, 30.5, 0.42, '#fffdf0', '#7c430c');
+      drawSparkle(ctx, 13, 14, 4.8, '#ffffff', 0.96);
+      drawSparkle(ctx, 51, 15, 4.6, '#fff8c9', 0.96);
       break;
     }
   }

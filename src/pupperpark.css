@@ -300,6 +300,22 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   color: #dcd6ff;
 }
 
+.weather-chip-btn.weather-snow {
+  border-color: rgba(186, 230, 253, 0.68);
+  color: #e0f2fe;
+}
+
+.weather-chip-btn.weather-heavyRain {
+  border-color: rgba(140, 165, 255, 0.72);
+  color: #ffeaa7;
+}
+
+.weather-chip-btn.weather-aurora {
+  border-color: rgba(0, 245, 212, 0.78);
+  color: #7efce0;
+  box-shadow: 0 0 14px rgba(0, 245, 212, 0.24), inset 0 0 10px rgba(162, 155, 254, 0.16);
+}
+
 .mood-chip-btn.mood-cozy {
   border-color: rgba(162, 155, 254, 0.5);
   color: #dcd6ff;
@@ -751,6 +767,51 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .tile-paint-done-btn:active {
   transform: scale(0.95);
+}
+
+.tile-paint-water-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #a8ecff;
+  background: rgba(29, 155, 214, 0.24);
+  border: 1px solid rgba(116, 215, 255, 0.45);
+  border-radius: 10px;
+  padding: 4px 8px;
+  min-height: 28px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-paint-water-count.at-limit {
+  color: #ffeaa7;
+  background: rgba(253, 203, 110, 0.22);
+  border-color: rgba(253, 203, 110, 0.62);
+}
+
+.tile-paint-hint {
+  position: fixed;
+  top: max(128px, calc(env(safe-area-inset-top) + 116px));
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 28px);
+  background: rgba(34, 22, 54, 0.94);
+  border: 1.5px solid rgba(255, 118, 117, 0.72);
+  color: #ffe6e6;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 13px;
+  border-radius: 12px;
+  z-index: 49;
+  text-align: center;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+  pointer-events: none;
 }
 
 /* Responsive HUD Breakpoints (after all base HUD & toolbar rules) */
@@ -3330,6 +3391,13 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
     linear-gradient(135deg, #6e9a49 0%, #557f38 52%, #3f6429 100%);
 }
 
+.swatch-water {
+  background:
+    radial-gradient(ellipse at 32% 30%, rgba(224, 250, 255, 0.72) 0 14%, transparent 24%),
+    radial-gradient(ellipse at 70% 66%, rgba(165, 240, 255, 0.52) 0 18%, transparent 28%),
+    linear-gradient(135deg, #3ecaf4 0%, #1d96cf 54%, #126aa4 100%);
+}
+
 /* Treasures Gallery, Sets & Tap-to-Inspect Lightbox */
 .treasure-overview-card {
   border-color: rgba(255, 209, 102, 0.42);
@@ -4701,11 +4769,20 @@ html.pwa-resuming .pwa-snapshot-cover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
 }
 
 .fav-star-btn .pp-icon,
 .reroll-dice-btn .pp-icon {
   vertical-align: middle;
+}
+
+.reroll-dice-btn .reroll-dice-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
 }
 
 .offline-highlight > div {
@@ -5015,6 +5092,77 @@ html.pwa-resuming .pwa-snapshot-cover {
   color: #fab1a0;
 }
 
+.prestige-legacy-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 234, 167, 0.14);
+}
+
+.prestige-legacy-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prestige-legacy-title {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+}
+
+.prestige-legacy-total {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+}
+
+.prestige-legacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prestige-legacy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(13, 11, 26, 0.34);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.prestige-legacy-label {
+  color: #dbe4f3;
+  font-weight: 600;
+}
+
+.prestige-legacy-progress {
+  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.prestige-legacy-row.is-done {
+  background: rgba(85, 239, 196, 0.08);
+}
+
+.prestige-legacy-row.is-done .prestige-legacy-progress {
+  color: #55efc4;
+}
+
 .prestige-next-preview {
   font-size: 0.8rem;
   font-weight: 600;
@@ -5023,68 +5171,103 @@ html.pwa-resuming .pwa-snapshot-cover {
   line-height: 1.4;
 }
 
-.prestige-modal-window {
-  width: min(94vw, 460px);
-  max-height: 90dvh;
-  overflow-y: auto;
+.modal-window.prestige-modal-window {
+  width: min(94vw, 840px);
+  max-height: min(92dvh, 100%);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px;
+  overflow: hidden;
+  padding: 16px 18px 14px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(255, 234, 167, 0.34);
+  background: linear-gradient(180deg, var(--bg-elevated) 0%, var(--bg-deep) 100%);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.74);
+  pointer-events: auto;
 }
 
 .prestige-modal-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.prestige-modal-head-copy {
+  min-width: 0;
 }
 
 .prestige-modal-title {
   margin: 0;
   font-family: 'Outfit', system-ui, -apple-system, sans-serif;
-  font-size: 1.25rem;
+  font-size: 1.18rem;
   font-weight: 800;
   color: #ffeaa7;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .prestige-modal-sub {
-  margin: 3px 0 0;
-  font-size: 0.82rem;
+  margin: 2px 0 0;
+  font-size: 0.8rem;
   color: #cbd5e1;
+  line-height: 1.3;
+}
+
+.prestige-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: 1.06fr 1fr;
+  gap: 14px;
+  padding: 12px 0;
+  align-items: start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 234, 167, 0.32) transparent;
+}
+
+.prestige-modal-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .prestige-compare-table {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 2px;
+  padding: 8px 11px;
   border-radius: 12px;
-  background: rgba(13, 11, 26, 0.48);
+  background: rgba(13, 11, 26, 0.5);
   border: 1px solid rgba(255, 234, 167, 0.22);
 }
 
 .prestige-compare-row {
   display: grid;
-  grid-template-columns: 1.5fr 0.75fr 0.75fr;
+  grid-template-columns: 1.55fr 0.72fr 0.82fr;
   align-items: center;
   gap: 8px;
-  padding: 5px 0;
-  font-size: 0.84rem;
+  padding: 4px 0;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .prestige-compare-row:last-child {
   border-bottom: none;
+  padding-bottom: 0;
 }
 
 .prestige-compare-head {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   color: #94a3b8;
   padding-top: 0;
 }
@@ -5092,21 +5275,49 @@ html.pwa-resuming .pwa-snapshot-cover {
 .prestige-compare-row > :nth-child(2),
 .prestige-compare-row > :nth-child(3) {
   text-align: right;
+  white-space: nowrap;
 }
 
 .prestige-compare-row strong.is-gain {
   color: #55efc4;
 }
 
+.prestige-modal-legacy {
+  padding-top: 0;
+  border-top: none;
+  gap: 5px;
+}
+
+.prestige-modal-legacy .prestige-legacy-title {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+}
+
+.prestige-modal-legacy .prestige-legacy-list {
+  gap: 3px;
+}
+
+.prestige-modal-legacy .prestige-legacy-row {
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  border-radius: 7px;
+}
+
+.prestige-modal-legacy .prestige-legacy-progress {
+  font-size: 0.73rem;
+}
+
 .prestige-shiny-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .prestige-section-heading {
   font-family: 'Outfit', system-ui, -apple-system, sans-serif;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 800;
   color: #ffeaa7;
 }
@@ -5114,13 +5325,17 @@ html.pwa-resuming .pwa-snapshot-cover {
 .prestige-shiny-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 11px;
+  gap: 4px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 8px 10px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
+  line-height: 1.35;
   color: #e2e8f0;
+  scrollbar-width: thin;
 }
 
 .prestige-shiny-item {
@@ -5133,19 +5348,20 @@ html.pwa-resuming .pwa-snapshot-cover {
 .prestige-shiny-meta {
   color: #ffeaa7;
   font-weight: 700;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
+  white-space: nowrap;
 }
 
 .prestige-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .prestige-summary-col {
-  padding: 10px 11px;
+  padding: 9px 10px;
   border-radius: 10px;
-  background: rgba(13, 11, 26, 0.42);
+  background: rgba(13, 11, 26, 0.44);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -5159,11 +5375,9 @@ html.pwa-resuming .pwa-snapshot-cover {
 
 .prestige-summary-title {
   font-family: 'Outfit', system-ui, -apple-system, sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .prestige-summary-col.is-kept .prestige-summary-title {
@@ -5176,37 +5390,53 @@ html.pwa-resuming .pwa-snapshot-cover {
 
 .prestige-summary-col ul {
   margin: 0;
-  padding-left: 15px;
+  padding-left: 14px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 0.76rem;
-  line-height: 1.35;
+  gap: 3px;
+  font-size: 0.73rem;
+  line-height: 1.3;
   color: #cbd5e1;
 }
 
 .prestige-modal-actions {
   display: flex;
   gap: 10px;
-  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
 }
 
 .prestige-cancel-btn {
   flex: 1;
-  min-height: 46px;
+  min-height: 44px;
   background: rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
 }
 
 .prestige-confirm-btn {
-  flex: 1.4;
-  min-height: 46px;
+  flex: 1.45;
+  min-height: 44px;
   background: linear-gradient(135deg, #f39c12 0%, #ffeaa7 100%);
   color: #1f142e;
+  white-space: nowrap;
 }
 
 .prestige-confirm-btn .btn-name {
   color: #1f142e;
   font-weight: 800;
+}
+
+@media (max-width: 720px) {
+  .modal-window.prestige-modal-window {
+    width: min(95vw, 460px);
+    padding: 14px 14px 12px;
+  }
+  .prestige-modal-body {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px 0;
+  }
 }
 
 @media (max-width: 520px) {

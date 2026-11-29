@@ -1,6 +1,6 @@
 import type { GoalIconId } from './goalIcons';
 
-export type AchievementCategory = 'bones' | 'pack' | 'park' | 'relics';
+export type AchievementCategory = 'bones' | 'pack' | 'park' | 'weather' | 'prestige' | 'relics';
 
 export type AchievementFilter = 'all' | AchievementCategory;
 
@@ -26,6 +26,9 @@ export interface GoalSnapshot {
   totalRerolls: number;
   hasMaxRollPup: boolean;
   totalTreats: number;
+  totalDogTreatsServed: number;
+  uniqueTreatsGivenCount: number;
+  totalFeastsGiven: number;
   totalWhistles: number;
   toysOwnedCount: number;
   maxedToysCount: number;
@@ -53,6 +56,20 @@ export interface GoalSnapshot {
   totalDailyGoalsClaimed: number;
   totalDailyBonusesClaimed: number;
   prestigeLevel: number;
+  prestigeBonusPercent: number;
+  totalPrestigeLegacyMilestones: number;
+  bestPrestigeLegacyMilestones: number;
+  maxShiniesCarriedPrestige: number;
+  weathersSeenCount: number;
+  seenWindy: boolean;
+  seenRain: boolean;
+  seenHeavyRain: boolean;
+  seenTwilight: boolean;
+  seenSnow: boolean;
+  seenAurora: boolean;
+  auroraNightsVisitedCount: number;
+  totalRainDigs: number;
+  auroraShiniesFound: number;
 }
 
 export interface AchievementDef {
@@ -108,6 +125,8 @@ export const ACHIEVEMENT_CATEGORIES: Array<{ id: AchievementFilter; label: strin
   { id: 'bones', label: 'Bones' },
   { id: 'pack', label: 'Pack' },
   { id: 'park', label: 'Park' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'prestige', label: 'Prestige' },
   { id: 'relics', label: 'Relics' }
 ];
 
@@ -620,8 +639,179 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => (s.hasMaxRollPup ? 1 : 0)
   },
 
+  {
+    id: 'ach_treats_15',
+    category: 'pack',
+    icon: 'treat',
+    title: 'Treat Dispenser',
+    desc: 'Give 15 treats (Happy Snaps or shop treats) to your pack.',
+    target: 15,
+    rewardMagic: 15,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_75',
+    category: 'pack',
+    icon: 'treat',
+    title: 'Gourmet Chef',
+    desc: 'Give 75 treats to your pack.',
+    target: 75,
+    rewardMagic: 35,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_250',
+    category: 'pack',
+    icon: 'treat',
+    title: 'Five-Star Bakery',
+    desc: 'Give 250 treats to your pack.',
+    target: 250,
+    rewardMagic: 70,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_500',
+    category: 'pack',
+    icon: 'treat',
+    title: 'Biscuit Baron',
+    desc: 'Give 500 treats to your pack.',
+    target: 500,
+    rewardMagic: 100,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_1000',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Grand Patisserie',
+    desc: 'Give 1,000 treats to your pack.',
+    target: 1000,
+    rewardMagic: 150,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_2500',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Legendary Treat Master',
+    desc: 'Give 2,500 treats to your pack.',
+    target: 2500,
+    rewardMagic: 250,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_treats_5000',
+    category: 'pack',
+    icon: 'crown',
+    title: 'Infinite Snack Jar',
+    desc: 'Give 5,000 treats to your pack.',
+    target: 5000,
+    rewardMagic: 350,
+    getValue: s => Math.floor(s.totalTreats)
+  },
+  {
+    id: 'ach_dog_treats_100',
+    category: 'pack',
+    icon: 'treat',
+    title: 'Happy Tummies',
+    desc: 'Serve 100 individual treats directly to pups across your pack.',
+    target: 100,
+    rewardMagic: 25,
+    getValue: s => Math.floor(s.totalDogTreatsServed)
+  },
+  {
+    id: 'ach_dog_treats_1000',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Spoiled Rotten',
+    desc: 'Serve 1,000 individual treats directly to pups across your pack.',
+    target: 1000,
+    rewardMagic: 85,
+    getValue: s => Math.floor(s.totalDogTreatsServed)
+  },
+  {
+    id: 'ach_dog_treats_5000',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Banquet of Good Pups',
+    desc: 'Serve 5,000 individual treats directly to pups across your pack.',
+    target: 5000,
+    rewardMagic: 175,
+    getValue: s => Math.floor(s.totalDogTreatsServed)
+  },
+  {
+    id: 'ach_treats_all_types',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Tasting Menu',
+    desc: 'Treat your pack to all 6 varieties (Happy Snaps, Pup Cups, XP Biscuits, PB Kongs, Jumbo Meaty Bones, and Bacon Chew Stick).',
+    target: 6,
+    rewardMagic: 45,
+    getValue: s => Math.floor(s.uniqueTreatsGivenCount)
+  },
+  {
+    id: 'ach_treats_feast_25',
+    category: 'pack',
+    icon: 'treatFeast',
+    title: 'Feast Host',
+    desc: 'Serve 25 Jumbo Meaty Bones feasts to your pack.',
+    target: 25,
+    rewardMagic: 60,
+    getValue: s => Math.floor(s.totalFeastsGiven)
+  },
+  {
+    id: 'ach_mood_joyful',
+    category: 'pack',
+    icon: 'happyMood',
+    title: 'Joyful Pack',
+    desc: 'Raise Pack Happiness to Joyful (70%+).',
+    target: 1,
+    rewardMagic: 15,
+    getValue: s => (s.everJoyful ? 1 : 0)
+  },
+  {
+    id: 'ach_mood_ecstatic',
+    category: 'pack',
+    icon: 'ecstaticMood',
+    title: 'Pure Ecstasy',
+    desc: 'Decorate your park and reach Ecstatic (90%+) Pack Happiness.',
+    target: 1,
+    rewardMagic: 60,
+    getValue: s => (s.everEcstatic ? 1 : 0)
+  },
+  {
+    id: 'ach_whistles_10',
+    category: 'pack',
+    icon: 'whistle',
+    title: 'Come Here, Pups!',
+    desc: 'Call your pack together 10 times with the Whistle.',
+    target: 10,
+    rewardMagic: 10,
+    getValue: s => Math.floor(s.totalWhistles)
+  },
+  {
+    id: 'ach_whistles_50',
+    category: 'pack',
+    icon: 'whistle',
+    title: 'Whistle Virtuoso',
+    desc: 'Call your pack together 50 times with the Whistle.',
+    target: 50,
+    rewardMagic: 25,
+    getValue: s => Math.floor(s.totalWhistles)
+  },
+  {
+    id: 'ach_whistles_250',
+    category: 'pack',
+    icon: 'whistle',
+    title: 'Chorus of Barks',
+    desc: 'Call your pack together 250 times with the Whistle.',
+    target: 250,
+    rewardMagic: 55,
+    getValue: s => Math.floor(s.totalWhistles)
+  },
+
   // ════════════════════════════════════════════════════════════════
-  // ── Park, Decor, Toys & Mood (25) ──
+  // ── Park, Toys, Decor & Visits (30) ──
   // ════════════════════════════════════════════════════════════════
   {
     id: 'ach_toy_1',
@@ -672,86 +862,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 5,
     rewardMagic: 35,
     getValue: s => Math.floor(s.totalFreshToyBoosts)
-  },
-  {
-    id: 'ach_treats_15',
-    category: 'park',
-    icon: 'treat',
-    title: 'Treat Dispenser',
-    desc: 'Give 15 treats (Happy Snaps or shop treats) to your pack.',
-    target: 15,
-    rewardMagic: 15,
-    getValue: s => Math.floor(s.totalTreats)
-  },
-  {
-    id: 'ach_treats_75',
-    category: 'park',
-    icon: 'treat',
-    title: 'Gourmet Chef',
-    desc: 'Give 75 treats to your pack.',
-    target: 75,
-    rewardMagic: 35,
-    getValue: s => Math.floor(s.totalTreats)
-  },
-  {
-    id: 'ach_treats_250',
-    category: 'park',
-    icon: 'treat',
-    title: 'Five-Star Bakery',
-    desc: 'Give 250 treats to your pack.',
-    target: 250,
-    rewardMagic: 70,
-    getValue: s => Math.floor(s.totalTreats)
-  },
-  {
-    id: 'ach_mood_joyful',
-    category: 'park',
-    icon: 'happyMood',
-    title: 'Joyful Pack',
-    desc: 'Raise Pack Happiness to Joyful (70%+).',
-    target: 1,
-    rewardMagic: 15,
-    getValue: s => (s.everJoyful ? 1 : 0)
-  },
-  {
-    id: 'ach_mood_ecstatic',
-    category: 'park',
-    icon: 'ecstaticMood',
-    title: 'Pure Ecstasy',
-    desc: 'Decorate your park and reach Ecstatic (90%+) Pack Happiness.',
-    target: 1,
-    rewardMagic: 60,
-    getValue: s => (s.everEcstatic ? 1 : 0)
-  },
-  {
-    id: 'ach_whistles_10',
-    category: 'park',
-    icon: 'whistle',
-    title: 'Come Here, Pups!',
-    desc: 'Call your pack together 10 times with the Whistle.',
-    target: 10,
-    rewardMagic: 10,
-    getValue: s => Math.floor(s.totalWhistles)
-  },
-  {
-    id: 'ach_whistles_50',
-    category: 'park',
-    icon: 'whistle',
-    title: 'Whistle Virtuoso',
-    desc: 'Call your pack together 50 times with the Whistle.',
-    target: 50,
-    rewardMagic: 25,
-    getValue: s => Math.floor(s.totalWhistles)
-  },
-  {
-    id: 'ach_whistles_250',
-    category: 'park',
-    icon: 'whistle',
-    title: 'Chorus of Barks',
-    desc: 'Call your pack together 250 times with the Whistle.',
-    target: 250,
-    rewardMagic: 55,
-    getValue: s => Math.floor(s.totalWhistles)
   },
   {
     id: 'ach_decor_1',
@@ -860,7 +970,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'paintBrush',
     title: 'Groundskeeper',
-    desc: 'Unlock all 4 custom Ground Tile styles (Cobble, Sand, Clover, Moss).',
+    desc: 'Unlock at least 4 custom Ground Tile styles.',
     target: 4,
     rewardMagic: 45,
     getValue: s => s.unlockedTilesCount
@@ -875,9 +985,136 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rewardMagic: 40,
     getValue: s => Math.min(1, s.unlockedManorColorsCount)
   },
+  // ════════════════════════════════════════════════════════════════
+  // ── Weather & Sky Events (12) ──
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: 'ach_weather_windy',
+    category: 'weather',
+    icon: 'weatherWind',
+    title: 'Breeze Chaser',
+    desc: 'Visit PupperPark during a Windy hour.',
+    target: 1,
+    rewardMagic: 15,
+    getValue: s => (s.seenWindy ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_rain',
+    category: 'weather',
+    icon: 'weatherRain',
+    title: 'Puddle Paws',
+    desc: 'Visit PupperPark during Gentle Rain or Heavy Rain.',
+    target: 1,
+    rewardMagic: 15,
+    getValue: s => (s.seenRain || s.seenHeavyRain ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_storm',
+    category: 'weather',
+    icon: 'weatherStorm',
+    title: 'Storm Watcher',
+    desc: 'Experience a rolling Heavy Rain thunderstorm in PupperPark.',
+    target: 1,
+    rewardMagic: 30,
+    getValue: s => (s.seenHeavyRain ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_twilight',
+    category: 'weather',
+    icon: 'weatherTwilight',
+    title: 'Firefly Evening',
+    desc: 'Spend time with your pack during Cozy Twilight.',
+    target: 1,
+    rewardMagic: 20,
+    getValue: s => (s.seenTwilight ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_snow',
+    category: 'weather',
+    icon: 'weatherSnow',
+    title: 'Winter Wonderland',
+    desc: 'Experience a Snowfall hour in PupperPark.',
+    target: 1,
+    rewardMagic: 45,
+    getValue: s => (s.seenSnow ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_aurora',
+    category: 'weather',
+    icon: 'weatherAurora',
+    title: 'Northern Lights',
+    desc: 'Witness the rare nighttime Aurora Borealis over PupperPark.',
+    target: 1,
+    rewardMagic: 75,
+    getValue: s => (s.seenAurora ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_aurora_3',
+    category: 'weather',
+    icon: 'weatherAurora',
+    title: 'Aurora Chaser',
+    desc: 'Visit PupperPark across 3 different Aurora Borealis nights.',
+    target: 3,
+    rewardMagic: 140,
+    getValue: s => Math.floor(s.auroraNightsVisitedCount)
+  },
+  {
+    id: 'ach_weather_types_4',
+    category: 'weather',
+    icon: 'weatherSpectrum',
+    title: 'All-Weather Pack',
+    desc: 'Experience 4 different weather conditions in PupperPark.',
+    target: 4,
+    rewardMagic: 35,
+    getValue: s => Math.floor(s.weathersSeenCount)
+  },
+  {
+    id: 'ach_weather_types_all',
+    category: 'weather',
+    icon: 'weatherSpectrum',
+    title: 'Skywatcher Supreme',
+    desc: 'Witness all 7 weather conditions in PupperPark.',
+    target: 7,
+    rewardMagic: 150,
+    getValue: s => Math.floor(s.weathersSeenCount)
+  },
+  {
+    id: 'ach_weather_rain_digs_100',
+    category: 'weather',
+    icon: 'weatherRain',
+    title: 'Rainy Day Diggers',
+    desc: 'Complete 100 digs during Gentle Rain or Heavy Rain.',
+    target: 100,
+    rewardMagic: 30,
+    getValue: s => Math.floor(s.totalRainDigs)
+  },
+  {
+    id: 'ach_weather_rain_digs_500',
+    category: 'weather',
+    icon: 'weatherStorm',
+    title: 'Monsoon Excavators',
+    desc: 'Complete 500 digs during Gentle Rain or Heavy Rain.',
+    target: 500,
+    rewardMagic: 75,
+    getValue: s => Math.floor(s.totalRainDigs)
+  },
+  {
+    id: 'ach_weather_aurora_shiny',
+    category: 'weather',
+    icon: 'weatherAurora',
+    title: 'Aurora Blessed',
+    desc: 'Discover a Shiny pup while Aurora Borealis shimmers overhead.',
+    target: 1,
+    rewardMagic: 150,
+    getValue: s => Math.floor(s.auroraShiniesFound)
+  },
+
+  // ════════════════════════════════════════════════════════════════
+  // ── Park Prestige & Legacy (13) ──
+  // ════════════════════════════════════════════════════════════════
   {
     id: 'ach_prestige_1',
-    category: 'park',
+    category: 'prestige',
     icon: 'starMedal',
     title: 'Star Park Founder',
     desc: 'Prestige your park for the first time after building Grand Manor and 8×8 Expansion.',
@@ -887,7 +1124,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_prestige_3',
-    category: 'park',
+    category: 'prestige',
     icon: 'ribbonMedal',
     title: 'Three-Star Estate',
     desc: 'Reach Park Prestige Rank ★ 3.',
@@ -897,17 +1134,120 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_prestige_5',
-    category: 'park',
-    icon: 'crown',
+    category: 'prestige',
+    icon: 'prestigeStar',
     title: 'Five-Star Sanctuary',
     desc: 'Reach Park Prestige Rank ★ 5.',
     target: 5,
     rewardMagic: 350,
     getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
   },
+  {
+    id: 'ach_prestige_10',
+    category: 'prestige',
+    icon: 'prestigeStar',
+    title: 'Ten-Star Dynasty',
+    desc: 'Reach Park Prestige Rank ★ 10.',
+    target: 10,
+    rewardMagic: 500,
+    getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
+  },
+  {
+    id: 'ach_prestige_20',
+    category: 'prestige',
+    icon: 'crown',
+    title: 'Eternal Star Park',
+    desc: 'Reach Park Prestige Rank ★ 20.',
+    target: 20,
+    rewardMagic: 750,
+    getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
+  },
+  {
+    id: 'ach_prestige_bonus_25',
+    category: 'prestige',
+    icon: 'prestigeStar',
+    title: 'Rising Legacy',
+    desc: 'Accumulate +25% permanent Prestige Bonus across your park runs.',
+    target: 25,
+    rewardMagic: 120,
+    format: 'percent',
+    getValue: s => Math.max(0, Math.floor(s.prestigeBonusPercent || 0))
+  },
+  {
+    id: 'ach_prestige_bonus_50',
+    category: 'prestige',
+    icon: 'prestigeStar',
+    title: 'Golden Heritage',
+    desc: 'Accumulate +50% permanent Prestige Bonus across your park runs.',
+    target: 50,
+    rewardMagic: 225,
+    format: 'percent',
+    getValue: s => Math.max(0, Math.floor(s.prestigeBonusPercent || 0))
+  },
+  {
+    id: 'ach_prestige_bonus_100',
+    category: 'prestige',
+    icon: 'crown',
+    title: 'Double-Star Legend',
+    desc: 'Accumulate +100% permanent Prestige Bonus (2.00× Star Park multiplier).',
+    target: 100,
+    rewardMagic: 400,
+    format: 'percent',
+    getValue: s => Math.max(0, Math.floor(s.prestigeBonusPercent || 0))
+  },
+  {
+    id: 'ach_prestige_legacy_5',
+    category: 'prestige',
+    icon: 'ribbonMedal',
+    title: 'Legacy Apprentice',
+    desc: 'Complete 5 total Park Legacy depth milestones across your Prestiges.',
+    target: 5,
+    rewardMagic: 140,
+    getValue: s => Math.max(0, Math.floor(s.totalPrestigeLegacyMilestones || 0))
+  },
+  {
+    id: 'ach_prestige_legacy_15',
+    category: 'prestige',
+    icon: 'prestigeStar',
+    title: 'Legacy Master',
+    desc: 'Complete 15 total Park Legacy depth milestones across your Prestiges.',
+    target: 15,
+    rewardMagic: 275,
+    getValue: s => Math.max(0, Math.floor(s.totalPrestigeLegacyMilestones || 0))
+  },
+  {
+    id: 'ach_prestige_legacy_full',
+    category: 'prestige',
+    icon: 'crown',
+    title: 'Perfect Legacy Run',
+    desc: 'Prestige with all 5 Park Legacy milestones completed in a single run (+15% max bonus).',
+    target: 5,
+    rewardMagic: 300,
+    getValue: s => Math.max(0, Math.floor(s.bestPrestigeLegacyMilestones || 0))
+  },
+  {
+    id: 'ach_prestige_carry_shiny_1',
+    category: 'prestige',
+    icon: 'shinyPup',
+    title: 'Heirloom Companion',
+    desc: 'Prestige your park while carrying at least 1 Shiny pup into the new Star Park.',
+    target: 1,
+    rewardMagic: 110,
+    getValue: s => Math.max(0, Math.floor(s.maxShiniesCarriedPrestige || 0))
+  },
+  {
+    id: 'ach_prestige_carry_shiny_4',
+    category: 'prestige',
+    icon: 'shinyPack',
+    title: 'Radiant Dynasty',
+    desc: 'Prestige your park while carrying 4 or more Shiny pups into the new Star Park.',
+    target: 4,
+    rewardMagic: 250,
+    getValue: s => Math.max(0, Math.floor(s.maxShiniesCarriedPrestige || 0))
+  },
 
   // ════════════════════════════════════════════════════════════════
-  // ── Relics & Dedication (25) ──
+  // ── Treasure Relics (12) ──
   // ════════════════════════════════════════════════════════════════
   {
     id: 'ach_relic_1',
@@ -1029,9 +1369,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rewardMagic: 100,
     getValue: s => (s.hasDiamondBowl ? 1 : 0)
   },
+  // ════════════════════════════════════════════════════════════════
+  // ── Park Visits, Check-Ins & Daily Routine (13) ──
+  // ════════════════════════════════════════════════════════════════
   {
     id: 'ach_active_15m',
-    category: 'relics',
+    category: 'park',
     icon: 'clock',
     title: 'Settling In',
     desc: 'Spend 15 active minutes hanging out with your pack.',
@@ -1042,7 +1385,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_active_60m',
-    category: 'relics',
+    category: 'park',
     icon: 'clock',
     title: 'Dedicated Caretaker',
     desc: 'Spend 60 active minutes hanging out with your pack.',
@@ -1053,7 +1396,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_active_300m',
-    category: 'relics',
+    category: 'park',
     icon: 'clock',
     title: 'Park Regular',
     desc: 'Spend 300 active minutes (5 hours) with your pack.',
@@ -1064,7 +1407,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_active_1440m',
-    category: 'relics',
+    category: 'park',
     icon: 'clock',
     title: 'Park Devotee',
     desc: 'Spend 1,440 active minutes (24 hours) with your pack.',
@@ -1075,7 +1418,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_checkins_5',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Friendly Neighbor',
     desc: 'Complete 5 park check-ins.',
@@ -1085,7 +1428,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_checkins_25',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Daily Visitor',
     desc: 'Complete 25 park check-ins.',
@@ -1095,7 +1438,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_checkins_100',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Loyal Caretaker',
     desc: 'Complete 100 park check-ins.',
@@ -1105,7 +1448,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_streak_3',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Three-Day Habit',
     desc: 'Check in to PupperPark 3 days in a row.',
@@ -1115,7 +1458,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_streak_7',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Weekly Routine',
     desc: 'Check in to PupperPark 7 days in a row.',
@@ -1125,7 +1468,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_streak_30',
-    category: 'relics',
+    category: 'park',
     icon: 'calendar',
     title: 'Park Pillar',
     desc: 'Check in to PupperPark 30 days in a row.',
@@ -1135,7 +1478,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_daily_claimed_10',
-    category: 'relics',
+    category: 'park',
     icon: 'giftChest',
     title: 'Goal Getter',
     desc: 'Claim 10 Daily Goals.',
@@ -1145,7 +1488,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_daily_claimed_50',
-    category: 'relics',
+    category: 'park',
     icon: 'giftChest',
     title: 'Task Master',
     desc: 'Claim 50 Daily Goals.',
@@ -1155,7 +1498,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_daily_bonus_7',
-    category: 'relics',
+    category: 'park',
     icon: 'giftChest',
     title: 'Perfect Week',
     desc: 'Claim the Daily Completion Bonus 7 times.',
