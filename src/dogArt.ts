@@ -347,37 +347,57 @@ interface EyeOptions {
   almond?: boolean;
 }
 
+function getColorLuminance(color: string): number {
+  const hexMatch = color.match(/^#([0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const n = parseInt(hexMatch[1], 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+  const rgbMatch = color.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (rgbMatch) {
+    return 0.299 * Number(rgbMatch[1]) + 0.587 * Number(rgbMatch[2]) + 0.114 * Number(rgbMatch[3]);
+  }
+  return 160;
+}
+
+function getContrastingLidColor(bgColor: string, lightLid = '#f6efe4', darkLid = '#1c1f26'): string {
+  return getColorLuminance(bgColor) < 92 ? lightLid : darkLid;
+}
+
 function drawDogEye(c: CanvasRenderingContext2D, x: number, y: number, opts: EyeOptions): void {
   const r = opts.radius ?? 1.65;
   const lid = opts.lidColor ?? '#1c1f26';
 
   if (opts.isSleeping && activePoseEyesAsleep) {
     c.strokeStyle = lid;
-    c.lineWidth = 1.45;
+    c.lineWidth = 1.55;
     c.lineCap = 'round';
     c.beginPath();
-    c.arc(x, y - 0.2, r * 0.95, 0.16 * Math.PI, 0.84 * Math.PI);
+    c.arc(x, y - 0.2, r * 0.98, 0.14 * Math.PI, 0.86 * Math.PI);
     c.stroke();
     return;
   }
 
   if (opts.isBlinking) {
     c.strokeStyle = lid;
-    c.lineWidth = 1.4;
+    c.lineWidth = 1.5;
     c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(x - r * 0.9, y + 0.1);
-    c.quadraticCurveTo(x, y + 0.55, x + r * 0.9, y + 0.1);
+    c.moveTo(x - r * 0.95, y + 0.1);
+    c.quadraticCurveTo(x, y + 0.65, x + r * 0.95, y + 0.1);
     c.stroke();
     return;
   }
 
   if (opts.isJoyful) {
     c.strokeStyle = lid;
-    c.lineWidth = 1.55;
+    c.lineWidth = 1.6;
     c.lineCap = 'round';
     c.beginPath();
-    c.arc(x, y + 0.65, r * 0.95, 1.15 * Math.PI, 1.85 * Math.PI);
+    c.arc(x, y + 0.65, r * 0.98, 1.14 * Math.PI, 1.86 * Math.PI);
     c.stroke();
     return;
   }
@@ -1927,7 +1947,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#4e2912',
-        lidColor: '#f4e6da',
+        lidColor: getContrastingLidColor(coatTop, '#f4e6da'),
         radius: 1.55
       });
     }, { dipAngle: 0.46, dipTy: 1.0 });
@@ -2154,7 +2174,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#583318',
-        lidColor: '#f8f9fa',
+        lidColor: getContrastingLidColor(coatTop, '#f8f9fa'),
         radius: 1.7
       });
     }, { dipTy: 4.0 });
@@ -3104,7 +3124,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#6b3b16',
-        lidColor: mahogany,
+        lidColor: getContrastingLidColor(coatTop, mahogany),
         radius: 1.7
       });
     });
@@ -3237,7 +3257,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#5c3718',
-        lidColor: fawnTop,
+        lidColor: getContrastingLidColor(earDark, chestCream),
         radius: 1.75
       });
     }, { dipAngle: 0.62, dipTx: 2.6, dipTy: 7.4, neckRx: 6.0, neckRy: 4.6 });
@@ -3355,7 +3375,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#2b1b12',
-        lidColor: coatTop,
         radius: 1.65
       });
     }, {
@@ -3516,7 +3535,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#2c1e16',
-        lidColor: coatTop,
         radius: 1.8
       });
     }, { dipAngle: 0.52, dipTx: 1.4, dipTy: 2.4, neckRx: 5.2, neckRy: 4.0 });
@@ -3633,7 +3651,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#4e2b14',
-        lidColor: coatTop,
         radius: 1.75
       });
     }, { dipAngle: 0.54, dipTx: 1.6, dipTy: 3.0, neckRx: 5.0, neckRy: 3.8 });
@@ -3753,7 +3770,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#4c2c16',
-        lidColor: tanTop,
         radius: 1.7
       });
     }, { dipAngle: 0.44, dipTx: 1.2, dipTy: -0.2, neckRx: 5.2, neckRy: 3.8 });
@@ -3864,7 +3880,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#4d2b14',
-        lidColor: fawnTop,
         radius: 1.75
       });
     }, { dipAngle: 0.56, dipTx: 2.0, dipTy: 5.4, neckRx: 5.4, neckRy: 4.2 });
@@ -4002,7 +4017,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#3c2414',
-        lidColor: darkPatch,
+        lidColor: getContrastingLidColor(darkPatch, '#eef3f8'),
         radius: 1.65
       });
     }, { dipAngle: 0.54, dipTx: 1.8, dipTy: 4.8, neckRx: 5.2, neckRy: 4.0 });
@@ -4123,7 +4138,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#281810',
-        lidColor: coatTop,
         almond: true,
         radius: 1.55
       });
@@ -4238,7 +4252,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#5c3314',
-        lidColor: maskBlack,
+        lidColor: getContrastingLidColor(maskBlack, '#f5d9ad'),
         almond: true,
         radius: 1.65
       });
@@ -4356,7 +4370,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#5c2d12',
-        lidColor: coatTop,
+        lidColor: getContrastingLidColor(coatTop, '#f3d2b0'),
         almond: true,
         radius: 1.65
       });
@@ -4465,7 +4479,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#3a2214',
-        lidColor: coatTop,
         almond: true,
         radius: 1.55
       });
@@ -4578,7 +4591,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#523018',
-        lidColor: coatTop,
+        lidColor: getContrastingLidColor(coatTop, '#eef2f7'),
         radius: 1.7
       });
     }, { dipAngle: 0.56, dipTx: 2.2, dipTy: 6.2, neckRx: 6.8, neckRy: 5.2 });
@@ -4701,7 +4714,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#543018',
-        lidColor: mahogTop,
+        lidColor: getContrastingLidColor(maskDark, '#f7e6d2'),
         radius: 1.7
       });
     }, { dipAngle: 0.56, dipTx: 2.4, dipTy: 6.4, neckRx: 6.8, neckRy: 5.2 });
@@ -4826,7 +4839,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#48301c',
-        lidColor: coatTop,
         almond: true,
         radius: 1.65
       });
@@ -4965,7 +4977,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#261810',
-        lidColor: coatTop,
         radius: 2.0
       });
     }, { dipAngle: 0.5, dipTx: 1.4, dipTy: 2.0, neckRx: 5.2, neckRy: 4.0 });
@@ -5098,7 +5109,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#613014',
-        lidColor: coatTop,
         radius: 1.7
       });
     }, { dipAngle: 0.56, dipTx: 2.0, dipTy: 5.4, neckRx: 5.4, neckRy: 4.0 });
@@ -5282,7 +5292,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#3a2214',
-        lidColor: coatTop,
         almond: true,
         radius: 1.65
       });
@@ -5548,7 +5557,6 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         isBlinking,
         isJoyful,
         irisColor: '#663a16',
-        lidColor: saddleDark,
         almond: true,
         radius: 1.65
       });
