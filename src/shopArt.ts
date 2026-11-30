@@ -17,8 +17,11 @@ export type ShopArtId =
   | 'decorHydrant'
   | 'decorTree'
   | 'decorLamp'
+  | 'decorCampfire'
+  | 'decorWindmill'
   | 'decorFountain'
   | 'decorSlide'
+  | 'decorGazebo'
   | 'decorGoldenHydrant'
   | 'decorDoghouseManor'
   | 'decorExpansion'
@@ -1417,6 +1420,642 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       drawPipe(29, 23, 29, 15, 2.6, '#3498db');
       drawPipe(29, 15, 34, 17, 2.6, '#5dade2');
       drawSparkle(ctx, 50, 16, 4.4, '#ffeaa7');
+      break;
+    }
+
+    case 'decorCampfire': {
+      drawParkBackdrop(ctx, '#1b1636', '#332457', true);
+      drawGroundShadow(ctx, 32, 51, 21, 7);
+
+      // Warm campfire glow halo
+      const halo = ctx.createRadialGradient(32, 37, 3, 32, 37, 26);
+      halo.addColorStop(0, 'rgba(255, 212, 102, 0.72)');
+      halo.addColorStop(0.55, 'rgba(255, 118, 56, 0.30)');
+      halo.addColorStop(1, 'rgba(255, 92, 40, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(32, 37, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rear stone ring
+      const backStones = [
+        { x: 18, y: 45, rx: 4.8, ry: 3.1, c: '#8d99ae' },
+        { x: 26, y: 42, rx: 4.5, ry: 2.9, c: '#a0acb8' },
+        { x: 37, y: 42, rx: 4.6, ry: 2.9, c: '#8d99ae' },
+        { x: 45, y: 45, rx: 4.8, ry: 3.1, c: '#7a869a' }
+      ];
+      backStones.forEach(s => {
+        ctx.fillStyle = s.c;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Crossed firewood logs
+      ctx.save();
+      ctx.translate(32, 45);
+      [-0.36, 0.36].forEach((rot, idx) => {
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.fillStyle = idx === 0 ? '#7c4a24' : '#945a2e';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(-13, -3.2, 26, 6.4, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d7a876';
+        ctx.beginPath();
+        ctx.ellipse(12.2, 0, 1.8, 2.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+
+      // Layered crackling flames
+      const outerFlame = ctx.createLinearGradient(32, 16, 32, 46);
+      outerFlame.addColorStop(0, '#ff6b35');
+      outerFlame.addColorStop(0.55, '#ff9f1c');
+      outerFlame.addColorStop(1, '#e63946');
+      ctx.fillStyle = outerFlame;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(21, 43);
+      ctx.bezierCurveTo(17, 34, 24, 27, 26, 22);
+      ctx.bezierCurveTo(28, 26, 30, 18, 33, 15);
+      ctx.bezierCurveTo(37, 22, 39, 24, 41, 21);
+      ctx.bezierCurveTo(45, 29, 46, 36, 43, 43);
+      ctx.quadraticCurveTo(32, 47, 21, 43);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bright yellow flame core
+      ctx.fillStyle = '#ffe66d';
+      ctx.beginPath();
+      ctx.moveTo(26, 43);
+      ctx.bezierCurveTo(24, 36, 29, 29, 32, 23);
+      ctx.bezierCurveTo(36, 29, 40, 36, 38, 43);
+      ctx.quadraticCurveTo(32, 45.5, 26, 43);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fffce0';
+      ctx.beginPath();
+      ctx.ellipse(32, 39, 3.6, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Front stone ring
+      const frontStones = [
+        { x: 16, y: 49, rx: 5.0, ry: 3.3, c: '#9aa6b8' },
+        { x: 24, y: 52, rx: 5.2, ry: 3.4, c: '#b8c4d4' },
+        { x: 33, y: 53, rx: 5.3, ry: 3.4, c: '#a4b0c2' },
+        { x: 42, y: 51, rx: 5.0, ry: 3.3, c: '#8d99ae' },
+        { x: 48, y: 48, rx: 4.5, ry: 3.0, c: '#7d8a9e' }
+      ];
+      frontStones.forEach(s => {
+        ctx.fillStyle = s.c;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Floating glowing embers
+      drawSparkle(ctx, 24, 15, 2.8, '#ffeaa7');
+      drawSparkle(ctx, 41, 13, 3.2, '#ffb347');
+      drawSparkle(ctx, 35, 9, 2.3, '#fff6cc');
+      break;
+    }
+
+    case 'decorWindmill': {
+      drawParkBackdrop(ctx, '#1e4268', '#4888b2', true);
+      drawGroundShadow(ctx, 32, 54, 16, 5.2);
+
+      // Stone base plinth
+      ctx.fillStyle = '#8d99ae';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(32, 52, 13, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tapered cream-and-timber tower body
+      const towerGrad = ctx.createLinearGradient(21, 0, 43, 0);
+      towerGrad.addColorStop(0, '#d8ccb8');
+      towerGrad.addColorStop(0.42, '#fff9ee');
+      towerGrad.addColorStop(1, '#c3b39a');
+      ctx.fillStyle = towerGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(22, 51);
+      ctx.lineTo(25.5, 22);
+      ctx.lineTo(38.5, 22);
+      ctx.lineTo(42, 51);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Arched wooden doorway
+      ctx.fillStyle = '#7c4a24';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(28.5, 51);
+      ctx.lineTo(28.5, 42.5);
+      ctx.arc(32, 42.5, 3.5, Math.PI, 0);
+      ctx.lineTo(35.5, 51);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Conical terracotta shingle roof cap
+      const roofGrad = ctx.createLinearGradient(23, 12, 41, 24);
+      roofGrad.addColorStop(0, '#e17055');
+      roofGrad.addColorStop(1, '#a93c28');
+      ctx.fillStyle = roofGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(22.5, 23);
+      ctx.quadraticCurveTo(32, 11, 41.5, 23);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 4 lattice windmill sails centered at hub (32, 23)
+      ctx.save();
+      ctx.translate(32, 23);
+      ctx.rotate(-0.38);
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2);
+        // Sail cloth panel
+        ctx.fillStyle = '#fff5db';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.rect(1, -18, 6.2, 13.5);
+        ctx.fill();
+        ctx.stroke();
+        // Timber spar & lattice bars
+        ctx.strokeStyle = '#6c3f1d';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -19.2);
+        ctx.stroke();
+        ctx.lineWidth = 0.9;
+        [-14, -10, -6.5].forEach(ly => {
+          ctx.beginPath();
+          ctx.moveTo(0.8, ly);
+          ctx.lineTo(7.1, ly);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+      // Hub cap
+      ctx.fillStyle = '#f6c90e';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle breeze swirl
+      ctx.strokeStyle = 'rgba(223, 249, 251, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(7, 15);
+      ctx.quadraticCurveTo(15, 11, 21, 15);
+      ctx.stroke();
+      break;
+    }
+
+    case 'decorGazebo': {
+      drawParkBackdrop(ctx, '#281d3d', '#4f3a6b', true);
+
+      // Isometric projector matching the in-park 4-tile octagonal wooden Park Gazebo
+      const originX = 32;
+      const originY = 50.0;
+      const sx = 19.4;
+      const sy = 9.1;
+      const zScale = 0.45;
+      const pt = (u: number, v: number, z = 0) => ({
+        x: originX + (u - v) * sx,
+        y: originY + (u + v) * sy - z * zScale
+      });
+      const depthOf = (u: number, v: number) => u + v;
+      const octVerts = (r: number) =>
+        Array.from({ length: 8 }, (_, i) => {
+          const a = (i + 0.5) * (Math.PI / 4);
+          return { u: Math.cos(a) * r, v: Math.sin(a) * r };
+        });
+
+      const fillPoly = (
+        pts: Array<{ x: number; y: number }>,
+        fill: string | CanvasGradient,
+        stroke?: string,
+        lw = 0.9
+      ) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lw;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
+      };
+
+      const drawShadedFace = (
+        pts: Array<{ x: number; y: number }>,
+        fill: string | CanvasGradient,
+        midU: number,
+        midV: number,
+        stroke: string,
+        lw = 0.85,
+        maxShade = 0.24
+      ) => {
+        fillPoly(pts, fill);
+        const len = Math.hypot(midU, midV) || 1;
+        const sun = (-midU / len) * 0.72 + (-midV / len) * 0.69;
+        if (sun > 0.05) {
+          fillPoly(pts, `rgba(255, 245, 220, ${(sun * 0.16).toFixed(3)})`);
+        } else if (sun < -0.05) {
+          fillPoly(pts, `rgba(28, 12, 4, ${(-sun * maxShade).toFixed(3)})`);
+        }
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      };
+
+      const drawOctPrism = (
+        rBot: number,
+        rTop: number,
+        z0: number,
+        z1: number,
+        sideFill: string,
+        topFill: string,
+        stroke: string,
+        lw = 0.85
+      ) => {
+        const vb = octVerts(rBot);
+        const vt = octVerts(rTop);
+        const faces = Array.from({ length: 8 }, (_, i) => {
+          const j = (i + 1) % 8;
+          const midU = (vb[i].u + vb[j].u) * 0.5;
+          const midV = (vb[i].v + vb[j].v) * 0.5;
+          return { i, j, midU, midV, d: depthOf(midU, midV) };
+        }).sort((a, b) => a.d - b.d);
+        for (const f of faces) {
+          drawShadedFace(
+            [
+              pt(vb[f.i].u, vb[f.i].v, z0),
+              pt(vb[f.j].u, vb[f.j].v, z0),
+              pt(vt[f.j].u, vt[f.j].v, z1),
+              pt(vt[f.i].u, vt[f.i].v, z1)
+            ],
+            sideFill,
+            f.midU,
+            f.midV,
+            stroke,
+            lw
+          );
+        }
+        fillPoly(vt.map(p => pt(p.u, p.v, z1)), topFill, stroke, lw);
+      };
+
+      const drawIsoBox = (
+        u0: number,
+        u1: number,
+        v0: number,
+        v1: number,
+        z0: number,
+        z1: number,
+        sideFill: string,
+        topFill: string,
+        stroke: string,
+        lw = 0.75
+      ) => {
+        // Right (+u) & front (+v) faces are visible in standard isometric view
+        drawShadedFace(
+          [pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1)],
+          sideFill,
+          1,
+          0,
+          stroke,
+          lw
+        );
+        drawShadedFace(
+          [pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1)],
+          sideFill,
+          0,
+          1,
+          stroke,
+          lw
+        );
+        fillPoly([pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1)], topFill, stroke, lw);
+      };
+
+      // 1. Ground shadow & warm golden lawn glow
+      fillPoly(
+        octVerts(0.88).map(p => pt(p.u + 0.03, p.v + 0.04, -1)),
+        'rgba(18, 10, 6, 0.36)'
+      );
+      const warmHalo = ctx.createRadialGradient(32, 39, 3, 32, 39, 24);
+      warmHalo.addColorStop(0, 'rgba(255, 224, 130, 0.48)');
+      warmHalo.addColorStop(0.6, 'rgba(255, 192, 92, 0.16)');
+      warmHalo.addColorStop(1, 'rgba(255, 224, 130, 0)');
+      ctx.fillStyle = warmHalo;
+      ctx.beginPath();
+      ctx.arc(32, 39, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Sandstone curb, raised honey-cedar octagonal deck & carved front entry steps
+      drawOctPrism(0.80, 0.78, 0, 4.4, '#9a9083', '#b8ae9e', '#4c443c', 0.85);
+      const zDeck = 9.6;
+      drawOctPrism(0.75, 0.75, 4.4, zDeck, '#8c5222', '#cf8f4e', '#4a270e', 0.85);
+
+      // Two-tier carved cedar entry steps on the front (+v) archway side
+      drawIsoBox(-0.30, 0.30, 0.72, 0.90, 0, 3.4, '#8b5324', '#cf9050', '#4a270e', 0.75);
+      drawIsoBox(-0.27, 0.27, 0.66, 0.81, 3.4, 6.8, '#9a5d29', '#dda15e', '#4a270e', 0.75);
+
+      // 3. Depth-sorted turned cedar columns & carved balustrade railings
+      const postRing = octVerts(0.67);
+      const zEave = 43.0;
+      const zRailTop = 21.8;
+      const zRailBot = 12.0;
+
+      const drawPost = (u: number, v: number) => {
+        const hw = 0.062;
+        drawIsoBox(u - hw * 1.3, u + hw * 1.3, v - hw * 1.3, v + hw * 1.3, zDeck, zDeck + 3.2, '#7f481d', '#b87639', '#45240d', 0.6);
+        drawIsoBox(u - hw, u + hw, v - hw, v + hw, zDeck + 3.2, zEave - 2.4, '#b26e32', '#d89b5a', '#4b280e', 0.65);
+        drawIsoBox(u - hw * 1.4, u + hw * 1.4, v - hw * 1.4, v + hw * 1.4, zEave - 2.4, zEave + 0.4, '#d99c5a', '#efc084', '#4b280e', 0.6);
+      };
+
+      const drawBay = (i: number) => {
+        const j = (i + 1) % 8;
+        const a = postRing[i];
+        const b = postRing[j];
+        if (i !== 1) {
+          // Bottom sill rail
+          const b0 = pt(a.u, a.v, zRailBot);
+          const b1 = pt(b.u, b.v, zRailBot);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#4b280e';
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(b0.x, b0.y);
+          ctx.lineTo(b1.x, b1.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#9c5c26';
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+
+          // Carved wooden spindles
+          for (let s = 1; s <= 4; s++) {
+            const f = s / 5;
+            const su = a.u + (b.u - a.u) * f;
+            const sv = a.v + (b.v - a.v) * f;
+            const sp0 = pt(su, sv, zRailBot);
+            const sp1 = pt(su, sv, zRailTop);
+            ctx.strokeStyle = '#5a3113';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(sp0.x, sp0.y);
+            ctx.lineTo(sp1.x, sp1.y);
+            ctx.stroke();
+            ctx.strokeStyle = '#d89a56';
+            ctx.lineWidth = 0.65;
+            ctx.stroke();
+          }
+
+          // Top honey-oak handrail
+          const t0 = pt(a.u, a.v, zRailTop);
+          const t1 = pt(b.u, b.v, zRailTop);
+          ctx.strokeStyle = '#4b280e';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(t0.x, t0.y);
+          ctx.lineTo(t1.x, t1.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#e5ad6b';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      };
+
+      const backItems: Array<{ d: number; draw: () => void }> = [];
+      const frontItems: Array<{ d: number; draw: () => void }> = [];
+      for (let i = 0; i < 8; i++) {
+        const p = postRing[i];
+        const pd = depthOf(p.u, p.v);
+        (pd < 0 ? backItems : frontItems).push({ d: pd, draw: () => drawPost(p.u, p.v) });
+        const j = (i + 1) % 8;
+        const bd = depthOf((p.u + postRing[j].u) * 0.5, (p.v + postRing[j].v) * 0.5);
+        (bd < 0 ? backItems : frontItems).push({ d: bd - 0.01, draw: () => drawBay(i) });
+      }
+      backItems.sort((a, b) => a.d - b.d).forEach(m => m.draw());
+
+      // 4. Cozy interior bench, turned pedestal table & glowing centerpiece brass lantern
+      drawIsoBox(-0.31, 0.31, -0.51, -0.34, zDeck, zDeck + 5.8, '#8d5122', '#c98847', '#4c290f', 0.65);
+      const tBot = pt(0, 0, zDeck);
+      const tTop = pt(0, 0, zDeck + 8.8);
+      ctx.strokeStyle = '#4c290f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(tBot.x, tBot.y);
+      ctx.lineTo(tTop.x, tTop.y);
+      ctx.stroke();
+      fillPoly(octVerts(0.24).map(p => pt(p.u, p.v, zDeck + 8.8)), '#d59350', '#4d2a10', 0.7);
+
+      const lantern = pt(0, 0, zDeck + 12.2);
+      const lGlow = ctx.createRadialGradient(lantern.x, lantern.y, 0.8, lantern.x, lantern.y, 8.5);
+      lGlow.addColorStop(0, 'rgba(255, 242, 170, 0.88)');
+      lGlow.addColorStop(0.6, 'rgba(255, 200, 96, 0.32)');
+      lGlow.addColorStop(1, 'rgba(255, 200, 96, 0)');
+      ctx.fillStyle = lGlow;
+      ctx.beginPath();
+      ctx.arc(lantern.x, lantern.y, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff5bd';
+      ctx.strokeStyle = '#5a3412';
+      ctx.lineWidth = 0.7;
+      ctx.fillRect(lantern.x - 1.5, lantern.y - 2.0, 3.0, 3.4);
+      ctx.strokeRect(lantern.x - 1.5, lantern.y - 2.0, 3.0, 3.4);
+
+      frontItems.sort((a, b) => a.d - b.d).forEach(m => m.draw());
+
+      // 5. Lower sweeping faceted redwood/cedar shingle pagoda roof
+      const zLowerEave = zEave - 0.5;
+      const zLowerTop = 62.5;
+      const lowerOuter = octVerts(0.89);
+      const lowerInner = octVerts(0.36);
+
+      fillPoly(octVerts(0.88).map(p => pt(p.u, p.v, zLowerEave - 1.2)), '#5e3214', '#3f1f0a', 0.8);
+
+      const lowerFaces = Array.from({ length: 8 }, (_, i) => {
+        const j = (i + 1) % 8;
+        const midU = (lowerOuter[i].u + lowerOuter[j].u) * 0.5;
+        const midV = (lowerOuter[i].v + lowerOuter[j].v) * 0.5;
+        return { i, j, midU, midV, d: depthOf(midU, midV) };
+      }).sort((a, b) => a.d - b.d);
+
+      for (const f of lowerFaces) {
+        const p0 = pt(lowerOuter[f.i].u, lowerOuter[f.i].v, zLowerEave);
+        const p1 = pt(lowerOuter[f.j].u, lowerOuter[f.j].v, zLowerEave);
+        const p2 = pt(lowerInner[f.j].u, lowerInner[f.j].v, zLowerTop);
+        const p3 = pt(lowerInner[f.i].u, lowerInner[f.i].v, zLowerTop);
+        const fg = ctx.createLinearGradient((p3.x + p2.x) * 0.5, (p3.y + p2.y) * 0.5, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
+        fg.addColorStop(0, '#c6652f');
+        fg.addColorStop(0.55, '#9d471d');
+        fg.addColorStop(1, '#753111');
+        drawShadedFace([p0, p1, p2, p3], fg, f.midU, f.midV, '#4a1f0b', 0.85, 0.28);
+
+        // Honey-oak eave trim lip
+        ctx.strokeStyle = '#ecc082';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+
+      // 5b. Unobstructed draped fairy-light garlands along front/side outer eaves
+      for (const f of lowerFaces) {
+        if (f.d < -0.14) continue;
+        const a = lowerOuter[f.i];
+        const b = lowerOuter[f.j];
+        const e0 = pt(a.u, a.v, zLowerEave - 0.5);
+        const e1 = pt(b.u, b.v, zLowerEave - 0.5);
+        const midDrop = pt(f.midU, f.midV, zLowerEave - 7.5);
+        ctx.strokeStyle = 'rgba(62, 32, 14, 0.88)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(e0.x, e0.y);
+        ctx.quadraticCurveTo(midDrop.x, midDrop.y, e1.x, e1.y);
+        ctx.stroke();
+
+        for (let bIdx = 1; bIdx <= 3; bIdx++) {
+          const bf = bIdx / 4;
+          const bu = a.u + (b.u - a.u) * bf;
+          const bv = a.v + (b.v - a.v) * bf;
+          const sag = Math.sin(bf * Math.PI) * 4.4;
+          const bp = pt(bu, bv, zLowerEave - 1.1 - sag);
+          ctx.fillStyle = 'rgba(255, 208, 88, 0.45)';
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fffbe0';
+          ctx.strokeStyle = 'rgba(176, 108, 22, 0.78)';
+          ctx.lineWidth = 0.45;
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, 1.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 6. Raised glowing octagonal clerestory cupola lantern tier
+      const zCupolaBot = zLowerTop - 1.0;
+      const zCupolaTop = 71.2;
+      const cupolaVerts = octVerts(0.33);
+      const cupolaFaces = Array.from({ length: 8 }, (_, i) => {
+        const j = (i + 1) % 8;
+        const midU = (cupolaVerts[i].u + cupolaVerts[j].u) * 0.5;
+        const midV = (cupolaVerts[i].v + cupolaVerts[j].v) * 0.5;
+        return { i, j, midU, midV, d: depthOf(midU, midV) };
+      }).sort((a, b) => a.d - b.d);
+
+      for (const f of cupolaFaces) {
+        drawShadedFace(
+          [
+            pt(cupolaVerts[f.i].u, cupolaVerts[f.i].v, zCupolaBot),
+            pt(cupolaVerts[f.j].u, cupolaVerts[f.j].v, zCupolaBot),
+            pt(cupolaVerts[f.j].u, cupolaVerts[f.j].v, zCupolaTop),
+            pt(cupolaVerts[f.i].u, cupolaVerts[f.i].v, zCupolaTop)
+          ],
+          '#ffe79e',
+          f.midU,
+          f.midV,
+          '#572d11',
+          0.8,
+          0.16
+        );
+      }
+
+      // 7. Upper peaked octagonal cedar cupola pagoda cap
+      const upperEave = octVerts(0.43);
+      const apex = pt(0, 0, 84.5);
+      const upperFaces = Array.from({ length: 8 }, (_, i) => {
+        const j = (i + 1) % 8;
+        const midU = (upperEave[i].u + upperEave[j].u) * 0.5;
+        const midV = (upperEave[i].v + upperEave[j].v) * 0.5;
+        return { i, j, midU, midV, d: depthOf(midU, midV) };
+      }).sort((a, b) => a.d - b.d);
+
+      for (const f of upperFaces) {
+        const p0 = pt(upperEave[f.i].u, upperEave[f.i].v, zCupolaTop - 0.8);
+        const p1 = pt(upperEave[f.j].u, upperEave[f.j].v, zCupolaTop - 0.8);
+        const cg = ctx.createLinearGradient(apex.x, apex.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
+        cg.addColorStop(0, '#d8763b');
+        cg.addColorStop(1, '#7c3415');
+        drawShadedFace([p0, p1, apex], cg, f.midU, f.midV, '#4a1f0b', 0.8, 0.26);
+
+        ctx.strokeStyle = '#f0c487';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+
+      // 8. Sculpted golden brass finial & spire
+      const finialBase = pt(0, 0, 85.2);
+      const finialTip = pt(0, 0, 94.0);
+      ctx.strokeStyle = '#9c6c14';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(finialBase.x, finialBase.y);
+      ctx.lineTo(finialTip.x, finialTip.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd166';
+      ctx.strokeStyle = '#8f6010';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(finialBase.x, finialBase.y - 0.8, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.arc(finialTip.x, finialTip.y, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawSparkle(ctx, 51, 12, 3.6, '#ffeaa7');
       break;
     }
 

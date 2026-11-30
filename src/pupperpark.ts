@@ -130,6 +130,9 @@ export type DecorType =
   | 'hydrant'
   | 'slide'
   | 'lamp'
+  | 'campfire'
+  | 'windmill'
+  | 'gazebo'
   | 'goldenHydrant'
   | 'doghouseManor';
 
@@ -208,6 +211,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const SLIDE_RUSH_DURATION_SEC = 20;
   const SLIDE_RUSH_PACE_BONUS = 0.30;
   const SLIDE_RUSH_BONE_BONUS = 0.25;
+  const WINDMILL_WINDY_TREASURE_BONUS = 0.15;
+  const WINDMILL_WINDY_BONE_BONUS = 0.10;
+  const CAMPFIRE_AWAY_DECAY_REDUCTION = 0.12;
   const SWIM_TRIGGER_CHANCE = 0.055;
   const SWIM_COOLDOWN_MIN_SEC = 110;
   const SWIM_COOLDOWN_MAX_SEC = 160;
@@ -328,8 +334,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     'hydrant',
     'tree',
     'lamp',
+    'campfire',
+    'windmill',
     'fountain',
     'slide',
+    'gazebo',
     'goldenHydrant',
     'doghouseManor'
   ];
@@ -338,6 +347,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     cost: number;
     max: number;
     tileWidth: number;
+    tileHeight?: number;
     buyLabel: string;
     placePrompt: string;
     ownedId: string;
@@ -430,6 +440,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       paceBonus: 0,
       cozyFloor: 1.5
     },
+    campfire: {
+      cost: 650,
+      max: 2,
+      tileWidth: 1,
+      buyLabel: 'Buy Campfire',
+      placePrompt: 'Tap an open park tile to place your Cozy Campfire!',
+      ownedId: 'ownedDecorCampfire',
+      countId: 'countDecorCampfire',
+      buyBtnId: 'btnBuyDecorCampfire',
+      placeBtnId: 'btnPlaceDecorCampfire',
+      xpBonus: 0,
+      magicBonus: 0,
+      payoutBonus: 0,
+      paceBonus: 0,
+      cozyFloor: 2.0
+    },
+    windmill: {
+      cost: 850,
+      max: 2,
+      tileWidth: 1,
+      buyLabel: 'Buy Windmill',
+      placePrompt: 'Tap an open park tile to place your Park Windmill!',
+      ownedId: 'ownedDecorWindmill',
+      countId: 'countDecorWindmill',
+      buyBtnId: 'btnBuyDecorWindmill',
+      placeBtnId: 'btnPlaceDecorWindmill',
+      xpBonus: 0,
+      magicBonus: 0,
+      payoutBonus: 0,
+      paceBonus: 0,
+      cozyFloor: 1.5
+    },
     fountain: {
       cost: 1000,
       max: 2,
@@ -461,6 +503,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       payoutBonus: 0,
       paceBonus: 0,
       cozyFloor: 4.0
+    },
+    gazebo: {
+      cost: 1800,
+      max: 1,
+      tileWidth: 2,
+      tileHeight: 2,
+      buyLabel: 'Buy Gazebo',
+      placePrompt: 'Tap an open 2×2 area (4 tiles) to place your Park Gazebo!',
+      ownedId: 'ownedDecorGazebo',
+      countId: 'countDecorGazebo',
+      buyBtnId: 'btnBuyDecorGazebo',
+      placeBtnId: 'btnPlaceDecorGazebo',
+      xpBonus: 0,
+      magicBonus: 0,
+      payoutBonus: 0.07,
+      paceBonus: 0,
+      cozyFloor: 3.0
     },
     goldenHydrant: {
       cost: 2500,
@@ -529,6 +588,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       hydrant: 0,
       slide: 0,
       lamp: 0,
+      campfire: 0,
+      windmill: 0,
+      gazebo: 0,
       goldenHydrant: 0,
       doghouseManor: 0
     };
@@ -1466,11 +1528,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     treeCount: number;
     flowerCount: number;
     fountainCount: number;
+    campfireCount: number;
+    windmillCount: number;
     xpMult: number;
     magicAdd: number;
     payoutMult: number;
     paceMult: number;
     cozyFloorBonus: number;
+    awayMoodDecayMult: number;
+    windyTreasureAdd: number;
+    windyBoneAdd: number;
   } {
     const placed = Array.isArray(state.placedDecorations) ? state.placedDecorations : [];
     const counts = createEmptyDecorInventory();
@@ -1497,16 +1564,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor += n * cfg.cozyFloor;
     });
 
+    const campfireCount = counts.campfire || 0;
+    const windmillCount = counts.windmill || 0;
+
     return {
       counts,
       treeCount: counts.tree,
       flowerCount: counts.flowers,
       fountainCount: counts.fountain,
+      campfireCount,
+      windmillCount,
       xpMult: 1 + xpBonus,
       magicAdd,
       payoutMult: 1 + payoutBonus,
       paceMult: 1 + paceBonus,
-      cozyFloorBonus: Math.round(cozyFloor * 10) / 10
+      cozyFloorBonus: Math.round(cozyFloor * 10) / 10,
+      awayMoodDecayMult: Math.max(0.70, 1 - campfireCount * CAMPFIRE_AWAY_DECAY_REDUCTION),
+      windyTreasureAdd: windmillCount * WINDMILL_WINDY_TREASURE_BONUS,
+      windyBoneAdd: windmillCount * WINDMILL_WINDY_BONE_BONUS
     };
   }
 
@@ -1981,8 +2056,28 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   let currentWeatherHour = getHourBucket();
 
+  function getEffectiveWeatherConfig(weatherId: WeatherId): WeatherConfig {
+    const base = WEATHER_TYPES[weatherId] || WEATHER_TYPES.sunny;
+    if (base.id !== 'windy') return base;
+    const decorBonuses = getDecorBonuses();
+    if (decorBonuses.windmillCount <= 0) return base;
+    const treasureMult = Math.round((base.treasureMult + decorBonuses.windyTreasureAdd) * 100) / 100;
+    const boneMult = Math.round((base.boneMult + decorBonuses.windyBoneAdd) * 100) / 100;
+    const treasurePct = Math.round((treasureMult - 1) * 100);
+    const bonePct = Math.round((boneMult - 1) * 100);
+    const millLabel = decorBonuses.windmillCount === 1 ? 'Windmill' : `${decorBonuses.windmillCount} Windmills`;
+    return {
+      ...base,
+      treasureMult,
+      boneMult,
+      shortMod: `+${treasurePct}% Treasure, +${bonePct}% Bones`,
+      modLabel: `+${treasurePct}% Treasure · +${bonePct}% Bones (${millLabel})`,
+      desc: `Crisp gusts spin your ${millLabel} — uncovering +${treasurePct}% rare treasures and boosting Bone payouts by +${bonePct}%.`
+    };
+  }
+
   function getCurrentWeather(): WeatherConfig {
-    return WEATHER_TYPES[getWeatherIdForHour(currentWeatherHour)];
+    return getEffectiveWeatherConfig(getWeatherIdForHour(currentWeatherHour));
   }
 
   function getNextWeatherInfo(nowMs = Date.now()): { next: WeatherConfig; msRemaining: number } {
@@ -2454,6 +2549,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: number;
     z: number;
     vz: number;
+    waterDip: number;
+    waterDipVel: number;
+    wasInWater: boolean;
     spinAngle: number;
     squash: number;
     isRolling: boolean;
@@ -2475,6 +2573,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: 0,
     z: 0,
     vz: 0,
+    waterDip: 0,
+    waterDipVel: 0,
+    wasInWater: false,
     spinAngle: 0,
     squash: 0,
     isRolling: false,
@@ -2497,6 +2598,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: number;
     z: number;
     vz: number;
+    waterDip: number;
+    waterDipVel: number;
+    wasInWater: boolean;
     spinAngle: number;
     tilt: number;
     wobble: number;
@@ -2519,6 +2623,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: 0,
     z: 0,
     vz: 0,
+    waterDip: 0,
+    waterDipVel: 0,
+    wasInWater: false,
     spinAngle: 0,
     tilt: 0,
     wobble: 0,
@@ -2542,6 +2649,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: number;
     z: number;
     vz: number;
+    waterDip: number;
+    waterDipVel: number;
+    wasInWater: boolean;
     squash: number;
     wobble: number;
     facingRight: boolean;
@@ -2563,6 +2673,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     vy: 0,
     z: 0,
     vz: 0,
+    waterDip: 0,
+    waterDipVel: 0,
+    wasInWater: false,
     squash: 0,
     wobble: 0,
     facingRight: true,
@@ -3333,7 +3446,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         napTimeShare = Math.min(0.32, napActionSec / Math.max(1, avgNapCycleSec));
       }
 
-      const nonDigTimeShare = Math.min(0.68, drinkTimeShare + slideTimeShare + swimTimeShare + napTimeShare);
+      const nonDigTimeShare = Math.min(0.70, drinkTimeShare + slideTimeShare + swimTimeShare + napTimeShare);
       const cycleSec = p2.activeDigCycleSec / Math.max(0.25, 1 - nonDigTimeShare);
       const digsPerMin = 60 / Math.max(0.5, cycleSec);
       totalDigsPerMin += digsPerMin;
@@ -3542,13 +3655,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         : startCozyFloor;
 
       // Build exact chronological timeline slices across weather changes, treat timers, Fresh Toys & mood tier crossings
+      const awayDecorDecayMult = getDecorBonuses().awayMoodDecayMult;
       const timeline = buildOfflineTimelineSlices({
         startMs: prevSaveTime,
         endMs: awayEndMs,
         initialMood: currentMood,
         moodCap,
         ecstaticUnlocked: isEcstaticUnlocked(),
-        moodDecayMult: packTraits.moodDecayMult,
+        moodDecayMult: packTraits.moodDecayMult * awayDecorDecayMult,
         ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
         ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
         awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
@@ -3587,7 +3701,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const segDigPower = state.digPower + (slice.freshBallActive ? FRESH_BALL_POWER_BONUS : 0);
         const segSpeedMult = state.speedMultiplier + (slice.freshFrisbeeActive ? FRESH_FRISBEE_SPEED_BONUS : 0);
         const segOfflineRate = getTotalOfflineRate(slice.midMs, slice.freshDuckActive ? 1 : 0);
-        const segWeather = WEATHER_TYPES[slice.weatherId] || getCurrentWeather();
+        const segWeather = getEffectiveWeatherConfig(slice.weatherId);
 
         const segRates = getEstimatedPackRates({
           cupActive: slice.cupActive,
@@ -3671,7 +3785,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           initialMood: timeline.endMood,
           moodCap,
           ecstaticUnlocked: isEcstaticUnlocked(),
-          moodDecayMult: packTraits.moodDecayMult,
+          moodDecayMult: packTraits.moodDecayMult * awayDecorDecayMult,
           ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
           ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
           awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
@@ -3871,9 +3985,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return GRAND_DOGHOUSE_TILES.map(t => ({ gx: t.gx, gy: t.gy }));
     }
     const width = DECOR_CONFIG[type]?.tileWidth || 1;
+    const height = DECOR_CONFIG[type]?.tileHeight || 1;
     const tiles: Array<{ gx: number; gy: number }> = [];
     for (let dx = 0; dx < width; dx++) {
-      tiles.push({ gx: gx + dx, gy });
+      for (let dy = 0; dy < height; dy++) {
+        tiles.push({ gx: gx + dx, gy: gy + dy });
+      }
     }
     return tiles;
   }
@@ -3915,8 +4032,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     const occupied = getOccupiedTileMap();
     const width = DECOR_CONFIG[type]?.tileWidth || 1;
+    const height = DECOR_CONFIG[type]?.tileHeight || 1;
 
-    if (width === 1) {
+    if (width === 1 && height === 1) {
       if (occupied.has(`${tx},${ty}`)) {
         return { ok: false, gx: tx, gy: ty, reason: 'That tile is occupied — tap an open tile!' };
       }
@@ -3926,29 +4044,35 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return { ok: true, gx: tx, gy: ty };
     }
 
-    // 2-tile wide placement (Dog Slide): try (tx, ty) + (tx+1, ty), or shift left to (tx-1, ty) + (tx, ty)
-    const candidates: number[] = [];
-    if (tx <= gridSize - width) {
-      candidates.push(tx);
-    }
-    if (tx - 1 >= 0 && tx - 1 <= gridSize - width) {
-      candidates.push(tx - 1);
-    }
+    // Multi-tile placement (2x1 Dog Slide or 2x2 Park Gazebo): try anchor shifted into bounds cleanly
+    const xCandidates: number[] = [];
+    if (tx <= gridSize - width) xCandidates.push(tx);
+    if (width > 1 && tx - 1 >= 0 && tx - 1 <= gridSize - width) xCandidates.push(tx - 1);
+
+    const yCandidates: number[] = [];
+    if (ty <= gridSize - height) yCandidates.push(ty);
+    if (height > 1 && ty - 1 >= 0 && ty - 1 <= gridSize - height) yCandidates.push(ty - 1);
 
     let blockedByWaterOnly = false;
-    for (const anchorX of candidates) {
-      const footprint = getDecorFootprint(type, anchorX, ty);
-      const inBoundsAndClear = footprint.every(
-        t => t.gx >= 0 && t.gx < gridSize && t.gy >= 0 && t.gy < gridSize && !occupied.has(`${t.gx},${t.gy}`)
-      );
-      if (inBoundsAndClear) {
-        const hasWater = footprint.some(t => state.tileMap[`${t.gx},${t.gy}`] === 'water');
-        if (!hasWater) {
-          return { ok: true, gx: anchorX, gy: ty };
+    for (const anchorY of yCandidates) {
+      for (const anchorX of xCandidates) {
+        const footprint = getDecorFootprint(type, anchorX, anchorY);
+        const inBoundsAndClear = footprint.every(
+          t => t.gx >= 0 && t.gx < gridSize && t.gy >= 0 && t.gy < gridSize && !occupied.has(`${t.gx},${t.gy}`)
+        );
+        if (inBoundsAndClear) {
+          const hasWater = footprint.some(t => state.tileMap[`${t.gx},${t.gy}`] === 'water');
+          if (!hasWater) {
+            return { ok: true, gx: anchorX, gy: anchorY };
+          }
+          blockedByWaterOnly = true;
         }
-        blockedByWaterOnly = true;
       }
     }
+
+    const sizeHint = width === 2 && height === 2
+      ? `${DECOR_LABELS[type] || 'This decor'} needs an open 2×2 square of 4 dry tiles!`
+      : `${DECOR_LABELS[type] || 'This decor'} needs 2 open dry tiles side-by-side!`;
 
     return {
       ok: false,
@@ -3956,7 +4080,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       gy: ty,
       reason: blockedByWaterOnly
         ? "Can't place decor on water — paint it back to grass first!"
-        : 'Dog Slide needs 2 open dry tiles side-by-side!'
+        : sizeHint
     };
   }
 
@@ -4175,6 +4299,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           } else {
             state.magicBones = (state.magicBones || 0) + legacyCount * 600;
           }
+        }
+        // Refund any retired Puppy Tunnel saves gracefully
+        const legacyTunnels = Number(rawDecorInv.tunnel);
+        if (Number.isFinite(legacyTunnels) && legacyTunnels > 0) {
+          state.magicBones = (state.magicBones || 0) + Math.floor(legacyTunnels) * 1250;
         }
         state.parkExpanded = Boolean(parsed.parkExpanded);
         const activeGridSize = getGridSize();
@@ -6075,8 +6204,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     hydrant: 'Fire Hydrant',
     tree: 'Park Tree',
     lamp: 'Lamp Post',
+    campfire: 'Cozy Campfire',
+    windmill: 'Park Windmill',
     fountain: 'Water Fountain',
     slide: 'Dog Slide',
+    gazebo: 'Park Gazebo',
     goldenHydrant: 'Golden Hydrant',
     doghouseManor: 'Grand Doghouse Manor'
   };
@@ -7950,6 +8082,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     dogs.forEach((dog, idx) => {
       dog.cancelSlide();
       dog.cancelDrink();
+      dog.cancelSwim();
       dog.cancelEat();
       dog.onReachToy = null;
       dog.digOnArrival = false;
@@ -8846,6 +8979,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             cy: dec.gy + 0.5,
             r: 0.28
           });
+        } else if (dec.type === 'campfire') {
+          obstacles.push({
+            kind: 'circle',
+            key: `campfire:${dec.gx},${dec.gy}`,
+            cx: dec.gx + 0.5,
+            cy: dec.gy + 0.5,
+            r: 0.36
+          });
+        } else if (dec.type === 'windmill') {
+          obstacles.push({
+            kind: 'circle',
+            key: `windmill:${dec.gx},${dec.gy}`,
+            cx: dec.gx + 0.5,
+            cy: dec.gy + 0.5,
+            r: 0.38
+          });
+        } else if (dec.type === 'gazebo') {
+          // Grand 2x2 octagonal cedar gazebo footprint spanning all 4 tiles with visual body clearance
+          obstacles.push({
+            kind: 'box',
+            key: `gazebo:${dec.gx},${dec.gy}`,
+            minGx: dec.gx - 0.04,
+            maxGx: dec.gx + 2.04,
+            minGy: dec.gy - 0.04,
+            maxGy: dec.gy + 2.04
+          });
         } else if (dec.type === 'mushrooms') {
           obstacles.push({
             kind: 'circle',
@@ -9107,6 +9266,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function isNearWaterTile(gx: number, gy: number, pad = 0.18): boolean {
+    if (isWaterFrozen()) return false;
     const gridSize = getGridSize();
     const baseTx = Math.floor(gx);
     const baseTy = Math.floor(gy);
@@ -9124,14 +9284,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return false;
   }
 
+  function getLiquidWaterShorePush(gx: number, gy: number, pad = 0.24): { x: number; y: number } {
+    if (isWaterFrozen()) return { x: 0, y: 0 };
+    const gridSize = getGridSize();
+    const baseTx = Math.floor(gx);
+    const baseTy = Math.floor(gy);
+    let pushX = 0;
+    let pushY = 0;
+    for (let tx = Math.max(0, baseTx - 1); tx <= Math.min(gridSize - 1, baseTx + 1); tx++) {
+      for (let ty = Math.max(0, baseTy - 1); ty <= Math.min(gridSize - 1, baseTy + 1); ty++) {
+        if (state.tileMap[`${tx},${ty}`] !== 'water') continue;
+        const clampedX = Math.max(tx, Math.min(tx + 1, gx));
+        const clampedY = Math.max(ty, Math.min(ty + 1, gy));
+        const dx = gx - clampedX;
+        const dy = gy - clampedY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1e-4 && dist < pad) {
+          const weight = (pad - dist) / pad;
+          pushX += (dx / dist) * weight;
+          pushY += (dy / dist) * weight;
+        }
+      }
+    }
+    return { x: pushX, y: pushY };
+  }
+
   function segmentCrossesWater(x0: number, y0: number, x1: number, y1: number, pad = 0): boolean {
+    if (isWaterFrozen()) return false;
     const dist = Math.hypot(x1 - x0, y1 - y0);
     const steps = Math.max(3, Math.ceil(dist * (pad > 0 ? 6 : 4)));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const sx = x0 + (x1 - x0) * t;
       const sy = y0 + (y1 - y0) * t;
-      if (pad > 0 ? isNearWaterTile(sx, sy, pad) : isWaterTile(sx, sy)) {
+      if (pad > 0 ? isNearWaterTile(sx, sy, pad) : isLiquidWaterTile(sx, sy)) {
         return true;
       }
     }
@@ -9145,9 +9331,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     goalGy: number
   ): Array<{ gx: number; gy: number }> | null {
     ensureNavCache();
-    const startOrGoalWater = isWaterTile(startGx, startGy) || isWaterTile(goalGx, goalGy);
-    const waterMargin = 0.18;
-    // Fast path: direct line-of-sight unobstructed (and maintains clean shoreline clearance around ponds on dry paths)
+    const startOrGoalWater = isLiquidWaterTile(startGx, startGy) || isLiquidWaterTile(goalGx, goalGy);
+    const waterMargin = 0.24;
+    // Fast path: direct line-of-sight unobstructed (and maintains clean shoreline clearance around liquid ponds)
     if (
       !segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, 0.05) &&
       (startOrGoalWater || !segmentCrossesWater(startGx, startGy, goalGx, goalGy, waterMargin))
@@ -9235,16 +9421,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         }
 
-        // Soft terrain cost: steer cleanly wide around ponds & pond corners on dry paths while never trapping dogs
+        // Soft terrain cost: steer cleanly wide around liquid ponds & corners on dry paths (frozen ice is freely slideable!)
         const nWorld = navCellToWorld(nx, ny);
         let costMult = 1;
-        if (isWaterTile(nWorld.gx, nWorld.gy)) {
+        if (isLiquidWaterTile(nWorld.gx, nWorld.gy)) {
           costMult = 12.0;
-        } else if (!startOrGoalWater) {
+        } else if (!startOrGoalWater && !isWaterFrozen()) {
           if (isDiag) {
             const o1 = navCellToWorld(nx, cy);
             const o2 = navCellToWorld(cx, ny);
-            if (isWaterTile(o1.gx, o1.gy) || isWaterTile(o2.gx, o2.gy)) {
+            if (isLiquidWaterTile(o1.gx, o1.gy) || isLiquidWaterTile(o2.gx, o2.gy)) {
               costMult = 9.0;
             }
           }
@@ -9299,7 +9485,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const wp = rawWaypoints[j];
         if (
           !segmentBlockedByObstacles(anchorX, anchorY, wp.gx, wp.gy, 0.05) &&
-          (isWaterTile(anchorX, anchorY) || isWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin))
+          (isLiquidWaterTile(anchorX, anchorY) || isLiquidWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin))
         ) {
           furthest = j;
           break;
@@ -9623,12 +9809,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return { ok: true };
   }
 
+  const WATER_FREEZE_THRESHOLD = 0.42;
+
+  function isWaterFrozen(): boolean {
+    return snowGroundCover >= WATER_FREEZE_THRESHOLD;
+  }
+
   function isWaterTile(gx: number, gy: number): boolean {
     const gridSize = getGridSize();
     const tx = Math.floor(gx);
     const ty = Math.floor(gy);
     if (tx < 0 || tx >= gridSize || ty < 0 || ty >= gridSize) return false;
     return state.tileMap[`${tx},${ty}`] === 'water';
+  }
+
+  function isLiquidWaterTile(gx: number, gy: number): boolean {
+    return !isWaterFrozen() && isWaterTile(gx, gy);
+  }
+
+  function isFrozenWaterTile(gx: number, gy: number): boolean {
+    return isWaterFrozen() && isWaterTile(gx, gy);
   }
 
   function getOpenWaterTiles(): Array<{ gx: number; gy: number }> {
@@ -9836,6 +10036,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
 
     setWalkTarget(gx: number, gy: number): void {
+      // Never retain a stale swim arrival callback when redirecting a dog to dry ground
+      if (!isWaterTile(gx, gy)) {
+        this.swimTarget = null;
+        this.onReachSwim = null;
+      }
       this.targetGx = gx;
       this.targetGy = gy;
       this.navWaypoints = [];
@@ -10197,6 +10402,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     enterWaterFromPaint(tx: number, ty: number): void {
       if (this.state === 'SLIDE_CLIMB' || this.state === 'SLIDE_DOWN') return;
+      if (isWaterFrozen()) return;
       if (this.state === 'SWIM' && this.swimTarget && this.swimTarget.tileGx === tx && this.swimTarget.tileGy === ty) {
         return;
       }
@@ -10214,9 +10420,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
 
     startSwimming(fromPlayerPaint = false): void {
-      if (!this.swimTarget) {
-        this.state = 'IDLE';
-        this.timer = 0.5;
+      if (!this.swimTarget || isWaterFrozen()) {
+        this.cancelSwim();
+        return;
+      }
+      // Guarantee a dog NEVER begins swimming unless it is physically inside a liquid water tile
+      if (!isLiquidWaterTile(this.gx, this.gy)) {
+        this.cancelSwim();
         return;
       }
       const key = `${this.swimTarget.tileGx},${this.swimTarget.tileGy}`;
@@ -10528,15 +10738,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         }
       }
-      if (this.swimCooldown <= 0 && !this.onReachToy) {
+      if (this.swimCooldown <= 0 && !this.onReachToy && !isWaterFrozen()) {
         const swimSpot = getAvailableSwimSpot(this);
-        if (swimSpot && Math.random() < SWIM_TRIGGER_CHANCE) {
+        if (
+          swimSpot &&
+          Math.random() < SWIM_TRIGGER_CHANCE &&
+          isLiquidWaterTile(swimSpot.centerGx, swimSpot.centerGy) &&
+          findNavPath(this.gx, this.gy, swimSpot.centerGx, swimSpot.centerGy) !== null
+        ) {
           this.slideTarget = null;
           this.onReachSlide = null;
           this.drinkTarget = null;
           this.onReachWater = null;
-          this.swimTarget = swimSpot;
           this.setWalkTarget(swimSpot.centerGx, swimSpot.centerGy);
+          this.swimTarget = swimSpot;
           this.onReachSwim = () => this.startSwimming();
           this.state = 'WALK';
           return;
@@ -10695,23 +10910,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         weatherTraitPaceMult *
         whistlePaceMult *
         tapHypePaceMult;
-      const inWaterNow = this.state !== 'SLIDE_CLIMB' && this.state !== 'SLIDE_DOWN' && isWaterTile(this.gx, this.gy);
+      const inWaterNow =
+        this.state !== 'SLIDE_CLIMB' &&
+        this.state !== 'SLIDE_DOWN' &&
+        isLiquidWaterTile(this.gx, this.gy);
+      const onFrozenIceNow =
+        this.state !== 'SLIDE_CLIMB' &&
+        this.state !== 'SLIDE_DOWN' &&
+        isFrozenWaterTile(this.gx, this.gy);
       const walkSpeed = (cfg.walkMult || 1.1) * expandedWalkMult * weather.walkSpeedMult * visualPace;
 
       this.animPhase += dt * (
         this.state === 'SWIM' || inWaterNow
           ? 11.2
-          : this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
-            ? 9 * Math.min(1.45, visualPace)
-            : this.state === 'SLEEP'
-              ? 1.4
-              : this.state === 'LAY' || this.state === 'SIT'
-                ? 2.2
-                : this.state === 'DRINK'
-                  ? 7.4
-                  : this.state === 'EAT'
-                    ? 7.8
-                    : 5 * Math.min(1.35, visualPace)
+          : onFrozenIceNow && this.state === 'WALK'
+            ? 5.6 * Math.min(1.4, visualPace)
+            : this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
+              ? 9 * Math.min(1.45, visualPace)
+              : this.state === 'SLEEP'
+                ? 1.4
+                : this.state === 'LAY' || this.state === 'SIT'
+                  ? 2.2
+                  : this.state === 'DRINK'
+                    ? 7.4
+                    : this.state === 'EAT'
+                      ? 7.8
+                      : 5 * Math.min(1.35, visualPace)
       );
       this.wagPhase += dt * (
         this.state === 'SLEEP' && !inWaterNow
@@ -10720,7 +10944,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             ? 3.2 * moodInfo.wagMult
             : this.state === 'SIT' && !inWaterNow
               ? 4.4 * moodInfo.wagMult
-              : this.state === 'SLIDE_DOWN' || this.state === 'SWIM' || inWaterNow
+              : this.state === 'SLIDE_DOWN' || this.state === 'SWIM' || inWaterNow || (onFrozenIceNow && this.state === 'WALK')
                 ? 10.5 * moodInfo.wagMult
                 : this.state === 'EAT'
                   ? 8.4 * moodInfo.wagMult
@@ -10762,7 +10986,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       if (this.state === 'SWIM') {
-        if (!this.swimTarget) {
+        if (!this.swimTarget || !isLiquidWaterTile(this.gx, this.gy)) {
           this.cancelSwim();
           return;
         }
@@ -10773,9 +10997,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           return;
         }
 
-        // Expand swim lap gently into connected unobstructed adjacent water tiles for natural pond gliding
+        // Expand swim lap gently into connected unobstructed adjacent liquid water tiles for natural pond gliding
         const waterCanGo = (nx: number, ny: number): boolean =>
-          isWaterTile(nx + 0.5, ny + 0.5) && !isPointBlockedByObstacle(nx + 0.5, ny + 0.5, 0.08);
+          isLiquidWaterTile(nx + 0.5, ny + 0.5) && !isPointBlockedByObstacle(nx + 0.5, ny + 0.5, 0.08);
         const minGx = tx + (waterCanGo(tx - 1, ty) ? -0.18 : 0.28);
         const maxGx = tx + (waterCanGo(tx + 1, ty) ? 1.18 : 0.72);
         const minGy = ty + (waterCanGo(tx, ty - 1) ? -0.18 : 0.28);
@@ -11155,8 +11379,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           if (this.onReachSwim) {
             const cb = this.onReachSwim;
             this.onReachSwim = null;
-            cb();
-            return;
+            if (isLiquidWaterTile(this.gx, this.gy)) {
+              cb();
+              return;
+            }
+            this.cancelSwim();
           }
 
           if (this.onReachTreat) {
@@ -11276,10 +11503,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const edgeMargin = this.slideTarget ? 0.2 : 0.32;
           const nearObstacle = isPointBlockedByObstacle(this.gx, this.gy, 0.22);
           const avoidWaterStep =
+            !isWaterFrozen() &&
             !this.swimTarget &&
             !inWaterNow &&
-            !isWaterTile(this.targetGx, this.targetGy) &&
-            !isWaterTile(activeWp.gx, activeWp.gy);
+            !isLiquidWaterTile(this.targetGx, this.targetGy) &&
+            !isLiquidWaterTile(activeWp.gx, activeWp.gy);
 
           // Smooth dog-to-dog avoidance steering with obstacle-aware passing & consistent right-hand rule
           let avoidX = 0;
@@ -11374,8 +11602,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             avoidY = (avoidY / avoidMag) * maxAvoid;
           }
 
-          let rawSteerX = moveX + avoidX;
-          let rawSteerY = moveY + avoidY;
+          // Gentle shoreline cushion keeps dry dogs smoothly gliding parallel to liquid pond edges instead of dragging
+          let shoreX = 0;
+          let shoreY = 0;
+          if (avoidWaterStep) {
+            const sp = getLiquidWaterShorePush(this.gx, this.gy, 0.24);
+            shoreX = sp.x * 0.95;
+            shoreY = sp.y * 0.95;
+          }
+
+          let rawSteerX = moveX + avoidX + shoreX;
+          let rawSteerY = moveY + avoidY + shoreY;
           const rawSteerLen = Math.hypot(rawSteerX, rawSteerY);
           if (rawSteerLen > 0.08) {
             rawSteerX /= rawSteerLen;
@@ -11385,12 +11622,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             rawSteerY = moveY;
           }
 
-          // Smooth steering blend prevents abrupt direction snapping and left/right vibration
+          // Smooth steering blend (softer glide momentum on frozen ice, crisp response on dry ground)
           if (Math.hypot(this.smoothSteerX, this.smoothSteerY) < 0.05) {
             this.smoothSteerX = rawSteerX;
             this.smoothSteerY = rawSteerY;
           } else {
-            const steerBlend = Math.min(1, dt * 11);
+            const steerBlend = Math.min(1, dt * (onFrozenIceNow ? 3.8 : 11));
             this.smoothSteerX += (rawSteerX - this.smoothSteerX) * steerBlend;
             this.smoothSteerY += (rawSteerY - this.smoothSteerY) * steerBlend;
             const smLen = Math.hypot(this.smoothSteerX, this.smoothSteerY);
@@ -11406,7 +11643,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const steerX = this.smoothSteerX;
           const steerY = this.smoothSteerY;
 
-          const effectiveMoveSpeed = inWaterNow ? walkSpeed * 0.72 : walkSpeed;
+          const effectiveMoveSpeed = inWaterNow
+            ? walkSpeed * 0.72
+            : onFrozenIceNow
+              ? walkSpeed * 1.38
+              : walkSpeed;
           const step = Math.min(Math.max(sDist, 0.05), effectiveMoveSpeed * dt);
           const prevGx = this.gx;
           const prevGy = this.gy;
@@ -11415,38 +11656,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const tryGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step));
 
           const stepBlocked = (gx: number, gy: number): boolean =>
-            isPointBlockedByObstacle(gx, gy, 0.02) || (avoidWaterStep && isWaterTile(gx, gy));
+            isPointBlockedByObstacle(gx, gy, 0.02) || (avoidWaterStep && isLiquidWaterTile(gx, gy));
 
           if (!stepBlocked(tryGx, tryGy)) {
             this.gx = tryGx;
             this.gy = tryGy;
           } else {
-            // Goal-aligned obstacle & shoreline sliding: pick the clear dry slide/tangent that advances best toward the waypoint
-            const candidates = [
-              { gx: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + steerX * step)), gy: prevGy },
-              { gx: prevGx, gy: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step)) },
-              {
-                gx: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx - steerY * step)),
-                gy: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerX * step))
-              },
-              {
-                gx: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + steerY * step)),
-                gy: Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy - steerX * step))
-              }
-            ];
+            // Full-speed goal-aligned obstacle & shoreline sliding (normalized unit vectors so dogs never drag slowly!)
+            const baseAngle = Math.atan2(steerY, steerX);
+            const slideDirs: Array<{ ux: number; uy: number }> = [];
+            if (Math.abs(steerX) > 0.05) slideDirs.push({ ux: steerX >= 0 ? 1 : -1, uy: 0 });
+            if (Math.abs(steerY) > 0.05) slideDirs.push({ ux: 0, uy: steerY >= 0 ? 1 : -1 });
+            const rotOffsets = [0.55, -0.55, 1.05, -1.05, 1.57, -1.57];
+            for (let r = 0; r < rotOffsets.length; r++) {
+              const a = baseAngle + rotOffsets[r];
+              slideDirs.push({ ux: Math.cos(a), uy: Math.sin(a) });
+            }
             let bestCand: { gx: number; gy: number } | null = null;
-            let bestDot = -Infinity;
-            for (let c = 0; c < candidates.length; c++) {
-              const cand = candidates[c];
-              const cdx = cand.gx - prevGx;
-              const cdy = cand.gy - prevGy;
+            let bestScore = -Infinity;
+            for (let c = 0; c < slideDirs.length; c++) {
+              const sd = slideDirs[c];
+              const candGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + sd.ux * step));
+              const candGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + sd.uy * step));
+              const cdx = candGx - prevGx;
+              const cdy = candGy - prevGy;
               const cLen = Math.hypot(cdx, cdy);
-              if (cLen < 0.002) continue;
-              if (stepBlocked(cand.gx, cand.gy)) continue;
+              if (cLen < step * 0.35) continue;
+              if (stepBlocked(candGx, candGy)) continue;
               const goalDot = (cdx / cLen) * moveX + (cdy / cLen) * moveY;
-              if (goalDot > bestDot) {
-                bestDot = goalDot;
-                bestCand = cand;
+              const score = goalDot + (cLen / Math.max(1e-4, step)) * 0.25;
+              if (score > bestScore) {
+                bestScore = score;
+                bestCand = { gx: candGx, gy: candGy };
               }
             }
             if (bestCand) {
@@ -11468,6 +11709,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               maxLife: 0.34,
               color: Math.random() < 0.55 ? '#dff9fb' : '#74d7ff',
               size: (1.6 + Math.random() * 1.0) * s
+            });
+          } else if (onFrozenIceNow && Math.random() < dt * 11) {
+            // Crisp frosty skate spray & crystalline ice sparkles trailing behind sliding paws
+            const p = gridToScreen(this.gx, this.gy);
+            const s = getScale();
+            const backSide = this.facingRight ? -1 : 1;
+            particles.push({
+              x: p.x + (backSide * (6 + Math.random() * 7) + (Math.random() - 0.5) * 6) * s,
+              y: p.y + (1 + Math.random() * 2) * s,
+              vx: backSide * (14 + Math.random() * 16) + (Math.random() - 0.5) * 10,
+              vy: -10 - Math.random() * 12,
+              life: 0.34,
+              maxLife: 0.34,
+              color: Math.random() < 0.6 ? '#ffffff' : '#bfefff',
+              size: (1.5 + Math.random() * 1.0) * s
             });
           }
 
@@ -11754,7 +12010,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isWatchingTreat = this.state === 'EAT' && !isEating;
       const isDipping = isDrinking || isEating;
       const isOnSlide = this.state === 'SLIDE_CLIMB' || this.state === 'SLIDE_DOWN';
-      const isSwimming = this.state === 'SWIM' || (!isOnSlide && isWaterTile(this.gx, this.gy));
+      const isSwimming = !isOnSlide && isLiquidWaterTile(this.gx, this.gy);
+      const isIceSliding = !isOnSlide && this.state === 'WALK' && isFrozenWaterTile(this.gx, this.gy);
       const effectiveFacingRight = (isGroundedRest || isSitting) ? this.sleepFacingRight : this.facingRight;
 
       c.save();
@@ -11822,7 +12079,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                 ? this.slideElevation
                 : isDipping
                   ? petHop
-                  : (this.state === 'WALK' ? Math.abs(Math.sin(this.animPhase)) * 3 : 0) + feastJump + petHop;
+                  : isIceSliding
+                    ? feastJump + petHop
+                    : (this.state === 'WALK' ? Math.abs(Math.sin(this.animPhase)) * 3 : 0) + feastJump + petHop;
 
       if (isSwimming) {
         // Soft underwater shadow & expanding animated swim ripple rings
@@ -11869,6 +12128,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         c.beginPath();
         c.ellipse(shadowOffsetX, 3.8, baseRx * 0.78, baseRy * 0.68, 0, 0, Math.PI * 2);
         c.fill();
+
+        // Crisp twin frosty skate gleam lines trailing beneath paws while sliding on frozen pond ice
+        if (isIceSliding) {
+          const trailDir = effectiveFacingRight ? -1 : 1;
+          c.save();
+          c.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+          c.lineWidth = 1.4;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(trailDir * 4 * shadowScaleX, 2.5);
+          c.lineTo(trailDir * 17 * shadowScaleX, 4.2);
+          c.moveTo(trailDir * 6 * shadowScaleX, 5.2);
+          c.lineTo(trailDir * 19 * shadowScaleX, 6.7);
+          c.stroke();
+          c.restore();
+        }
       }
 
       const waterlineY = isToyBreed ? -1.8 : isGiantBreed ? -3.2 : -2.5;
@@ -11889,24 +12164,28 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         : 0;
       const poseTilt = isSwimming
         ? -0.14 + Math.sin(this.animPhase * 0.72) * 0.05
-        : isGroundedRest || isSitting
-          ? 0
-          : isOnSlide
-            ? this.slideTilt
-            : isDipping
-              ? 0.05
-              : (this.state === 'DIG' ? 0.25 : isoWalkPitch);
+        : isIceSliding
+          ? 0.14 + Math.sin(this.animPhase * 0.45) * 0.03
+          : isGroundedRest || isSitting
+            ? 0
+            : isOnSlide
+              ? this.slideTilt
+              : isDipping
+                ? 0.05
+                : (this.state === 'DIG' ? 0.25 : isoWalkPitch);
 
       c.translate(0, -bounce);
       c.rotate(poseTilt);
 
       const legSwing = isSwimming
         ? Math.sin(this.animPhase * 1.45) * 5.2
-        : isGroundedRest || isSitting || isDipping
-          ? 0
-          : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
-              ? Math.sin(this.animPhase) * 4.1
-              : (this.state === 'DIG' ? Math.sin(this.animPhase * 3) * 4.8 : (this.state === 'SLIDE_DOWN' ? 3.5 : 0)));
+        : isIceSliding
+          ? 3.2 + Math.sin(this.animPhase * 0.55) * 1.2
+          : isGroundedRest || isSitting || isDipping
+            ? 0
+            : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
+                ? Math.sin(this.animPhase) * 4.1
+                : (this.state === 'DIG' ? Math.sin(this.animPhase * 3) * 4.8 : (this.state === 'SLIDE_DOWN' ? 3.5 : 0)));
       const moodInfo = getPackHappinessInfo();
       const moodWagAmp = moodInfo.wagAmp;
       const tailWag = isSleeping
@@ -11917,19 +12196,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             ? Math.sin(this.wagPhase * 1.9) * 2.1 * moodWagAmp
             : Math.sin(this.wagPhase * 2.2) * 2.5 * moodWagAmp;
       const isBlinking = !isSleeping && this.blinkTimer < 0.13;
-      const isJoyful = !isSleeping && !isDipping && (isSwimming || this.petBounce > 0.05 || this.state === 'SLIDE_DOWN' || state.feastAnimTimer > 0 || isWatchingTreat);
-      const showTongue = isDipping || isSwimming
+      const isJoyful = !isSleeping && !isDipping && (isSwimming || isIceSliding || this.petBounce > 0.05 || this.state === 'SLIDE_DOWN' || state.feastAnimTimer > 0 || isWatchingTreat);
+      const showTongue = isDipping || isSwimming || isIceSliding
         ? true
         : isJoyful || (!isSleeping && moodInfo.tier === 'ecstatic' && Math.sin(this.wagPhase * 0.45) > 0.35);
       const earBounce = isSleeping
         ? 0
         : isSwimming
           ? Math.sin(this.animPhase * 1.1) * 1.35
-          : this.state === 'SLIDE_DOWN'
-            ? -1.8
-            : this.petBounce > 0
-              ? -Math.sin((this.petBounce / 0.45) * Math.PI) * 2.0
-              : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB' ? Math.sin(this.animPhase * 2) * 0.95 : 0);
+          : isIceSliding
+            ? -1.4 + Math.sin(this.animPhase * 0.7) * 0.5
+            : this.state === 'SLIDE_DOWN'
+              ? -1.8
+              : this.petBounce > 0
+                ? -Math.sin((this.petBounce / 0.45) * Math.PI) * 2.0
+                : (this.state === 'WALK' || this.state === 'SLIDE_CLIMB' ? Math.sin(this.animPhase * 2) * 0.95 : 0);
 
       drawIllustratedDog(c, {
         breed: this.breed,
@@ -12349,13 +12630,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     left: { x: number; y: number },
     style: TileStyle,
     isChecker: boolean,
-    seed: number,
+    _seed: number,
     scale: number
   ): void {
     const cover = snowGroundCover;
     if (cover <= 0.005) return;
-    const meltScale = Math.pow(cover, 0.72);
-    const baseOpacity = (style === 'cobble' || style === 'sand' ? 0.64 : 0.80) * cover;
+    // Smooth full-tile snow buildup from light frost dusting (0) to crisp fully snow-covered white blanket (1)
+    const blanket = Math.pow(cover, 0.84);
+    const maxCoverage = style === 'cobble' ? 0.94 : 0.985;
+    const baseOpacity = maxCoverage * blanket;
 
     ctx.save();
     ctx.beginPath();
@@ -12366,37 +12649,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.closePath();
     ctx.clip();
 
-    // Soft feathered snow blanket across the tile surface
+    // Clean full-tile winter snow blanket with gentle checkerboard shading so tiles stay crisp without snow circles
     const snowGrad = ctx.createLinearGradient(top.x, top.y, bottom.x, bottom.y);
-    const tint = isChecker ? 1 : 0.94;
-    snowGrad.addColorStop(0, `rgba(255, 255, 255, ${(baseOpacity * tint).toFixed(3)})`);
-    snowGrad.addColorStop(0.58, `rgba(241, 248, 255, ${(baseOpacity * 0.96 * tint).toFixed(3)})`);
-    snowGrad.addColorStop(1, `rgba(218, 236, 250, ${(baseOpacity * 0.92 * tint).toFixed(3)})`);
+    if (isChecker) {
+      snowGrad.addColorStop(0, `rgba(255, 255, 255, ${baseOpacity.toFixed(3)})`);
+      snowGrad.addColorStop(0.6, `rgba(246, 251, 255, ${(baseOpacity * 0.99).toFixed(3)})`);
+      snowGrad.addColorStop(1, `rgba(232, 243, 253, ${(baseOpacity * 0.97).toFixed(3)})`);
+    } else {
+      snowGrad.addColorStop(0, `rgba(248, 252, 255, ${baseOpacity.toFixed(3)})`);
+      snowGrad.addColorStop(0.6, `rgba(239, 247, 255, ${(baseOpacity * 0.99).toFixed(3)})`);
+      snowGrad.addColorStop(1, `rgba(224, 238, 251, ${(baseOpacity * 0.97).toFixed(3)})`);
+    }
     ctx.fillStyle = snowGrad;
     ctx.fill();
 
-    // Organic lingering snow-drift lobes that contract softly while melting
-    const hA = ((gx * 23 + gy * 41 + 5) % 13) / 13;
-    const hB = ((gx * 31 + gy * 19 + 9) % 13) / 13;
-    const drifts = [
-      { u: 0.28 + hA * 0.16, v: 0.30 + hB * 0.14, rx: 14.5, ry: 7.4 },
-      { u: 0.68 - hB * 0.16, v: 0.66 - hA * 0.14, rx: 13.0, ry: 6.8 },
-      { u: 0.50 + (seed - 0.5) * 0.22, v: 0.44 + (hA - 0.5) * 0.18, rx: 11.2, ry: 5.8 }
-    ];
-    const driftSize = 0.42 + 0.58 * meltScale;
-    ctx.fillStyle = `rgba(255, 255, 255, ${(0.52 * cover).toFixed(3)})`;
-    drifts.forEach(dr => {
-      const pt = gridToScreen(gx + dr.u, gy + dr.v);
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y, dr.rx * driftSize * scale, dr.ry * driftSize * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
     // Subtle crisp ice-crystal sparkle glints once snow settles
-    if (cover > 0.32) {
-      const glintAlpha = Math.min(1, (cover - 0.32) / 0.48) * (0.45 + 0.35 * Math.sin(fountainAnimPhase * 1.6 + gx * 2.1 + gy * 1.7));
+    if (cover > 0.30) {
+      const hA = ((gx * 23 + gy * 41 + 5) % 13) / 13;
+      const hB = ((gx * 31 + gy * 19 + 9) % 13) / 13;
+      const glintAlpha = Math.min(1, (cover - 0.30) / 0.45) * (0.45 + 0.35 * Math.sin(fountainAnimPhase * 1.6 + gx * 2.1 + gy * 1.7));
       const gPt = gridToScreen(gx + 0.22 + hB * 0.56, gy + 0.22 + hA * 0.56);
-      ctx.fillStyle = `rgba(255, 255, 255, ${(0.85 * glintAlpha).toFixed(3)})`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.88 * glintAlpha).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(gPt.x, gPt.y, 1.15 * scale, 0, Math.PI * 2);
       ctx.fill();
@@ -12404,14 +12677,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     ctx.restore();
 
-    // Soft icy tile contour highlight
+    // Soft crisp snow tile seam highlight
     ctx.beginPath();
     ctx.moveTo(top.x, top.y);
     ctx.lineTo(right.x, right.y);
     ctx.lineTo(bottom.x, bottom.y);
     ctx.lineTo(left.x, left.y);
     ctx.closePath();
-    ctx.strokeStyle = `rgba(232, 245, 255, ${(0.24 * cover).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(202, 224, 244, ${(0.34 * blanket).toFixed(3)})`;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -12767,77 +13040,133 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.fillStyle = baseGrad;
     ctx.fillRect(minSX - 4, minSY - 4, maxSX - minSX + 8, maxSY - minSY + 8);
 
-    // 2) World-space drifting underwater caustic shimmer pools that glide smoothly across tile boundaries
-    waterTiles.forEach(({ gx, gy }) => {
-      const caustPhase = tWater + gx * 0.85 + gy * 0.65;
-      const caustU = 0.5 + Math.sin(caustPhase * 0.72) * 0.30;
-      const caustV = 0.5 + Math.cos(caustPhase * 0.58) * 0.28;
-      const caustPt = gridToScreen(gx + caustU, gy + caustV);
-      const caustR = (26 + Math.sin(caustPhase) * 4.5) * scale;
-      const caustGrad = ctx.createRadialGradient(caustPt.x, caustPt.y, 0, caustPt.x, caustPt.y, caustR);
-      if (auroraSheen > 0.15) {
-        caustGrad.addColorStop(0, `rgba(116, 255, 214, ${(0.24 + auroraSheen * 0.14).toFixed(3)})`);
-        caustGrad.addColorStop(0.55, `rgba(162, 155, 254, ${(0.10 + auroraSheen * 0.11).toFixed(3)})`);
-        caustGrad.addColorStop(1, 'rgba(116, 255, 214, 0)');
-      } else {
-        const caustAlpha = nightTint > 0.45 ? 0.20 : 0.28;
-        caustGrad.addColorStop(0, `rgba(186, 246, 255, ${caustAlpha.toFixed(3)})`);
-        caustGrad.addColorStop(0.58, `rgba(128, 224, 252, ${(caustAlpha * 0.42).toFixed(3)})`);
-        caustGrad.addColorStop(1, 'rgba(128, 224, 252, 0)');
-      }
-      ctx.fillStyle = caustGrad;
-      ctx.fillRect(caustPt.x - caustR, caustPt.y - caustR, caustR * 2, caustR * 2);
-    });
+    // Smooth freezing progression during Snowfall: liquid ripples calm down into a gleaming unified skating pond
+    const freezeRatio = Math.max(0, Math.min(1, (snowGroundCover - 0.14) / 0.54));
+    const liquidFactor = 1 - freezeRatio;
 
-    // 3) Continuous world-space sinusoidal wave ribbons flowing smoothly across connected water tiles
-    const waveAlpha = nightTint > 0.45 ? 0.36 : 0.52;
-    ctx.strokeStyle = auroraSheen > 0.25
-      ? `rgba(184, 255, 238, ${(waveAlpha + 0.08).toFixed(3)})`
-      : `rgba(226, 250, 255, ${waveAlpha.toFixed(3)})`;
-    ctx.lineWidth = Math.max(1, 1.35 * scale);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const waveSpacing = 0.44;
-    const waveDrift = (tWater * 0.14) % waveSpacing;
-    const uStep = 0.28;
-    let rowIdx = 0;
-    for (let vBase = minGy - waveSpacing + waveDrift; vBase <= maxGy + 1.2; vBase += waveSpacing) {
-      rowIdx += 1;
-      const rowAlpha = 0.55 + 0.38 * Math.sin(tWater * 1.15 + rowIdx * 1.7);
-      ctx.save();
-      ctx.globalAlpha = rowAlpha;
-      ctx.beginPath();
-      let started = false;
-      for (let u = minGx - 0.1; u <= maxGx + 1.15; u += uStep) {
-        const bob = Math.sin(tWater * 1.45 + u * 2.3 + vBase * 1.7) * 0.055;
-        const pt = gridToScreen(u, vBase + bob);
-        if (!started) {
-          ctx.moveTo(pt.x, pt.y);
-          started = true;
+    // 2) World-space drifting underwater caustic shimmer pools that calm as water freezes
+    if (liquidFactor > 0.04) {
+      waterTiles.forEach(({ gx, gy }) => {
+        const caustPhase = tWater + gx * 0.85 + gy * 0.65;
+        const caustU = 0.5 + Math.sin(caustPhase * 0.72) * 0.30;
+        const caustV = 0.5 + Math.cos(caustPhase * 0.58) * 0.28;
+        const caustPt = gridToScreen(gx + caustU, gy + caustV);
+        const caustR = (26 + Math.sin(caustPhase) * 4.5) * scale;
+        const caustGrad = ctx.createRadialGradient(caustPt.x, caustPt.y, 0, caustPt.x, caustPt.y, caustR);
+        if (auroraSheen > 0.15) {
+          caustGrad.addColorStop(0, `rgba(116, 255, 214, ${((0.24 + auroraSheen * 0.14) * liquidFactor).toFixed(3)})`);
+          caustGrad.addColorStop(0.55, `rgba(162, 155, 254, ${((0.10 + auroraSheen * 0.11) * liquidFactor).toFixed(3)})`);
+          caustGrad.addColorStop(1, 'rgba(116, 255, 214, 0)');
         } else {
-          ctx.lineTo(pt.x, pt.y);
+          const caustAlpha = (nightTint > 0.45 ? 0.20 : 0.28) * liquidFactor;
+          caustGrad.addColorStop(0, `rgba(186, 246, 255, ${caustAlpha.toFixed(3)})`);
+          caustGrad.addColorStop(0.58, `rgba(128, 224, 252, ${(caustAlpha * 0.42).toFixed(3)})`);
+          caustGrad.addColorStop(1, 'rgba(128, 224, 252, 0)');
         }
+        ctx.fillStyle = caustGrad;
+        ctx.fillRect(caustPt.x - caustR, caustPt.y - caustR, caustR * 2, caustR * 2);
+      });
+    }
+
+    // 3) Continuous world-space sinusoidal wave ribbons flowing smoothly across connected liquid water tiles
+    if (liquidFactor > 0.04) {
+      const waveAlpha = (nightTint > 0.45 ? 0.36 : 0.52) * liquidFactor;
+      ctx.strokeStyle = auroraSheen > 0.25
+        ? `rgba(184, 255, 238, ${(waveAlpha + 0.08 * liquidFactor).toFixed(3)})`
+        : `rgba(226, 250, 255, ${waveAlpha.toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, 1.35 * scale);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const waveSpacing = 0.44;
+      const waveDrift = (tWater * 0.14) % waveSpacing;
+      const uStep = 0.28;
+      let rowIdx = 0;
+      for (let vBase = minGy - waveSpacing + waveDrift; vBase <= maxGy + 1.2; vBase += waveSpacing) {
+        rowIdx += 1;
+        const rowAlpha = 0.55 + 0.38 * Math.sin(tWater * 1.15 + rowIdx * 1.7);
+        ctx.save();
+        ctx.globalAlpha = rowAlpha;
+        ctx.beginPath();
+        let started = false;
+        for (let u = minGx - 0.1; u <= maxGx + 1.15; u += uStep) {
+          const bob = Math.sin(tWater * 1.45 + u * 2.3 + vBase * 1.7) * 0.055;
+          const pt = gridToScreen(u, vBase + bob);
+          if (!started) {
+            ctx.moveTo(pt.x, pt.y);
+            started = true;
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.stroke();
+    }
+
+    // 3b) Seamless frozen crystalline ice sheet during Snowfall (fuses cleanly across all connected pond tiles)
+    if (freezeRatio > 0.01) {
+      const iceGrad = ctx.createLinearGradient(minSX, minSY, maxSX, gradBottomY);
+      if (nightTint > 0.45) {
+        iceGrad.addColorStop(0, `rgba(184, 224, 248, ${(0.88 * freezeRatio).toFixed(3)})`);
+        iceGrad.addColorStop(0.5, `rgba(136, 194, 232, ${(0.90 * freezeRatio).toFixed(3)})`);
+        iceGrad.addColorStop(1, `rgba(104, 168, 214, ${(0.92 * freezeRatio).toFixed(3)})`);
+      } else {
+        iceGrad.addColorStop(0, `rgba(228, 248, 255, ${(0.92 * freezeRatio).toFixed(3)})`);
+        iceGrad.addColorStop(0.5, `rgba(176, 228, 250, ${(0.93 * freezeRatio).toFixed(3)})`);
+        iceGrad.addColorStop(1, `rgba(136, 206, 240, ${(0.94 * freezeRatio).toFixed(3)})`);
+      }
+      ctx.fillStyle = iceGrad;
+      ctx.fillRect(minSX - 4, minSY - 4, maxSX - minSX + 8, maxSY - minSY + 8);
+
+      // Diagonal glossy skating-rink specular reflection bands
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.28 * freezeRatio).toFixed(3)})`;
+      const bandSpan = (maxSX - minSX) + (maxSY - minSY) + 40 * scale;
+      for (let b = 0; b < 3; b++) {
+        const bx = minSX - 20 * scale + bandSpan * (0.18 + b * 0.30);
+        const bw = (10 + (b % 2) * 7) * scale;
+        ctx.beginPath();
+        ctx.moveTo(bx, minSY - 10);
+        ctx.lineTo(bx + bw, minSY - 10);
+        ctx.lineTo(bx + bw - (maxSY - minSY) * 0.72, maxSY + 10);
+        ctx.lineTo(bx - (maxSY - minSY) * 0.72, maxSY + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle frosted crystalline ice etchings & skate-gleam arcs
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.34 * freezeRatio).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, 1.05 * scale);
+      ctx.lineCap = 'round';
+      waterTiles.forEach(({ gx, gy }) => {
+        const h1 = ((gx * 19 + gy * 31) % 7) / 7;
+        const pA = gridToScreen(gx + 0.18 + h1 * 0.16, gy + 0.25 + h1 * 0.22);
+        const pB = gridToScreen(gx + 0.64 + h1 * 0.18, gy + 0.56 - h1 * 0.16);
+        const pCtrl = gridToScreen(gx + 0.44, gy + 0.34 + h1 * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.quadraticCurveTo(pCtrl.x, pCtrl.y, pB.x, pB.y);
+        ctx.stroke();
+      });
       ctx.restore();
     }
 
-    // 4) Twinkling specular water glints & raindrop splash rings (can ripple cleanly across tile boundaries)
+    // 4) Twinkling specular water/ice glints & raindrop splash rings (rain ripples only on liquid water)
     const activeRain = Math.max(weatherWeights.rain, weatherWeights.heavyRain);
     waterTiles.forEach(({ gx, gy }) => {
       const seed = ((gx * 37 + gy * 17) % 11) / 11;
-      const glintPulse = Math.max(0, Math.sin(tWater * 2.2 + gx * 2.7 + gy * 1.9));
+      const glintPulse = Math.max(0, Math.sin(tWater * (freezeRatio > 0.5 ? 1.3 : 2.2) + gx * 2.7 + gy * 1.9));
       if (glintPulse > 0.22) {
         const gPt = gridToScreen(gx + 0.22 + seed * 0.56, gy + 0.24 + ((gx * 13 + gy * 29) % 10) * 0.05);
         const gA = ((glintPulse - 0.22) / 0.78) * (nightTint > 0.45 ? 0.68 : 0.92);
-        drawMiniSparkle(gPt.x, gPt.y, (1.5 + glintPulse * 1.6) * scale, auroraSheen > 0.25 ? '#b8ffee' : '#ffffff', gA, ctx);
+        drawMiniSparkle(gPt.x, gPt.y, (1.5 + glintPulse * 1.6) * scale, auroraSheen > 0.25 && freezeRatio < 0.5 ? '#b8ffee' : '#ffffff', gA, ctx);
       }
 
-      if (activeRain > 0.08) {
+      if (activeRain > 0.08 && liquidFactor > 0.2) {
         const dropCyc = (tWater * 0.85 + seed * 1.7 + (gx * 0.31 + gy * 0.47)) % 1;
         const dPt = gridToScreen(gx + 0.20 + ((gx * 17 + gy * 11) % 7) * 0.095, gy + 0.20 + ((gx * 7 + gy * 23) % 7) * 0.095);
         const dr = (2.2 + dropCyc * 9.0) * scale;
-        ctx.strokeStyle = `rgba(224, 248, 255, ${((1 - dropCyc) * 0.62 * activeRain).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(224, 248, 255, ${((1 - dropCyc) * 0.62 * activeRain * liquidFactor).toFixed(3)})`;
         ctx.lineWidth = Math.max(0.85, 1.1 * scale);
         ctx.beginPath();
         ctx.ellipse(dPt.x, dPt.y, dr, dr * 0.5, 0, 0, Math.PI * 2);
@@ -12845,12 +13174,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
     });
 
-    // 5) Soft inner shallow-water turquoise foam glow ONLY along outer shoreline edges
+    // 5) Soft inner shoreline foam (liquid) or frosted icy rim (frozen) ONLY along outer edges
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(2.6, 5.2 * scale);
     outerShoreSegments.forEach(seg => {
-      const foamAlpha = 0.38 + 0.16 * Math.sin(tWater * 1.9 + seg.phase);
-      ctx.strokeStyle = `rgba(210, 247, 255, ${foamAlpha.toFixed(3)})`;
+      const foamAlpha = freezeRatio > 0.5
+        ? 0.58 * freezeRatio
+        : (0.38 + 0.16 * Math.sin(tWater * 1.9 + seg.phase));
+      ctx.strokeStyle = freezeRatio > 0.5
+        ? `rgba(242, 251, 255, ${foamAlpha.toFixed(3)})`
+        : `rgba(210, 247, 255, ${foamAlpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(seg.a.x, seg.a.y);
       ctx.lineTo(seg.b.x, seg.b.y);
@@ -12861,7 +13194,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     // 6) Crisp recessed outer shoreline bank rim ONLY along outer perimeter bordering dry land
     const bankCol = snowGroundCover > 0.2
-      ? `rgba(222, 242, 255, ${(0.58 + snowGroundCover * 0.32).toFixed(3)})`
+      ? `rgba(226, 244, 255, ${(0.64 + snowGroundCover * 0.30).toFixed(3)})`
       : 'rgba(130, 108, 76, 0.56)';
     ctx.save();
     ctx.strokeStyle = bankCol;
@@ -12879,26 +13212,30 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function drawTileGrassTufts(): void {
     const scale = getScale();
-    const greenFade = 1 - snowGroundCover * 0.52;
+    const greenFade = Math.max(0, 1 - snowGroundCover * 1.15);
+    if (greenFade <= 0.02 && snowGroundCover > 0.85) return;
     ctx.save();
     ctx.lineCap = 'round';
     tileDetails.forEach(td => {
       const style = getTileStyle(td.gx, td.gy);
       if (style === 'grass') {
-        ctx.strokeStyle = `rgba(30, 130, 45, ${(0.55 * greenFade).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1, 1.4 * scale);
-        td.tufts.forEach(t => {
-          const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
-          const h = t.h * scale;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x - 2.5 * scale, p.y - h);
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
-          ctx.stroke();
-        });
-        if (snowGroundCover > 0.08) {
-          ctx.strokeStyle = `rgba(244, 251, 255, ${(0.72 * snowGroundCover).toFixed(3)})`;
+        if (greenFade > 0.02) {
+          ctx.strokeStyle = `rgba(30, 130, 45, ${(0.55 * greenFade).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1, 1.4 * scale);
+          td.tufts.forEach(t => {
+            const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
+            const h = t.h * scale;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - 2.5 * scale, p.y - h);
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + 2 * scale, p.y - h * 0.85);
+            ctx.stroke();
+          });
+        }
+        if (snowGroundCover > 0.08 && snowGroundCover < 0.82) {
+          const tipFade = Math.min(1, (snowGroundCover - 0.08) / 0.25) * Math.max(0, 1 - (snowGroundCover - 0.45) / 0.37);
+          ctx.strokeStyle = `rgba(244, 251, 255, ${(0.65 * tipFade).toFixed(3)})`;
           ctx.lineWidth = Math.max(0.9, 1.25 * scale);
           td.tufts.forEach(t => {
             const p = gridToScreen(td.gx + t.dx, td.gy + t.dy);
@@ -15193,6 +15530,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   let fountainAnimPhase = 0;
+  let windmillSpinPhase = 0;
 
   function drawWaterFountain(gx: number, gy: number): void {
     const pos = getCenteredTilePos(gx, gy);
@@ -16107,6 +16445,899 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.restore();
   }
 
+  function drawCampfire(gx: number, gy: number): void {
+    const pos = getCenteredTilePos(gx, gy);
+    const scale = getScale();
+    const t = fountainAnimPhase * 1.55 + gx * 1.7 + gy * 2.3;
+    const flicker = 0.88 + 0.12 * Math.sin(t * 2.8) + 0.06 * Math.cos(t * 5.3);
+    const glowStrength = Math.min(
+      1.15,
+      (0.42 + weatherWeights.twilight * 0.72 + weatherWeights.aurora * 0.75 + weatherWeights.snow * 0.35 + weatherWeights.rain * 0.25) * flicker
+    );
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // Warm flickering firelight pool on the park tile
+    const haloGrad = ctx.createRadialGradient(0, 0, 3, 0, 0, 34);
+    haloGrad.addColorStop(0, `rgba(255, 174, 66, ${(0.44 * glowStrength).toFixed(3)})`);
+    haloGrad.addColorStop(0.55, `rgba(255, 118, 52, ${(0.20 * glowStrength).toFixed(3)})`);
+    haloGrad.addColorStop(1, 'rgba(255, 118, 52, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, 34, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(18, 12, 8, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3.6, 17.5, 8.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Charred ash bed
+    ctx.fillStyle = '#2d2622';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, 12.2, 5.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back stones of ring
+    const ringStones = [
+      { x: -11.5, y: -1.6, rx: 4.3, ry: 2.8, c: '#7f8c8d', top: '#b2bec3', back: true },
+      { x: -5.2, y: -4.1, rx: 4.5, ry: 2.7, c: '#6d7a7d', top: '#a4b0b5', back: true },
+      { x: 2.6, y: -4.2, rx: 4.6, ry: 2.7, c: '#7d8a8e', top: '#b8c3c7', back: true },
+      { x: 10.6, y: -2.0, rx: 4.4, ry: 2.8, c: '#687579', top: '#9eaab0', back: true },
+      { x: -12.2, y: 2.6, rx: 4.4, ry: 2.9, c: '#6e7b7e', top: '#a4b0b5', back: false },
+      { x: -5.2, y: 5.5, rx: 4.8, ry: 3.0, c: '#7e8b8e', top: '#bac5c9', back: false },
+      { x: 3.4, y: 5.5, rx: 4.8, ry: 3.0, c: '#69767a', top: '#9faab0', back: false },
+      { x: 11.4, y: 2.6, rx: 4.5, ry: 2.9, c: '#79868a', top: '#aebbc0', back: false }
+    ];
+
+    const drawStone = (st: typeof ringStones[number]): void => {
+      ctx.fillStyle = st.c;
+      ctx.strokeStyle = '#3b4447';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(st.x, st.y, st.rx, st.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = st.top;
+      ctx.beginPath();
+      ctx.ellipse(st.x - 0.7, st.y - 0.7, st.rx * 0.62, st.ry * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (snowGroundCover > 0.06) {
+        ctx.save();
+        ctx.globalAlpha = 0.62 * snowGroundCover;
+        ctx.fillStyle = '#eef7ff';
+        ctx.beginPath();
+        ctx.ellipse(st.x - 0.5, st.y - 1.2, st.rx * 0.58, st.ry * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    ringStones.filter(s => s.back).forEach(drawStone);
+
+    // Crossed timber logs
+    const drawLog = (x1: number, y1: number, x2: number, y2: number, w: number, col: string): void => {
+      ctx.strokeStyle = '#3d2112';
+      ctx.lineWidth = w + 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    drawLog(-8.8, 2.2, 8.6, -2.5, 3.6, '#7c4829');
+    drawLog(-8.2, -2.4, 8.8, 2.5, 3.6, '#935632');
+    drawLog(-5.2, 3.0, 4.4, -3.4, 3.0, '#6a3b20');
+
+    // Glowing hot coal heart
+    const coalGrad = ctx.createRadialGradient(0, 0.2, 1, 0, 0.2, 8.5);
+    coalGrad.addColorStop(0, '#fff3b0');
+    coalGrad.addColorStop(0.5, '#ff7b29');
+    coalGrad.addColorStop(1, 'rgba(214, 48, 49, 0)');
+    ctx.fillStyle = coalGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0.2, 8.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated layered flames
+    const sway1 = Math.sin(t * 2.6) * 2.2;
+    const sway2 = Math.cos(t * 3.4 + 0.9) * 1.9;
+    const tall = 20.5 + Math.sin(t * 4.1) * 2.6;
+
+    // Outer crimson-orange flame
+    const outerFlame = ctx.createLinearGradient(0, 2, 0, -tall);
+    outerFlame.addColorStop(0, '#e84118');
+    outerFlame.addColorStop(0.55, '#ff7f24');
+    outerFlame.addColorStop(1, '#fbc531');
+    ctx.fillStyle = outerFlame;
+    ctx.beginPath();
+    ctx.moveTo(-8.4, 0.5);
+    ctx.quadraticCurveTo(-10.2, -8.5, -3.6 + sway2 * 0.5, -13.5);
+    ctx.quadraticCurveTo(-1.2 + sway1 * 0.6, -18.0, sway1, -tall);
+    ctx.quadraticCurveTo(3.8 + sway1 * 0.5, -16.2, 5.2 + sway2 * 0.4, -12.0);
+    ctx.quadraticCurveTo(9.8, -7.2, 8.4, 0.5);
+    ctx.quadraticCurveTo(0, 3.2, -8.4, 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid bright amber tongue
+    ctx.fillStyle = '#ffbe3d';
+    ctx.beginPath();
+    ctx.moveTo(-5.4, 0.6);
+    ctx.quadraticCurveTo(-6.2, -6.5, -0.5 + sway2 * 0.55, -(tall * 0.76));
+    ctx.quadraticCurveTo(5.6, -6.2, 5.2, 0.6);
+    ctx.quadraticCurveTo(0, 2.2, -5.4, 0.6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner cream-white flame core
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.moveTo(-2.7, 0.5);
+    ctx.quadraticCurveTo(-2.8, -4.4, sway1 * 0.35, -(tall * 0.42));
+    ctx.quadraticCurveTo(2.8, -4.4, 2.7, 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Front stones of ring (in front of log bases)
+    ringStones.filter(s => !s.back).forEach(drawStone);
+
+    // Rising glowing embers
+    for (let i = 0; i < 5; i++) {
+      const cyc = (t * 0.24 + i * 0.21) % 1;
+      const ex = Math.sin(t * 1.4 + i * 2.3) * (4.5 + cyc * 6.5);
+      const ey = -10 - cyc * 24;
+      const alpha = Math.sin(cyc * Math.PI) * 0.92;
+      ctx.fillStyle = i % 2 === 0
+        ? `rgba(255, 234, 140, ${alpha.toFixed(3)})`
+        : `rgba(255, 148, 64, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.35 * (1 - cyc * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawWindmill(gx: number, gy: number): void {
+    const pos = getCenteredTilePos(gx, gy);
+    const scale = getScale();
+    const windyBoost = weatherWeights.windy;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // Grounded soft drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(2, 5.2, 18.5, 9.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Circular cobblestone foundation plinth
+    ctx.fillStyle = '#8b939c';
+    ctx.strokeStyle = '#4b525a';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.ellipse(0, 2.8, 14.2, 6.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#aeb6bf';
+    ctx.beginPath();
+    ctx.ellipse(0, 0.6, 13.4, 6.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tapered cream-plaster tower body
+    const bodyGrad = ctx.createLinearGradient(-11, -18, 11, -18);
+    bodyGrad.addColorStop(0, '#ded3bc');
+    bodyGrad.addColorStop(0.45, '#fff9eb');
+    bodyGrad.addColorStop(1, '#c9ba9e');
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = '#6f5a44';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-11.4, 0.8);
+    ctx.lineTo(-7.6, -34.5);
+    ctx.quadraticCurveTo(0, -37.2, 7.6, -34.5);
+    ctx.lineTo(11.4, 0.8);
+    ctx.quadraticCurveTo(0, 4.4, -11.4, 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Timber cross-banding trim
+    ctx.strokeStyle = '#7e5232';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-9.7, -14.8);
+    ctx.quadraticCurveTo(0, -12.6, 9.7, -14.8);
+    ctx.stroke();
+
+    // Arched oak cottage door
+    ctx.fillStyle = '#7c4a27';
+    ctx.strokeStyle = '#4a2b14';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-3.4, 2.0);
+    ctx.lineTo(-3.4, -5.8);
+    ctx.arc(0, -5.8, 3.4, Math.PI, 0);
+    ctx.lineTo(3.4, 2.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f6c85f';
+    ctx.beginPath();
+    ctx.arc(1.7, -2.5, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small warm loft window
+    ctx.fillStyle = weatherWeights.twilight > 0.25 || weatherWeights.aurora > 0.25 ? '#ffeaa7' : '#d6eaf8';
+    ctx.strokeStyle = '#6d4425';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(0, -21.2, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Terracotta conical cap roof
+    const capGrad = ctx.createLinearGradient(-10, -45, 10, -34);
+    capGrad.addColorStop(0, '#e57350');
+    capGrad.addColorStop(0.55, '#c84b31');
+    capGrad.addColorStop(1, '#8d301d');
+    ctx.fillStyle = capGrad;
+    ctx.strokeStyle = '#692214';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(-10.2, -33.2);
+    ctx.quadraticCurveTo(0, -49.5, 0, -49.5);
+    ctx.lineTo(10.2, -33.2);
+    ctx.quadraticCurveTo(0, -30.0, -10.2, -33.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Roof snow cap in Snowfall
+    if (snowGroundCover > 0.005) {
+      const m = 0.52 + 0.48 * Math.pow(snowGroundCover, 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.94 * snowGroundCover;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-8.8 * m, -35.8);
+      ctx.quadraticCurveTo(-4.0 * m, -43.5, 0, -49.8);
+      ctx.quadraticCurveTo(4.0 * m, -43.5, 8.8 * m, -35.8);
+      ctx.quadraticCurveTo(0, -33.4, -8.8 * m, -35.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Windmill rotor hub & 4 rotating lattice sails
+    const hubX = 2.0;
+    const hubY = -33.2;
+    const spin = windmillSpinPhase + gx * 0.7 + gy * 1.1;
+
+    // Subtle swirling breeze arcs when Windy weather is active
+    if (windyBoost > 0.06) {
+      ctx.save();
+      ctx.translate(hubX, hubY);
+      ctx.strokeStyle = `rgba(224, 249, 255, ${(0.52 * windyBoost).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 2; i++) {
+        const arcStart = spin * 1.1 + i * Math.PI;
+        ctx.beginPath();
+        ctx.arc(0, 0, 23.5, arcStart, arcStart + 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(hubX, hubY);
+    ctx.rotate(spin);
+
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 2);
+
+      // Cream canvas sail panel
+      ctx.fillStyle = 'rgba(255, 251, 238, 0.93)';
+      ctx.strokeStyle = '#7e5232';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.rect(1.0, -21.5, 6.2, 16.2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lattice crossbars on sail
+      ctx.strokeStyle = 'rgba(126, 82, 50, 0.65)';
+      ctx.lineWidth = 0.75;
+      for (let r = -17.5; r <= -9.5; r += 4) {
+        ctx.beginPath();
+        ctx.moveTo(1.0, r);
+        ctx.lineTo(7.2, r);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(4.1, -21.5);
+      ctx.lineTo(4.1, -5.3);
+      ctx.stroke();
+
+      // Main wooden spar arm
+      ctx.strokeStyle = '#633c1e';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -22.2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Center brass/wood rotor cap
+    ctx.fillStyle = '#5c361a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f6c85f';
+    ctx.beginPath();
+    ctx.arc(-0.5, -0.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawGazebo(gx: number, gy: number): void {
+    // Centered across a full 2x2 (4-tile) footprint using the camera-rotated 3D isometric projector
+    const pos = gridToScreen(gx + 1.0, gy + 1.0);
+    const scale = getScale();
+    const iso = createIsoProjector();
+    const lightGlow = Math.min(
+      1,
+      0.38 + weatherWeights.twilight * 0.85 + weatherWeights.aurora * 0.88 + weatherWeights.snow * 0.38 + weatherWeights.rain * 0.38
+    );
+    const twinkle = 0.88 + 0.12 * Math.sin(fountainAnimPhase * 1.5 + gx * 2.1 + gy * 1.7);
+
+    // 8 octagonal vertices where edge 1 -> 2 faces straight forward (+v) for the open grand archway
+    const octVerts = (r: number): Array<{ u: number; v: number }> => {
+      const pts: Array<{ u: number; v: number }> = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i + 0.5) * (Math.PI / 4);
+        pts.push({ u: Math.cos(a) * r, v: Math.sin(a) * r });
+      }
+      return pts;
+    };
+
+    const drawOctagonPrism = (
+      rBottom: number,
+      rTop: number,
+      z0: number,
+      z1: number,
+      sideFill: string,
+      topFill: string | null,
+      stroke: string,
+      lineWidth = 1.0,
+      maxShade = 0.24
+    ): void => {
+      const vb = octVerts(rBottom);
+      const vt = octVerts(rTop);
+      const faces = Array.from({ length: 8 }, (_, i) => {
+        const j = (i + 1) % 8;
+        const midU = (vb[i].u + vb[j].u) * 0.5;
+        const midV = (vb[i].v + vb[j].v) * 0.5;
+        return { i, j, midU, midV, d: iso.depth(midU, midV) };
+      }).sort((a, b) => a.d - b.d);
+
+      for (const f of faces) {
+        const quad = [
+          iso.pt(vb[f.i].u, vb[f.i].v, z0),
+          iso.pt(vb[f.j].u, vb[f.j].v, z0),
+          iso.pt(vt[f.j].u, vt[f.j].v, z1),
+          iso.pt(vt[f.i].u, vt[f.i].v, z1)
+        ];
+        iso.drawShadedPoly(quad, sideFill, f.midU, f.midV, stroke, lineWidth, maxShade);
+      }
+      if (topFill) {
+        const topPoly = vt.map(p => iso.pt(p.u, p.v, z1));
+        iso.poly(topPoly, topFill, stroke, lineWidth);
+      }
+    };
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // 1. Grand octagonal ground shadow nestled cleanly inside the 4-tile footprint
+    const shadowPts = octVerts(0.86).map(p => iso.pt(p.u + 0.03, p.v + 0.03, -1.0));
+    iso.poly(shadowPts, 'rgba(18, 10, 6, 0.30)');
+
+    // Warm golden ambient glow spilling onto the lawn around the pavilion
+    const lawnGlowPos = iso.pt(0, 0.1, 0);
+    const lawnGrad = ctx.createRadialGradient(lawnGlowPos.x, lawnGlowPos.y, 8, lawnGlowPos.x, lawnGlowPos.y, 70);
+    lawnGrad.addColorStop(0, `rgba(255, 224, 134, ${(0.36 * lightGlow * twinkle).toFixed(3)})`);
+    lawnGrad.addColorStop(0.55, `rgba(255, 192, 92, ${(0.14 * lightGlow).toFixed(3)})`);
+    lawnGrad.addColorStop(1, 'rgba(255, 192, 92, 0)');
+    ctx.fillStyle = lawnGrad;
+    ctx.beginPath();
+    ctx.ellipse(lawnGlowPos.x, lawnGlowPos.y, 70, 35, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helper for the 2-tier grand carved cedar front entry steps (+v side)
+    const drawEntrySteps = (): void => {
+      // Lower outer cedar step
+      iso.drawBox(-0.30, 0.30, 0.72, 0.90, 0, 3.4, {
+        sideFill: '#8b5324',
+        topFill: '#cf9050',
+        stroke: '#4e2b11',
+        lineWidth: 1.0,
+        maxShade: 0.22
+      });
+      // Upper inner cedar step
+      iso.drawBox(-0.27, 0.27, 0.66, 0.81, 3.4, 6.8, {
+        sideFill: '#9a5d29',
+        topFill: '#dda15e',
+        stroke: '#4e2b11',
+        lineWidth: 1.0,
+        maxShade: 0.20
+      });
+    };
+
+    if (iso.camV < 0) {
+      drawEntrySteps();
+    }
+
+    // 2. Warm sandstone octagonal curb foundation & raised honey-cedar timber deck
+    drawOctagonPrism(0.80, 0.78, 0, 4.4, '#9a9083', '#b8ae9e', '#5a5248', 1.1, 0.24);
+    const zDeck = 9.6;
+    drawOctagonPrism(0.75, 0.75, 4.4, zDeck, '#8c5222', '#cf8f4e', '#4d2a10', 1.05, 0.24);
+
+    // Rich honey-oak deck planks & inlaid octagonal trim border
+    ctx.strokeStyle = 'rgba(72, 36, 12, 0.28)';
+    ctx.lineWidth = 0.75;
+    for (let pv = -0.56; pv <= 0.56; pv += 0.14) {
+      const halfSpan = Math.min(0.67, Math.sqrt(Math.max(0.05, 0.69 * 0.69 - pv * pv)));
+      const a = iso.pt(-halfSpan, pv, zDeck);
+      const b = iso.pt(halfSpan, pv, zDeck);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    const inlayPoly = octVerts(0.62).map(p => iso.pt(p.u, p.v, zDeck + 0.1));
+    ctx.beginPath();
+    ctx.moveTo(inlayPoly[0].x, inlayPoly[0].y);
+    for (let i = 1; i < inlayPoly.length; i++) ctx.lineTo(inlayPoly[i].x, inlayPoly[i].y);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(248, 214, 158, 0.55)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    if (iso.camV >= 0) {
+      drawEntrySteps();
+    }
+
+    // 3. Depth-sorted octagonal cedar columns, carved balustrade railings & ornate brackets
+    const postRing = octVerts(0.67);
+    const zEave = 43.0;
+    const zRailTop = 21.8;
+    const zRailBot = 12.0;
+
+    const drawCarvedPost = (u: number, v: number): void => {
+      const hw = 0.058;
+      // Decorative timber plinth base
+      iso.drawBox(u - hw * 1.35, u + hw * 1.35, v - hw * 1.35, v + hw * 1.35, zDeck, zDeck + 3.2, {
+        sideFill: '#7f481d',
+        topFill: '#b87639',
+        stroke: '#45240d',
+        lineWidth: 0.85,
+        maxShade: 0.22
+      });
+      // Main turned cedar column shaft
+      iso.drawBox(u - hw, u + hw, v - hw, v + hw, zDeck + 3.2, zEave - 2.4, {
+        sideFill: '#b26e32',
+        topFill: '#d89b5a',
+        stroke: '#4b280e',
+        lineWidth: 0.9,
+        maxShade: 0.24
+      });
+      // Ornate carved capital crown
+      iso.drawBox(u - hw * 1.45, u + hw * 1.45, v - hw * 1.45, v + hw * 1.45, zEave - 2.4, zEave + 0.4, {
+        sideFill: '#d99c5a',
+        topFill: '#efc084',
+        stroke: '#4b280e',
+        lineWidth: 0.85,
+        maxShade: 0.20
+      });
+    };
+
+    const drawBayRailingAndArch = (i: number): void => {
+      const j = (i + 1) % 8;
+      const a = postRing[i];
+      const b = postRing[j];
+      const isEntryArch = i === 1;
+
+      if (!isEntryArch) {
+        // Bottom wooden sill rail
+        const b0 = iso.pt(a.u, a.v, zRailBot);
+        const b1 = iso.pt(b.u, b.v, zRailBot);
+        ctx.strokeStyle = '#4b280e';
+        ctx.lineWidth = 3.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b0.x, b0.y);
+        ctx.lineTo(b1.x, b1.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#9c5c26';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        // Carved wooden spindles (5 evenly spaced balusters)
+        for (let s = 1; s <= 5; s++) {
+          const f = s / 6;
+          const su = a.u + (b.u - a.u) * f;
+          const sv = a.v + (b.v - a.v) * f;
+          const spBot = iso.pt(su, sv, zRailBot);
+          const spTop = iso.pt(su, sv, zRailTop);
+          ctx.strokeStyle = '#5a3113';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          ctx.moveTo(spBot.x, spBot.y);
+          ctx.lineTo(spTop.x, spTop.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#d39553';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+
+        // Smooth carved honey-oak top handrail
+        const t0 = iso.pt(a.u, a.v, zRailTop);
+        const t1 = iso.pt(b.u, b.v, zRailTop);
+        ctx.strokeStyle = '#4b280e';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.moveTo(t0.x, t0.y);
+        ctx.lineTo(t1.x, t1.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#e2a968';
+        ctx.lineWidth = 2.3;
+        ctx.stroke();
+      }
+
+      // Ornate carved wooden spandrel/valance arch beneath the eave beam
+      const eA = iso.pt(a.u, a.v, zEave - 1.2);
+      const eB = iso.pt(b.u, b.v, zEave - 1.2);
+      const midU = (a.u + b.u) * 0.5;
+      const midV = (a.v + b.v) * 0.5;
+      const archDip = isEntryArch ? zEave - 4.2 : zEave - 6.0;
+      const eMid = iso.pt(midU, midV, archDip);
+      const dropA = iso.pt(a.u + (b.u - a.u) * 0.12, a.v + (b.v - a.v) * 0.12, zEave - 7.8);
+      const dropB = iso.pt(b.u - (b.u - a.u) * 0.12, b.v - (b.v - a.v) * 0.12, zEave - 7.8);
+
+      ctx.strokeStyle = '#532d11';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(eA.x, eA.y);
+      ctx.lineTo(eB.x, eB.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#c98948';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Decorative curved gingerbread valance trim
+      ctx.strokeStyle = '#d99d5c';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(dropA.x, dropA.y);
+      ctx.quadraticCurveTo(eMid.x, eMid.y, dropB.x, dropB.y);
+      ctx.stroke();
+    };
+
+    type GazeboMember = { d: number; draw: () => void };
+    const backMembers: GazeboMember[] = [];
+    const frontMembers: GazeboMember[] = [];
+
+    for (let i = 0; i < 8; i++) {
+      const p = postRing[i];
+      const pd = iso.depth(p.u, p.v);
+      (pd < 0 ? backMembers : frontMembers).push({ d: pd, draw: () => drawCarvedPost(p.u, p.v) });
+
+      const j = (i + 1) % 8;
+      const midU = (p.u + postRing[j].u) * 0.5;
+      const midV = (p.v + postRing[j].v) * 0.5;
+      const bd = iso.depth(midU, midV);
+      (bd < 0 ? backMembers : frontMembers).push({ d: bd - 0.01, draw: () => drawBayRailingAndArch(i) });
+    }
+
+    backMembers.sort((a, b) => a.d - b.d);
+    frontMembers.sort((a, b) => a.d - b.d);
+
+    backMembers.forEach(m => m.draw());
+
+    // 4. Cozy interior pavilion furnishings: built-in cedar benches + central wooden garden table & brass lantern
+    // Back carved bench tucked along inner rear wall
+    iso.drawBox(-0.31, 0.31, -0.51, -0.34, zDeck, zDeck + 5.8, {
+      sideFill: '#8d5122',
+      topFill: '#c98847',
+      stroke: '#4c290f',
+      lineWidth: 0.85,
+      maxShade: 0.22
+    });
+
+    // Central turned wooden pedestal table
+    const tableCenter = iso.pt(0, 0, zDeck);
+    const tableTop = iso.pt(0, 0, zDeck + 8.8);
+    ctx.strokeStyle = '#4c290f';
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.moveTo(tableCenter.x, tableCenter.y);
+    ctx.lineTo(tableTop.x, tableTop.y);
+    ctx.stroke();
+    ctx.strokeStyle = '#9a5b26';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    // Round inlaid wooden tabletop
+    const tablePoly = octVerts(0.24).map(p => iso.pt(p.u, p.v, zDeck + 8.8));
+    iso.poly(tablePoly, '#c78544', '#4d2a10', 1.0);
+    const tableInner = octVerts(0.18).map(p => iso.pt(p.u, p.v, zDeck + 9.0));
+    iso.poly(tableInner, '#dfa15f');
+
+    // Warm glowing brass centerpiece lantern resting on the table
+    const lanternPt = iso.pt(0, 0, zDeck + 12.2);
+    const lanternHalo = ctx.createRadialGradient(lanternPt.x, lanternPt.y, 1.5, lanternPt.x, lanternPt.y, 18);
+    lanternHalo.addColorStop(0, `rgba(255, 240, 168, ${(0.72 * lightGlow * twinkle).toFixed(3)})`);
+    lanternHalo.addColorStop(0.55, `rgba(255, 198, 96, ${(0.28 * lightGlow).toFixed(3)})`);
+    lanternHalo.addColorStop(1, 'rgba(255, 198, 96, 0)');
+    ctx.fillStyle = lanternHalo;
+    ctx.beginPath();
+    ctx.arc(lanternPt.x, lanternPt.y, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff5bd';
+    ctx.strokeStyle = '#5a3412';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.roundRect(lanternPt.x - 2.6, lanternPt.y - 3.6, 5.2, 6.2, 1.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8b5420';
+    ctx.beginPath();
+    ctx.moveTo(lanternPt.x - 3.8, lanternPt.y - 3.6);
+    ctx.lineTo(lanternPt.x, lanternPt.y - 6.8);
+    ctx.lineTo(lanternPt.x + 3.8, lanternPt.y - 3.6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw front posts, railings & entrance archway in front of interior furnishings
+    frontMembers.forEach(m => m.draw());
+
+    // 5. Two-tier grand octagonal cedar-shingle pagoda roof with glowing clerestory cupola
+    const zLowerEave = zEave - 0.5;
+    const zLowerTop = 62.5;
+    const lowerOuter = octVerts(0.89);
+    const lowerInner = octVerts(0.36);
+
+    // Warm wooden soffit / fascia underside ring
+    const eaveRingPts = octVerts(0.88).map(p => iso.pt(p.u, p.v, zLowerEave - 1.2));
+    iso.poly(eaveRingPts, '#5e3214', '#3f1f0a', 1.1);
+
+    // Lower sweeping redwood/cedar shingle facets (depth-sorted back-to-front)
+    const lowerRoofFaces = Array.from({ length: 8 }, (_, i) => {
+      const j = (i + 1) % 8;
+      const midU = (lowerOuter[i].u + lowerOuter[j].u) * 0.5;
+      const midV = (lowerOuter[i].v + lowerOuter[j].v) * 0.5;
+      return { i, j, midU, midV, d: iso.depth(midU, midV) };
+    }).sort((a, b) => a.d - b.d);
+
+    for (const f of lowerRoofFaces) {
+      const p0 = iso.pt(lowerOuter[f.i].u, lowerOuter[f.i].v, zLowerEave);
+      const p1 = iso.pt(lowerOuter[f.j].u, lowerOuter[f.j].v, zLowerEave);
+      const p2 = iso.pt(lowerInner[f.j].u, lowerInner[f.j].v, zLowerTop);
+      const p3 = iso.pt(lowerInner[f.i].u, lowerInner[f.i].v, zLowerTop);
+      const facetGrad = ctx.createLinearGradient(
+        (p3.x + p2.x) * 0.5,
+        (p3.y + p2.y) * 0.5,
+        (p0.x + p1.x) * 0.5,
+        (p0.y + p1.y) * 0.5
+      );
+      facetGrad.addColorStop(0, '#c6652f');
+      facetGrad.addColorStop(0.55, '#9d471d');
+      facetGrad.addColorStop(1, '#753111');
+      iso.drawShadedPoly([p0, p1, p2, p3], facetGrad, f.midU, f.midV, '#4a1f0b', 1.05, 0.28);
+
+      // Subtle shingle course accent lines
+      ctx.strokeStyle = 'rgba(255, 214, 166, 0.22)';
+      ctx.lineWidth = 0.8;
+      for (const frac of [0.33, 0.66]) {
+        const lx = p0.x + (p3.x - p0.x) * frac;
+        const ly = p0.y + (p3.y - p0.y) * frac;
+        const rx = p1.x + (p2.x - p1.x) * frac;
+        const ry = p1.y + (p2.y - p1.y) * frac;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+      }
+
+      // Warm honey-oak eave trim lip
+      ctx.strokeStyle = '#ecc082';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+
+      // Snow frosting resting cleanly on each lower roof slope in Snowfall
+      if (snowGroundCover > 0.005) {
+        ctx.save();
+        ctx.globalAlpha = 0.90 * snowGroundCover;
+        const snowPoly = [
+          { x: p0.x + (p3.x - p0.x) * 0.10, y: p0.y + (p3.y - p0.y) * 0.10 },
+          { x: p1.x + (p2.x - p1.x) * 0.10, y: p1.y + (p2.y - p1.y) * 0.10 },
+          p2,
+          p3
+        ];
+        iso.drawShadedPoly(snowPoly, '#f7fbff', f.midU, f.midV, 'rgba(196, 222, 244, 0.6)', 0.7, 0.12);
+        ctx.restore();
+      }
+    }
+
+    // 5b. Warm twinkling fairy-light garlands draped cleanly along the front/side outer eaves (unobstructed at every angle)
+    const fairyGlow = Math.min(1, 0.62 + lightGlow * 0.45);
+    for (const f of lowerRoofFaces) {
+      if (f.d < -0.14) continue;
+      const a = lowerOuter[f.i];
+      const b = lowerOuter[f.j];
+      const e0 = iso.pt(a.u, a.v, zLowerEave - 0.4);
+      const e1 = iso.pt(b.u, b.v, zLowerEave - 0.4);
+      const midDrop = iso.pt(f.midU, f.midV, zLowerEave - 6.6);
+
+      // Draped bronze string-light wire
+      ctx.strokeStyle = 'rgba(66, 36, 16, 0.85)';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(e0.x, e0.y);
+      ctx.quadraticCurveTo(midDrop.x, midDrop.y, e1.x, e1.y);
+      ctx.stroke();
+
+      // 4 glowing warm-gold fairy bulbs per visible eave edge
+      for (let bIdx = 1; bIdx <= 4; bIdx++) {
+        const bf = bIdx / 5;
+        const bu = a.u + (b.u - a.u) * bf;
+        const bv = a.v + (b.v - a.v) * bf;
+        const sag = Math.sin(bf * Math.PI) * 3.8;
+        const bp = iso.pt(bu, bv, zLowerEave - 1.0 - sag);
+        const bulbPulse = 0.78 + 0.22 * Math.sin(fountainAnimPhase * 2.4 + f.i * 1.5 + bIdx * 1.05);
+
+        // Soft outer golden halo
+        ctx.fillStyle = `rgba(255, 206, 86, ${(0.40 * fairyGlow * bulbPulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm amber inner glow
+        ctx.fillStyle = `rgba(255, 232, 136, ${(0.72 * fairyGlow * bulbPulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp glowing filament core with warm bronze rim so bulbs stand out in daylight too
+        ctx.fillStyle = '#fffbe0';
+        ctx.strokeStyle = 'rgba(176, 108, 22, 0.72)';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 6. Raised glowing octagonal clerestory cupola lantern tier
+    const zCupolaBot = zLowerTop - 1.0;
+    const zCupolaTop = 71.2;
+    const cupolaVerts = octVerts(0.33);
+    const cupolaFaces = Array.from({ length: 8 }, (_, i) => {
+      const j = (i + 1) % 8;
+      const midU = (cupolaVerts[i].u + cupolaVerts[j].u) * 0.5;
+      const midV = (cupolaVerts[i].v + cupolaVerts[j].v) * 0.5;
+      return { i, j, midU, midV, d: iso.depth(midU, midV) };
+    }).sort((a, b) => a.d - b.d);
+
+    for (const f of cupolaFaces) {
+      const q = [
+        iso.pt(cupolaVerts[f.i].u, cupolaVerts[f.i].v, zCupolaBot),
+        iso.pt(cupolaVerts[f.j].u, cupolaVerts[f.j].v, zCupolaBot),
+        iso.pt(cupolaVerts[f.j].u, cupolaVerts[f.j].v, zCupolaTop),
+        iso.pt(cupolaVerts[f.i].u, cupolaVerts[f.i].v, zCupolaTop)
+      ];
+      const glowFill = lightGlow > 0.55 ? '#ffe79e' : '#f3d285';
+      iso.drawShadedPoly(q, glowFill, f.midU, f.midV, '#572d11', 1.15, 0.16);
+    }
+
+    // 7. Upper peaked octagonal cedar cupola pagoda cap
+    const upperEave = octVerts(0.43);
+    const apex = iso.pt(0, 0, 84.5);
+    const upperFaces = Array.from({ length: 8 }, (_, i) => {
+      const j = (i + 1) % 8;
+      const midU = (upperEave[i].u + upperEave[j].u) * 0.5;
+      const midV = (upperEave[i].v + upperEave[j].v) * 0.5;
+      return { i, j, midU, midV, d: iso.depth(midU, midV) };
+    }).sort((a, b) => a.d - b.d);
+
+    for (const f of upperFaces) {
+      const p0 = iso.pt(upperEave[f.i].u, upperEave[f.i].v, zCupolaTop - 0.8);
+      const p1 = iso.pt(upperEave[f.j].u, upperEave[f.j].v, zCupolaTop - 0.8);
+      const capGrad = ctx.createLinearGradient(apex.x, apex.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
+      capGrad.addColorStop(0, '#d8763b');
+      capGrad.addColorStop(1, '#7c3415');
+      iso.drawShadedPoly([p0, p1, apex], capGrad, f.midU, f.midV, '#4a1f0b', 1.0, 0.26);
+
+      ctx.strokeStyle = '#f0c487';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+
+      if (snowGroundCover > 0.005) {
+        ctx.save();
+        ctx.globalAlpha = 0.92 * snowGroundCover;
+        const s0 = { x: p0.x + (apex.x - p0.x) * 0.14, y: p0.y + (apex.y - p0.y) * 0.14 };
+        const s1 = { x: p1.x + (apex.x - p1.x) * 0.14, y: p1.y + (apex.y - p1.y) * 0.14 };
+        iso.drawShadedPoly([s0, s1, apex], '#ffffff', f.midU, f.midV, 'rgba(200, 224, 245, 0.55)', 0.65, 0.10);
+        ctx.restore();
+      }
+    }
+
+    // 8. Ornate sculpted golden brass finial & spire
+    const finialBase = iso.pt(0, 0, 85.2);
+    const finialTip = iso.pt(0, 0, 94.0);
+    ctx.strokeStyle = '#9c6c14';
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(finialBase.x, finialBase.y);
+    ctx.lineTo(finialTip.x, finialTip.y);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd166';
+    ctx.strokeStyle = '#8f6010';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(finialBase.x, finialBase.y - 1.5, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath();
+    ctx.arc(finialBase.x - 0.8, finialBase.y - 2.3, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffe169';
+    ctx.beginPath();
+    ctx.arc(finialTip.x, finialTip.y, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function drawMushroomCluster(m: { gx: number; gy: number; color: string; capDark: string; glow: string }): void {
     const pos = getCenteredTilePos(m.gx, m.gy);
     const scale = getScale();
@@ -16610,18 +17841,49 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const scale = getScale();
     const isFresh = isFreshBallActive();
     const isWorn = !isFresh && state.digPower >= MAX_DIG_POWER;
+    const inLiquidWater = isLiquidWaterTile(tennisBall.gx, tennisBall.gy) && tennisBall.z <= 0.8;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
     const bounceOffset = Math.max(0, tennisBall.z);
-    const shadowScale = Math.max(0.52, 1 - bounceOffset / 44);
-    ctx.fillStyle = `rgba(0,0,0,${(0.32 * shadowScale).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 7 * shadowScale, 3.5 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (inLiquidWater) {
+      // Soft underwater shadow & gentle concentric floating ripples
+      ctx.fillStyle = 'rgba(8, 44, 78, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, 6.8, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.translate(0, -bounceOffset);
+      for (let r = 0; r < 2; r++) {
+        const cyc = ((fountainAnimPhase * 0.26 + tennisBall.gx * 0.37 + r * 0.5) % 1);
+        const rx = 6.2 + cyc * 7.8;
+        const ry = 3.0 + cyc * 3.8;
+        ctx.strokeStyle = `rgba(226, 250, 255, ${((1 - cyc) * 0.68).toFixed(3)})`;
+        ctx.lineWidth = 1.25 - cyc * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.8, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      const shadowScale = Math.max(0.52, 1 - bounceOffset / 44);
+      ctx.fillStyle = `rgba(0,0,0,${(0.32 * shadowScale).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 7 * shadowScale, 3.5 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const waterlineY = 0.6;
+    const waterBob = inLiquidWater
+      ? Math.max(0, tennisBall.waterDip) + Math.sin(fountainAnimPhase * 1.15 + tennisBall.gx * 2.1 + tennisBall.gy * 1.7) * 0.95
+      : 0;
+
+    ctx.save();
+    if (inLiquidWater) {
+      ctx.beginPath();
+      ctx.rect(-20, -32, 40, 32 + waterlineY);
+      ctx.clip();
+    }
+    ctx.translate(0, -bounceOffset + waterBob);
 
     // Subtle squash-and-stretch during obstacle ricochets and ground landings
     const sq = tennisBall.squash;
@@ -16665,6 +17927,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.fill();
       drawFreshToySparkle(5.5, -9.5, 0.4, 3.8);
     }
+    ctx.restore();
+
+    if (inLiquidWater) {
+      // Crisp foreground water meniscus hugging the floating ball
+      ctx.strokeStyle = 'rgba(232, 252, 255, 0.86)';
+      ctx.lineWidth = 1.35;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-6.2, waterlineY);
+      ctx.quadraticCurveTo(0, waterlineY + 2.1, 6.2, waterlineY);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -16675,21 +17949,52 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const scale = getScale();
     const isFresh = isFreshFrisbeeActive();
     const isWorn = !isFresh && state.speedMultiplier >= MAX_SPEED_MULTIPLIER;
+    const inLiquidWater = isLiquidWaterTile(frisbee.gx, frisbee.gy) && frisbee.z <= 0.8;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
     const glideHeight = Math.max(0, frisbee.z);
-    const shadowScale = Math.max(0.55, 1 - glideHeight / 46);
-    ctx.fillStyle = `rgba(0,0,0,${(0.30 * shadowScale).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 9 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (inLiquidWater) {
+      ctx.fillStyle = 'rgba(8, 44, 78, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2.4, 10.2, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.translate(0, -glideHeight);
+      for (let r = 0; r < 2; r++) {
+        const cyc = ((fountainAnimPhase * 0.24 + frisbee.gy * 0.41 + r * 0.5) % 1);
+        const rx = 10.5 + cyc * 9.5;
+        const ry = 5.0 + cyc * 4.5;
+        ctx.strokeStyle = `rgba(226, 250, 255, ${((1 - cyc) * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 1.25 - cyc * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 1.0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      const shadowScale = Math.max(0.55, 1 - glideHeight / 46);
+      ctx.fillStyle = `rgba(0,0,0,${(0.30 * shadowScale).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 9 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Subtle flight bank and post-ricochet wobble
-    const totalTilt = frisbee.tilt + Math.sin(frisbee.wobblePhase * 18) * frisbee.wobble * 0.36;
+    const waterlineY = 0.8;
+    const waterBob = inLiquidWater
+      ? Math.max(0, frisbee.waterDip) + Math.sin(fountainAnimPhase * 1.05 + frisbee.gx * 1.9 + frisbee.gy * 2.3) * 0.85
+      : 0;
+
+    ctx.save();
+    if (inLiquidWater) {
+      ctx.beginPath();
+      ctx.rect(-24, -32, 48, 32 + waterlineY);
+      ctx.clip();
+    }
+    ctx.translate(0, -glideHeight + waterBob);
+
+    // Subtle flight bank and post-ricochet wobble (gentle gentle tilt while floating)
+    const waterRock = inLiquidWater ? Math.sin(fountainAnimPhase * 0.9 + frisbee.gx) * 0.06 : 0;
+    const totalTilt = frisbee.tilt + Math.sin(frisbee.wobblePhase * 18) * frisbee.wobble * 0.36 + waterRock;
     if (Math.abs(totalTilt) > 0.005) {
       ctx.translate(0, -2);
       ctx.rotate(totalTilt);
@@ -16738,6 +18043,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.stroke();
       drawFreshToySparkle(9.2, -7.2, 2.1, 4.0);
     }
+    ctx.restore();
+
+    if (inLiquidWater) {
+      // Foreground water shimmer gently lapping over the floating disc edge
+      ctx.strokeStyle = 'rgba(232, 252, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10.5, waterlineY);
+      ctx.quadraticCurveTo(0, waterlineY + 2.6, 10.5, waterlineY);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -16748,21 +18065,52 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const scale = getScale();
     const isFresh = isFreshDuckActive();
     const isWorn = !isFresh && state.idleMultiplier >= MAX_IDLE_MULTIPLIER;
+    const inLiquidWater = isLiquidWaterTile(duck.gx, duck.gy) && duck.z <= 0.8;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
     const hopHeight = Math.max(0, duck.z);
-    const shadowScale = Math.max(0.62, 1 - hopHeight / 38);
-    ctx.fillStyle = `rgba(0,0,0,${(0.30 * shadowScale).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 9 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (inLiquidWater) {
+      ctx.fillStyle = 'rgba(8, 44, 78, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, 9.2, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.translate(0, -hopHeight);
+      for (let r = 0; r < 2; r++) {
+        const cyc = ((fountainAnimPhase * 0.25 + duck.gx * 0.29 + r * 0.5) % 1);
+        const rx = 8.4 + cyc * 9.0;
+        const ry = 3.8 + cyc * 4.2;
+        ctx.strokeStyle = `rgba(226, 250, 255, ${((1 - cyc) * 0.72).toFixed(3)})`;
+        ctx.lineWidth = 1.3 - cyc * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.8, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      const shadowScale = Math.max(0.62, 1 - hopHeight / 38);
+      ctx.fillStyle = `rgba(0,0,0,${(0.30 * shadowScale).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 9 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // Side-to-side waddle rocking & rubbery squish
-    const rockAngle = Math.sin(duck.quackPhase * 12) * duck.wobble * 0.34;
+    const waterlineY = 0.5;
+    const waterBob = inLiquidWater
+      ? Math.max(0, duck.waterDip) + Math.sin(fountainAnimPhase * 1.2 + duck.gx * 1.8 + duck.gy * 2.1) * 1.05
+      : 0;
+
+    ctx.save();
+    if (inLiquidWater) {
+      ctx.beginPath();
+      ctx.rect(-24, -36, 48, 36 + waterlineY);
+      ctx.clip();
+    }
+    ctx.translate(0, -hopHeight + waterBob);
+
+    // Side-to-side waddle rocking, gentle water bobbing tilt & rubbery squish
+    const floatRock = inLiquidWater ? Math.sin(fountainAnimPhase * 1.0 + duck.gy * 1.6) * 0.08 : 0;
+    const rockAngle = Math.sin(duck.quackPhase * 12) * duck.wobble * 0.34 + floatRock;
     if (Math.abs(rockAngle) > 0.004) {
       ctx.rotate(rockAngle);
     }
@@ -16810,6 +18158,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.arc(3.5, -12.2, 1.3, 0, Math.PI * 2);
       ctx.fill();
       drawFreshToySparkle(-5.5, -12.5, 3.8, 4.0);
+    }
+    ctx.restore();
+
+    if (inLiquidWater) {
+      // Foreground water-surface ribbon wrapping around the floating rubber ducky
+      ctx.strokeStyle = 'rgba(232, 252, 255, 0.88)';
+      ctx.lineWidth = 1.45;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-8.5, waterlineY);
+      ctx.quadraticCurveTo(0, waterlineY + 2.4, 8.5, waterlineY);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -18827,9 +20187,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     const decorSourceEl = document.getElementById('moodSourceDecor');
     if (decorSourceEl) {
+      const decorBonuses = getDecorBonuses();
+      const awaySlowPct = Math.round((1 - decorBonuses.awayMoodDecayMult) * 100);
+      const campfireNote = awaySlowPct > 0 ? ` • -${awaySlowPct}% away decay` : '';
       decorSourceEl.textContent = decorFloor <= 0
         ? `None (Max ${capFmt}%)`
-        : `+${decorFmt}% (Max ${capFmt}%)`;
+        : `+${decorFmt}% (Max ${capFmt}%)${campfireNote}`;
     }
   }
 
@@ -19406,7 +20769,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
             const candScreen = gridToScreen(cand.gx, cand.gy);
             const screenForward = (candScreen.x - dogScreen.x) * faceSign;
-            const waterPenalty = isWaterTile(cand.gx, cand.gy) ? -6.0 : 0;
+            const waterPenalty = isLiquidWaterTile(cand.gx, cand.gy) ? -2.2 : 0;
             const score = forwardDot * 3.0 + (screenForward > 0 ? 1.8 : -1.5) + Math.min(actualDist, maxDist) * 0.4 + waterPenalty;
             if (score > bestScore) {
               bestScore = score;
@@ -19432,7 +20795,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             const actualDist = Math.hypot(actualDx, actualDy);
             if (actualDist < 0.45) continue;
             const forwardDot = (actualDx * fwdGx + actualDy * fwdGy) / actualDist;
-            const waterPenalty = isWaterTile(cand.gx, cand.gy) ? -6.0 : 0;
+            const waterPenalty = isLiquidWaterTile(cand.gx, cand.gy) ? -2.2 : 0;
             const score = forwardDot * 2.5 + actualDist * 0.5 + waterPenalty;
             if (score > bestScore) {
               bestScore = score;
@@ -19457,11 +20820,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isEligibleForToy = (d: Dog): boolean =>
         d.state !== 'SLIDE_CLIMB' &&
         d.state !== 'SLIDE_DOWN' &&
+        d.state !== 'SWIM' &&
         d.state !== 'DRINK' &&
         d.state !== 'EAT' &&
         d.state !== 'SLEEP' &&
         !d.isNightSleep &&
         !d.slideTarget &&
+        !d.swimTarget &&
         !d.drinkTarget &&
         !d.treatTarget &&
         !d.onReachToy;
@@ -19590,6 +20955,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         };
 
         walker.cancelSlide();
+        walker.cancelSwim();
         walker.cancelDrink();
         walker.setWalkTarget(safeSpot.gx, safeSpot.gy);
         walker.digOnArrival = false;
@@ -19891,6 +21257,29 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       };
 
+      const spawnToyWaterSplash = (gx: number, gy: number, intensity = 1, playSound = true): void => {
+        const pos = gridToScreen(gx, gy);
+        const s = getScale();
+        const count = Math.max(4, Math.min(10, Math.round(5 + intensity * 4)));
+        for (let p = 0; p < count; p++) {
+          const ang = (Math.PI * 2 * p) / count + (Math.random() - 0.5) * 0.55;
+          const spd = (14 + Math.random() * 22) * (0.7 + intensity * 0.4);
+          particles.push({
+            x: pos.x + Math.cos(ang) * 4 * s,
+            y: pos.y - 1 * s,
+            vx: Math.cos(ang) * spd,
+            vy: -18 - Math.random() * (18 * Math.min(1.5, intensity)),
+            life: 0.34 + Math.random() * 0.16,
+            maxLife: 0.50,
+            color: p % 2 === 0 ? '#dff9fb' : '#74d7ff',
+            size: (1.7 + Math.random() * 1.2) * s
+          });
+        }
+        if (playSound) {
+          sfx.swimSplash(getGridPan(gx, gy), Math.max(0.35, Math.min(0.85, 0.45 * intensity)));
+        }
+      };
+
       const nudgeTennisBallFromImpact = (nx: number, ny: number, imp: number): void => {
         const boost = Math.max(2.0, Math.min(5.2, imp * 0.85));
         tennisBall.vx = -nx * boost;
@@ -19989,13 +21378,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         };
 
+        const ballOverLiquid = isLiquidWaterTile(tennisBall.gx, tennisBall.gy);
         if (tennisBall.isRolling || tennisBall.z > 0 || Math.abs(tennisBall.vz) > 1) {
           tennisBall.vz -= BALL_GRAVITY * dt;
           tennisBall.z += tennisBall.vz * dt;
           if (tennisBall.z <= 0) {
+            const impactVz = Math.abs(tennisBall.vz);
             tennisBall.z = 0;
-            if (Math.abs(tennisBall.vz) > 26) {
-              tennisBall.squash = Math.max(tennisBall.squash, Math.min(0.24, Math.abs(tennisBall.vz) * 0.0018));
+            if (ballOverLiquid) {
+              // No bounce in liquid water: plunge slightly under the surface and float with buoyant damping
+              tennisBall.vz = 0;
+              if (impactVz > 12) {
+                tennisBall.waterDipVel = Math.max(tennisBall.waterDipVel, Math.min(42, 16 + impactVz * 0.24));
+                if (tennisBall.soundCooldown <= 0) {
+                  spawnToyWaterSplash(tennisBall.gx, tennisBall.gy, Math.min(1.4, impactVz / 80), true);
+                  tennisBall.soundCooldown = 0.14;
+                }
+              }
+            } else if (impactVz > 26) {
+              tennisBall.squash = Math.max(tennisBall.squash, Math.min(0.24, impactVz * 0.0018));
               tennisBall.vz = -tennisBall.vz * 0.56;
             } else {
               tennisBall.vz = 0;
@@ -20005,6 +21406,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             }
           }
+        }
+        // Buoyancy spring in liquid water (resets smoothly on dry ground or frozen ice)
+        if (ballOverLiquid && tennisBall.z <= 0.6) {
+          if (!tennisBall.wasInWater) {
+            tennisBall.wasInWater = true;
+            const entrySpeed = Math.hypot(tennisBall.vx, tennisBall.vy);
+            tennisBall.waterDipVel = Math.max(tennisBall.waterDipVel, Math.min(34, 14 + entrySpeed * 4.5));
+            if (tennisBall.soundCooldown <= 0) {
+              spawnToyWaterSplash(tennisBall.gx, tennisBall.gy, Math.max(0.6, Math.min(1.2, entrySpeed * 0.3)), entrySpeed > 0.35);
+              tennisBall.soundCooldown = 0.16;
+            }
+          }
+          const restDip = 3.2;
+          const springAcc = (restDip - tennisBall.waterDip) * 44 - tennisBall.waterDipVel * 7.8;
+          tennisBall.waterDipVel += springAcc * dt;
+          tennisBall.waterDip = Math.max(0, Math.min(10.5, tennisBall.waterDip + tennisBall.waterDipVel * dt));
+        } else {
+          tennisBall.wasInWater = false;
+          tennisBall.waterDip *= Math.exp(-14 * dt);
+          tennisBall.waterDipVel = 0;
         }
 
         if (tennisBall.isRolling) {
@@ -20073,7 +21494,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             }
 
-            const drag = Math.exp(-BALL_DRAG * subDt);
+            const activeBallDrag = (tennisBall.z <= 0.5 && isLiquidWaterTile(tennisBall.gx, tennisBall.gy)) ? 5.0 : BALL_DRAG;
+            const drag = Math.exp(-activeBallDrag * subDt);
             tennisBall.vx *= drag;
             tennisBall.vy *= drag;
           }
@@ -20180,7 +21602,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         };
 
-        // Smooth aerodynamic glide height (floats while spinning fast, settles flat with minimal skim)
+        // Smooth aerodynamic glide height (floats while spinning fast, settles into buoyant water without bouncing)
+        const frisbeeOverLiquid = isLiquidWaterTile(frisbee.gx, frisbee.gy);
         if (frisbee.isMoving || frisbee.z > 0 || Math.abs(frisbee.vz) > 1) {
           const hSpeed = Math.hypot(frisbee.vx, frisbee.vy);
           const liftFactor = frisbee.isMoving && frisbee.z > 1.5 ? Math.min(0.72, hSpeed * 0.13) : 0;
@@ -20192,14 +21615,43 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             if (frisbee.vz > 0) frisbee.vz *= 0.4;
           }
           if (frisbee.z <= 0) {
+            const impactVz = Math.abs(frisbee.vz);
             frisbee.z = 0;
-            if (Math.abs(frisbee.vz) > 34) {
+            if (frisbeeOverLiquid) {
+              frisbee.vz = 0;
+              if (impactVz > 12) {
+                frisbee.waterDipVel = Math.max(frisbee.waterDipVel, Math.min(34, 12 + impactVz * 0.22));
+                if (frisbee.soundCooldown <= 0) {
+                  spawnToyWaterSplash(frisbee.gx, frisbee.gy, Math.min(1.2, impactVz / 70), true);
+                  frisbee.soundCooldown = 0.14;
+                }
+              }
+            } else if (impactVz > 34) {
               frisbee.vz = -frisbee.vz * 0.18;
               frisbee.wobble = Math.max(frisbee.wobble, 0.18);
             } else {
               frisbee.vz = 0;
             }
           }
+        }
+        if (frisbeeOverLiquid && frisbee.z <= 0.6) {
+          if (!frisbee.wasInWater) {
+            frisbee.wasInWater = true;
+            const entrySpeed = Math.hypot(frisbee.vx, frisbee.vy);
+            frisbee.waterDipVel = Math.max(frisbee.waterDipVel, Math.min(28, 11 + entrySpeed * 3.8));
+            if (frisbee.soundCooldown <= 0) {
+              spawnToyWaterSplash(frisbee.gx, frisbee.gy, Math.max(0.55, Math.min(1.1, entrySpeed * 0.28)), entrySpeed > 0.35);
+              frisbee.soundCooldown = 0.16;
+            }
+          }
+          const restDip = 2.3;
+          const springAcc = (restDip - frisbee.waterDip) * 40 - frisbee.waterDipVel * 8.0;
+          frisbee.waterDipVel += springAcc * dt;
+          frisbee.waterDip = Math.max(0, Math.min(8.5, frisbee.waterDip + frisbee.waterDipVel * dt));
+        } else {
+          frisbee.wasInWater = false;
+          frisbee.waterDip *= Math.exp(-14 * dt);
+          frisbee.waterDipVel = 0;
         }
 
         if (frisbee.isMoving) {
@@ -20279,7 +21731,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             }
 
-            const activeDrag = frisbee.z > 0.5 ? FRISBEE_AIR_DRAG : FRISBEE_GROUND_DRAG;
+            const activeDrag = frisbee.z > 0.5
+              ? FRISBEE_AIR_DRAG
+              : (isLiquidWaterTile(frisbee.gx, frisbee.gy) ? 5.6 : FRISBEE_GROUND_DRAG);
             const drag = Math.exp(-activeDrag * subDt);
             frisbee.vx *= drag;
             frisbee.vy *= drag;
@@ -20384,19 +21838,49 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         };
 
-        // Cute heavy short hop & soft rubbery plop landing
+        // Cute heavy short hop & soft rubbery plop landing (floats & bobs without bouncing in liquid water!)
+        const duckOverLiquid = isLiquidWaterTile(duck.gx, duck.gy);
         if (duck.isMoved || duck.z > 0 || Math.abs(duck.vz) > 1) {
           duck.vz -= DUCK_GRAVITY * dt;
           duck.z += duck.vz * dt;
           if (duck.z <= 0) {
+            const impactVz = Math.abs(duck.vz);
             duck.z = 0;
-            if (Math.abs(duck.vz) > 38) {
+            if (duckOverLiquid) {
+              duck.vz = 0;
+              if (impactVz > 12) {
+                duck.waterDipVel = Math.max(duck.waterDipVel, Math.min(38, 15 + impactVz * 0.24));
+                if (duck.soundCooldown <= 0) {
+                  spawnToyWaterSplash(duck.gx, duck.gy, Math.min(1.3, impactVz / 75), true);
+                  duck.soundCooldown = 0.14;
+                }
+              }
+            } else if (impactVz > 38) {
               duck.squash = Math.max(duck.squash, 0.20);
               duck.vz = -duck.vz * 0.26;
             } else {
               duck.vz = 0;
             }
           }
+        }
+        if (duckOverLiquid && duck.z <= 0.6) {
+          if (!duck.wasInWater) {
+            duck.wasInWater = true;
+            const entrySpeed = Math.hypot(duck.vx, duck.vy);
+            duck.waterDipVel = Math.max(duck.waterDipVel, Math.min(32, 13 + entrySpeed * 4.2));
+            if (duck.soundCooldown <= 0) {
+              spawnToyWaterSplash(duck.gx, duck.gy, Math.max(0.6, Math.min(1.2, entrySpeed * 0.32)), entrySpeed > 0.35);
+              duck.soundCooldown = 0.16;
+            }
+          }
+          const restDip = 2.9;
+          const springAcc = (restDip - duck.waterDip) * 42 - duck.waterDipVel * 7.6;
+          duck.waterDipVel += springAcc * dt;
+          duck.waterDip = Math.max(0, Math.min(9.5, duck.waterDip + duck.waterDipVel * dt));
+        } else {
+          duck.wasInWater = false;
+          duck.waterDip *= Math.exp(-14 * dt);
+          duck.waterDipVel = 0;
         }
 
         if (duck.isMoved) {
@@ -20465,7 +21949,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             }
 
-            const drag = Math.exp(-DUCK_DRAG * subDt);
+            const activeDuckDrag = (duck.z <= 0.5 && isLiquidWaterTile(duck.gx, duck.gy)) ? 5.2 : DUCK_DRAG;
+            const drag = Math.exp(-activeDuckDrag * subDt);
             duck.vx *= drag;
             duck.vy *= drag;
           }
@@ -20554,7 +22039,30 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           weatherWeights[wId] += diff * Math.min(1, dt * 0.9);
         }
       });
+      const wasWaterFrozen = isWaterFrozen();
       snowGroundCover = stepSnowCover(snowGroundCover, activeWeatherId, dt);
+      const nowWaterFrozen = isWaterFrozen();
+      if (nowWaterFrozen !== wasWaterFrozen) {
+        if (nowWaterFrozen) {
+          // Pond froze over: transition any swimming pups smoothly onto skating ice & clear toy water dip
+          dogs.forEach(d => {
+            if (d.state === 'SWIM' || d.swimTarget) {
+              d.cancelSwim();
+              d.pickNewTarget();
+            }
+          });
+          tennisBall.wasInWater = false;
+          frisbee.wasInWater = false;
+          duck.wasInWater = false;
+        } else {
+          // Pond thawed back into liquid water: any pup resting on water smoothly starts swimming
+          dogs.forEach(d => {
+            if (isLiquidWaterTile(d.gx, d.gy) && (d.state === 'IDLE' || d.state === 'SLEEP' || d.state === 'SIT' || d.state === 'LAY' || d.state === 'DIG')) {
+              d.enterWaterFromPaint(Math.floor(d.gx), Math.floor(d.gy));
+            }
+          });
+        }
+      }
 
       const hourFloat = getLocalHourFloat(nowMs);
       const baseSky = sampleTimeOfDaySky(hourFloat);
@@ -21318,6 +22826,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       fountainAnimPhase += dt * 4.2;
+      windmillSpinPhase += dt * (0.55 + weatherWeights.windy * 4.2 + weatherWeights.heavyRain * 1.15);
 
       if (state.placedDecorations) {
         state.placedDecorations.forEach(dec => {
@@ -21365,6 +22874,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             renderables.push({
               sortY: centeredY,
               draw: () => drawLampPost(dec.gx, dec.gy)
+            });
+          } else if (dec.type === 'campfire') {
+            renderables.push({
+              sortY: centeredY,
+              draw: () => drawCampfire(dec.gx, dec.gy)
+            });
+          } else if (dec.type === 'windmill') {
+            renderables.push({
+              sortY: centeredY,
+              draw: () => drawWindmill(dec.gx, dec.gy)
+            });
+          } else if (dec.type === 'gazebo') {
+            renderables.push({
+              sortY: gridToScreen(dec.gx + 1.0, dec.gy + 1.0).y,
+              draw: () => drawGazebo(dec.gx, dec.gy)
             });
           } else if (dec.type === 'goldenHydrant') {
             renderables.push({
