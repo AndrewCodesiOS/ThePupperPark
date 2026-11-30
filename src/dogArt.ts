@@ -481,8 +481,8 @@ function drawMouthAndTongue(
     // Open drinking mouth with rhythmic animated lapping tongue dipping into the water
     const lapRaw = Math.sin(animPhase * 2.6);
     const lapExtend = Math.max(0, lapRaw);
-    const tipX = x + 1.1 + lapExtend * 2.4;
-    const tipY = y + 1.5 + lapExtend * 2.15;
+    const tipX = x + 1.1 + lapExtend * 2.2;
+    const tipY = y + 1.15 + lapExtend * 1.65;
 
     // Subtle open mouth interior behind tongue
     c.fillStyle = '#5a2230';
@@ -1523,7 +1523,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         irisColor: '#7a451c',
         radius: 1.75
       });
-    });
+    }, { dipTy: 3.4 });
   } else if (breed === 'beagle') {
     const tanTop = sc('#eb9234', 0.14);
     const tanBase = sc('#d4751c', -0.04);
@@ -1828,7 +1828,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
       drawMouthAndTongue(c, headX + 6.0, headY + 3.4, isSleeping, isJoyful, showTongue, animPhase, '#4a2910', isDrinking);
       drawGlossyNose(c, headX + 9.5, headY + 1.4, 1.7, 1.35);
       drawDogEye(c, headX + 3.2, headY - 0.8, { isSleeping, isBlinking, isJoyful, irisColor: '#4e2c14' });
-    }, { dipAngle: 0.5 });
+    }, { dipAngle: 0.5, dipTy: 2.0 });
   } else if (breed === 'dachshund') {
     const coatTop = sc('#54352a', 0.08);
     const coatBase = sc('#38221b', -0.12);
@@ -1930,7 +1930,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: '#f4e6da',
         radius: 1.55
       });
-    }, { dipAngle: 0.46, dipTy: 0 });
+    }, { dipAngle: 0.46, dipTy: 1.0 });
   } else if (breed === 'samoyed') {
     const coat = isShiny ? shadeHex(shinyColor, 0.22) : '#fbfdff';
     const fluffShade = isShiny ? shadeHex(shinyColor, -0.12) : '#d0dff0';
@@ -2157,7 +2157,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: '#f8f9fa',
         radius: 1.7
       });
-    });
+    }, { dipTy: 4.0 });
   } else if (breed === 'dalmatian') {
     const coatTop = isShiny ? shadeHex(shinyColor, 0.3) : '#ffffff';
     const coatBase = isShiny ? shadeHex(shinyColor, 0.08) : '#eef3f9';
@@ -2392,7 +2392,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         irisColor: '#3a2212',
         radius: 2.05
       });
-    }, { dipAngle: 0.44, dipTx: 2.6, dipTy: 0.6, neckRx: 3.5, neckRy: 2.7 });
+    }, { dipAngle: 0.44, dipTx: 2.6, dipTy: 1.4, neckRx: 3.5, neckRy: 2.7 });
   } else if (breed === 'yorkie') {
     const steelTop = sc('#687b92', 0.1);
     const steelBase = sc('#445468', -0.14);
@@ -2529,7 +2529,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         irisColor: '#2c1b10',
         radius: 1.75
       });
-    }, { dipAngle: 0.45, dipTx: 2.5, dipTy: 0.5, neckRx: 3.8, neckRy: 3.0 });
+    }, { dipAngle: 0.45, dipTx: 2.5, dipTy: 1.5, neckRx: 3.8, neckRy: 3.0 });
   } else if (breed === 'shihTzu') {
     const whiteTop = isShiny ? shadeHex(shinyColor, 0.72) : '#fffefb';
     const whiteShade = isShiny ? shadeHex(shinyColor, 0.42) : '#e6dfd6';
@@ -2680,7 +2680,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         irisColor: '#2d1c12',
         radius: 1.9
       });
-    }, { dipAngle: 0.44, dipTx: 2.4, dipTy: 0.5, neckRx: 4.2, neckRy: 3.4, outlineColor: shihOutline });
+    }, { dipAngle: 0.44, dipTx: 2.4, dipTy: 2.1, neckRx: 4.2, neckRy: 3.4, outlineColor: shihOutline });
   } else if (breed === 'pitbull') {
     const coatTop = sc('#8698ad', 0.14);
     const coatBase = sc('#5f7288', -0.06);
@@ -3361,7 +3361,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
     }, {
       dipAngle: 0.56,
       dipTx: 1.4,
-      dipTy: 3.4,
+      dipTy: 2.0,
       neckRx: 4.4,
       neckRy: 3.4,
       poseNeckTopCol: cream,
@@ -3519,7 +3519,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: coatTop,
         radius: 1.8
       });
-    }, { dipAngle: 0.52, dipTx: 1.4, dipTy: 3.6, neckRx: 5.2, neckRy: 4.0 });
+    }, { dipAngle: 0.52, dipTx: 1.4, dipTy: 2.4, neckRx: 5.2, neckRy: 4.0 });
   } else if (breed === 'cockerSpaniel') {
     // Cocker Spaniel (golden-buff silky coat with long wavy drooping ears & feathered paws)
     const coatTop = isShiny ? shadeHex(shinyColor, 0.28) : '#f0c47a';
@@ -3636,7 +3636,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: coatTop,
         radius: 1.75
       });
-    }, { dipAngle: 0.54, dipTx: 1.6, dipTy: 4.2, neckRx: 5.0, neckRy: 3.8 });
+    }, { dipAngle: 0.54, dipTx: 1.6, dipTy: 3.0, neckRx: 5.0, neckRy: 3.8 });
   } else if (breed === 'bassetHound') {
     // Basset Hound (long low tricolor body, short sturdy legs, sweeping velvety droopy ears)
     const white = isShiny ? shadeHex(shinyColor, 0.55) : '#fffaf2';
@@ -3756,7 +3756,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: tanTop,
         radius: 1.7
       });
-    }, { dipAngle: 0.44, dipTx: 1.2, dipTy: 2.6, neckRx: 5.2, neckRy: 3.8 });
+    }, { dipAngle: 0.44, dipTx: 1.2, dipTy: -0.2, neckRx: 5.2, neckRy: 3.8 });
   } else if (breed === 'boxer') {
     // Boxer (deep athletic fawn chest, crisp white blaze & socks, dark square mask, bouncy build)
     const fawnTop = isShiny ? shadeHex(shinyColor, 0.22) : '#d98f4a';
@@ -4968,7 +4968,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         lidColor: coatTop,
         radius: 2.0
       });
-    }, { dipAngle: 0.5, dipTx: 1.4, dipTy: 3.4, neckRx: 5.2, neckRy: 4.0 });
+    }, { dipAngle: 0.5, dipTx: 1.4, dipTy: 2.0, neckRx: 5.2, neckRy: 4.0 });
   } else if (breed === 'redboneCoonhound') {
     // Redbone Coonhound (sleek burnished mahogany-red scent hound, long athletic legs & velvety drooping hound ears)
     const coatTop = isShiny ? shadeHex(shinyColor, 0.14) : '#c24922';
@@ -5286,7 +5286,7 @@ export function drawIllustratedDog(c: CanvasRenderingContext2D, p: DogRenderPara
         almond: true,
         radius: 1.65
       });
-    }, { dipAngle: 0.48, dipTx: 1.8, dipTy: 4.4, outlineColor: outline });
+    }, { dipAngle: 0.48, dipTx: 1.8, dipTy: 5.2, outlineColor: outline });
   } else if (breed === 'greatPyrenees') {
     // Great Pyrenees (majestic giant snow-white mountain guardian with thick lion-like double ruff, subtle badger-cream ears & wheel tail)
     const brightSnow = isShiny ? shadeHex(shinyColor, 0.54) : '#ffffff';

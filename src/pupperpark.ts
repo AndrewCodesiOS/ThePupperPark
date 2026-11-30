@@ -9348,6 +9348,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
+  function isNearWaterBowl(gx: number, gy: number, minDist = 0.78): boolean {
+    const bowlPos = getWaterBowlPos();
+    return Math.hypot(gx - bowlPos.gx, gy - bowlPos.gy) < minDist;
+  }
+
   interface ObstacleBounds {
     minGx: number;
     maxGx: number;
@@ -10120,15 +10125,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
+  const BOWL_DRINK_DY_PX = -3.6;
+
   function getBreedDrinkReachPx(breed: string): number {
-    if (breed === 'borzoi') return 23.5;
-    if (breed === 'irishWolfhound' || breed === 'wolfhound') return 22.5;
-    if (breed === 'afghanHound') return 22.4;
-    if (breed === 'chihuahua' || breed === 'pug') return 15.8;
+    if (breed === 'borzoi') return 24.0;
+    if (breed === 'irishWolfhound' || breed === 'wolfhound') return 23.0;
+    if (breed === 'greatDane') return 22.4;
+    if (breed === 'afghanHound' || breed === 'dachshund') return 21.8;
+    if (breed === 'pomeranian') return 14.8;
+    if (breed === 'frenchBulldog' || breed === 'pug') return 15.2;
+    if (breed === 'chihuahua') return 15.8;
+    if (breed === 'yorkie' || breed === 'shihTzu') return 16.4;
+    if (breed === 'cockerSpaniel') return 16.8;
+    if (breed === 'chowChow') return 17.2;
+    if (breed === 'boxer' || breed === 'cattleDog') return 17.8;
+    if (breed === 'akita' || breed === 'beagle' || breed === 'shiba' || breed === 'malinois') return 19.0;
     const sizeClass = BREED_BY_KEY[breed]?.sizeClass || 'standard';
-    if (sizeClass === 'toy') return 17.2;
-    if (sizeClass === 'giant') return 21.8;
-    return 20.5;
+    if (sizeClass === 'toy') return 16.0;
+    if (sizeClass === 'giant') return 20.6;
+    return 19.8;
   }
 
   /**
@@ -10218,8 +10233,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const bowlBusy = dogs.some(d => d !== dog && d.drinkTarget?.key === 'bowl');
     if (!bowlBusy) {
-      // Stand directly beside the bowl so torso clears the rim and head dips cleanly into the water
-      const sideSpot = getSideDrinkSpot(bowlPos.gx, bowlPos.gy, reachPx, -0.4, dog.gx, dog.gy, 'bowl');
+      // Stand directly beside the bowl so torso clears the rim and nose/tongue dip cleanly into the water
+      const sideSpot = getSideDrinkSpot(bowlPos.gx, bowlPos.gy, reachPx, BOWL_DRINK_DY_PX, dog.gx, dog.gy, 'bowl');
       if (findNavPath(dog.gx, dog.gy, sideSpot.gx, sideSpot.gy) !== null) {
         candidates.push({
           kind: 'bowl',
@@ -10549,6 +10564,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (
         isNightSleepWindow(nowMs) &&
         !isNearSlideZone(this.gx, this.gy) &&
+        !isNearWaterBowl(this.gx, this.gy) &&
         !isPointBlockedByObstacle(this.gx, this.gy, 0.04)
       ) {
         if (Math.random() < NIGHT_SLEEP_CHANCE) {
@@ -10663,7 +10679,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.drinkTarget.waterGx,
         this.drinkTarget.waterGy,
         isBowl ? reachPx : reachPx + 11.0,
-        isBowl ? -0.4 : 0.5,
+        isBowl ? BOWL_DRINK_DY_PX : 0.5,
         this.gx,
         this.gy,
         isBowl ? 'bowl' : undefined
@@ -11055,7 +11071,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -11076,7 +11092,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -11101,7 +11117,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -11116,7 +11132,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
         this.pickNewTarget();
         return;
       }
@@ -11309,6 +11325,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const rx = 0.62 + Math.random() * (gridSize - 1.24);
         const ry = 0.62 + Math.random() * (gridSize - 1.24);
         if (isPointBlockedByObstacle(rx, ry, 0.12)) continue;
+        if (isNearWaterBowl(rx, ry, 0.72)) continue;
         if (isWaterTile(rx, ry)) continue;
         if (Math.hypot(rx - this.gx, ry - this.gy) < 0.55) continue;
 
@@ -11699,12 +11716,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const isBowl = this.drinkTarget.kind === 'bowl';
         const reachPx = getBreedDrinkReachPx(this.breed);
         const desiredSidePx = isBowl ? reachPx : reachPx + 11.0;
-        const desiredDyPx = isBowl ? -0.4 : 0.5;
+        const desiredDyPx = isBowl ? BOWL_DRINK_DY_PX : 0.5;
         let dogPos = gridToScreen(this.gx, this.gy);
         const waterPos = gridToScreen(this.drinkTarget.waterGx, this.drinkTarget.waterGy);
         const curHorizSep = Math.abs(dogPos.x - waterPos.x) / sNow;
         const curVertErr = Math.abs((dogPos.y - waterPos.y) / sNow - desiredDyPx);
-        if (curVertErr > 2.2 || Math.abs(curHorizSep - desiredSidePx) > 2.8) {
+        if (curVertErr > 0.8 || Math.abs(curHorizSep - desiredSidePx) > 1.0) {
           const liveSpot = getSideDrinkSpot(
             this.drinkTarget.waterGx,
             this.drinkTarget.waterGy,
@@ -11851,7 +11868,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.timer -= dt * visualPace;
         if (this.timer <= 0) {
           const nowMs = Date.now();
-          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
+          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
 
           // Overnight (9:00 PM - 7:00 AM): flat 50% chance to curl up for up to 2 hours straight
           if (
@@ -11946,7 +11963,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
           if (!this.digOnArrival || isWaterTile(this.gx, this.gy)) {
             this.digOnArrival = false;
-            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
+            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
             const postWalkRoll = Math.random();
             if (clearSpot && postWalkRoll < 0.35) {
               this.enterSit();
