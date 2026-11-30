@@ -214,6 +214,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const WINDMILL_WINDY_TREASURE_BONUS = 0.15;
   const WINDMILL_WINDY_BONE_BONUS = 0.10;
   const CAMPFIRE_AWAY_DECAY_REDUCTION = 0.12;
+  const CAMPFIRE_SNOW_BONE_BONUS = 0.10;
+  const CAMPFIRE_SNOW_XP_BONUS = 0.15;
   const SWIM_TRIGGER_CHANCE = 0.055;
   const SWIM_COOLDOWN_MIN_SEC = 110;
   const SWIM_COOLDOWN_MAX_SEC = 160;
@@ -438,7 +440,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.01,
       payoutBonus: 0.02,
       paceBonus: 0,
-      cozyFloor: 1.5
+      cozyFloor: 1.0
     },
     campfire: {
       cost: 650,
@@ -454,7 +456,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 2.0
+      cozyFloor: 1.5
     },
     windmill: {
       cost: 850,
@@ -486,7 +488,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0.05,
       paceBonus: 0,
-      cozyFloor: 2.0
+      cozyFloor: 1.5
     },
     slide: {
       cost: 1500,
@@ -502,7 +504,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 4.0
+      cozyFloor: 3.0
     },
     gazebo: {
       cost: 1800,
@@ -551,7 +553,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.035,
       payoutBonus: 0.15,
       paceBonus: 0.08,
-      cozyFloor: 6.0
+      cozyFloor: 5.0
     }
   };
 
@@ -822,20 +824,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   const HAPPINESS_BASE_FLOOR = 30;
   const HAPPINESS_MAX = 100;
-  const HAPPINESS_BASE_CAP = 80; // Starting Max Happiness with 0 decor (smoothly climbs to 100% as you place decorations)
-  const HAPPINESS_ECSTATIC_DECOR_REQ = 10; // +10% Decor Floor lifts Max Happiness to 90% and unlocks Ecstatic
+  const HAPPINESS_BASE_CAP = 70; // Starting Max Happiness with 0 decor (smoothly climbs to 100% as you place decorations)
+  const HAPPINESS_ECSTATIC_DECOR_REQ = 20; // +20% Decor Floor lifts Max Happiness to 90% and unlocks Ecstatic
   const HAPPINESS_PASSIVE_PLAY_CAP = 78; // Autonomous toy/slide play lifts pack into Joyful, never passively into Ecstatic
   const HAPPINESS_MAX_FLOOR = 75;
   const HAPPINESS_TREAT_TRICKLE_PER_SEC = 0.12;
-  const HAPPINESS_AWAY_CHECKIN_HOURS = 8; // Lose 1/3 of decayable happiness per 8h away (3 check-ins/day)
-  const HAPPINESS_AWAY_FULL_DECAY_HOURS = HAPPINESS_AWAY_CHECKIN_HOURS * 3; // 24h to settle to Cozy Floor
+  const HAPPINESS_AWAY_CHECKIN_HOURS = 6; // Lose 1/3 of decayable happiness per 6h away
+  const HAPPINESS_AWAY_FULL_DECAY_HOURS = HAPPINESS_AWAY_CHECKIN_HOURS * 3; // 18h to settle to Cozy Floor
   const HAPPINESS_LIVE_FULL_DECAY_HOURS = 2; // 2h of idle in-park play to cool below Ecstatic down to Cozy Floor
   const HAPPINESS_ECSTATIC_LIVE_COOL_PER_MIN = 1.2; // Base Ecstatic cooling (~8.3m 100->90, slowed up to 50% by extra decor)
-  const HAPPINESS_ECSTATIC_AWAY_FULL_HOURS = 2; // Ecstatic buffer (100->90) cools over ~2h away (slowed by decor & traits)
+  const HAPPINESS_ECSTATIC_AWAY_FULL_HOURS = 1.5; // Ecstatic buffer (100->90) cools over ~1.5h away (slowed by decor & traits)
+  const WHISTLE_COOLDOWN_MS = 10 * 1000; // 10-second cooldown between whistle calls
   const WHISTLE_HAPPINESS_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes between Whistle mood boosts
   const PLAY_MOOD_COOLDOWN_MS = 15000; // 15s park-wide cooldown for autonomous toy chase & slide mood bumps
   const PET_HAPPINESS_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes per dog
-  const BASE_PET_HAPPINESS_GAIN = 3; // Base Pack Mood per pet (breeds with petMoodBonus traits grant +7 or +8)
+  const BASE_PET_HAPPINESS_GAIN = 1; // Base Pack Mood per pet (breeds with petMoodBonus traits grant bonus mood)
   const FREE_TREAT_HAPPINESS_GAIN = 5;
   const FREE_TREAT_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes between free Happy Snaps
 
@@ -1538,6 +1541,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     awayMoodDecayMult: number;
     windyTreasureAdd: number;
     windyBoneAdd: number;
+    snowBoneAdd: number;
+    snowXpAdd: number;
   } {
     const placed = Array.isArray(state.placedDecorations) ? state.placedDecorations : [];
     const counts = createEmptyDecorInventory();
@@ -1581,7 +1586,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloorBonus: Math.round(cozyFloor * 10) / 10,
       awayMoodDecayMult: Math.max(0.70, 1 - campfireCount * CAMPFIRE_AWAY_DECAY_REDUCTION),
       windyTreasureAdd: windmillCount * WINDMILL_WINDY_TREASURE_BONUS,
-      windyBoneAdd: windmillCount * WINDMILL_WINDY_BONE_BONUS
+      windyBoneAdd: windmillCount * WINDMILL_WINDY_BONE_BONUS,
+      snowBoneAdd: campfireCount * CAMPFIRE_SNOW_BONE_BONUS,
+      snowXpAdd: campfireCount * CAMPFIRE_SNOW_XP_BONUS
     };
   }
 
@@ -2058,22 +2065,41 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function getEffectiveWeatherConfig(weatherId: WeatherId): WeatherConfig {
     const base = WEATHER_TYPES[weatherId] || WEATHER_TYPES.sunny;
-    if (base.id !== 'windy') return base;
-    const decorBonuses = getDecorBonuses();
-    if (decorBonuses.windmillCount <= 0) return base;
-    const treasureMult = Math.round((base.treasureMult + decorBonuses.windyTreasureAdd) * 100) / 100;
-    const boneMult = Math.round((base.boneMult + decorBonuses.windyBoneAdd) * 100) / 100;
-    const treasurePct = Math.round((treasureMult - 1) * 100);
-    const bonePct = Math.round((boneMult - 1) * 100);
-    const millLabel = decorBonuses.windmillCount === 1 ? 'Windmill' : `${decorBonuses.windmillCount} Windmills`;
-    return {
-      ...base,
-      treasureMult,
-      boneMult,
-      shortMod: `+${treasurePct}% Treasure, +${bonePct}% Bones`,
-      modLabel: `+${treasurePct}% Treasure · +${bonePct}% Bones (${millLabel})`,
-      desc: `Crisp gusts spin your ${millLabel} — uncovering +${treasurePct}% rare treasures and boosting Bone payouts by +${bonePct}%.`
-    };
+    if (base.id === 'windy') {
+      const decorBonuses = getDecorBonuses();
+      if (decorBonuses.windmillCount <= 0) return base;
+      const treasureMult = Math.round((base.treasureMult + decorBonuses.windyTreasureAdd) * 100) / 100;
+      const boneMult = Math.round((base.boneMult + decorBonuses.windyBoneAdd) * 100) / 100;
+      const treasurePct = Math.round((treasureMult - 1) * 100);
+      const bonePct = Math.round((boneMult - 1) * 100);
+      const millLabel = decorBonuses.windmillCount === 1 ? 'Windmill' : `${decorBonuses.windmillCount} Windmills`;
+      return {
+        ...base,
+        treasureMult,
+        boneMult,
+        shortMod: `+${treasurePct}% Treasure, +${bonePct}% Bones`,
+        modLabel: `+${treasurePct}% Treasure · +${bonePct}% Bones (${millLabel})`,
+        desc: `Crisp gusts spin your ${millLabel} — uncovering +${treasurePct}% rare treasures and boosting Bone payouts by +${bonePct}%.`
+      };
+    }
+    if (base.id === 'snow') {
+      const decorBonuses = getDecorBonuses();
+      if (decorBonuses.campfireCount <= 0) return base;
+      const boneMult = Math.round((base.boneMult + decorBonuses.snowBoneAdd) * 100) / 100;
+      const xpMult = Math.round((base.xpMult + decorBonuses.snowXpAdd) * 100) / 100;
+      const bonePct = Math.round((boneMult - 1) * 100);
+      const xpPct = Math.round((xpMult - 1) * 100);
+      const fireLabel = decorBonuses.campfireCount === 1 ? 'Campfire' : `${decorBonuses.campfireCount} Campfires`;
+      return {
+        ...base,
+        boneMult,
+        xpMult,
+        shortMod: `+${bonePct}% Bones, +${xpPct}% XP`,
+        modLabel: `+${bonePct}% Bones · +${xpPct}% XP (${fireLabel})`,
+        desc: `Your crackling ${fireLabel} keeps the pack warm in the snow — boosting Bone payouts by +${bonePct}% and Pup XP by +${xpPct}%.`
+      };
+    }
+    return base;
   }
 
   function getCurrentWeather(): WeatherConfig {
@@ -2308,7 +2334,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function getEcstaticDecorDecayMult(): number {
     const extraDecor = Math.max(0, getDecorFloorBonus() - HAPPINESS_ECSTATIC_DECOR_REQ);
-    return Math.max(0.50, 1 - extraDecor * 0.025);
+    return Math.max(0.50, 1 - extraDecor * 0.028);
   }
 
   function getCozyFloor(now = Date.now()): number {
@@ -8068,10 +8094,47 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return gridToScreen(clampTileIndex(gx) + 0.5, clampTileIndex(gy) + 0.5);
   }
 
+  let lastWhistleActionAt = 0;
+
+  function getWhistleCooldownMs(nowMs = Date.now()): number {
+    if (!lastWhistleActionAt) return 0;
+    return Math.max(0, WHISTLE_COOLDOWN_MS - (nowMs - lastWhistleActionAt));
+  }
+
+  function refreshWhistleButton(nowMs = Date.now()): void {
+    const btn = document.getElementById('btnWhistle') as HTMLButtonElement | null;
+    if (!btn) return;
+    const labelEl = document.getElementById('whistleBtnLabel') || btn.querySelector('span');
+    const remMs = getWhistleCooldownMs(nowMs);
+    if (remMs > 0) {
+      const remSec = Math.max(1, Math.ceil(remMs / 1000));
+      btn.disabled = true;
+      btn.classList.add('is-cooldown');
+      btn.title = `Call pack ready in ${remSec}s`;
+      btn.setAttribute('aria-label', `Call pack ready in ${remSec} seconds`);
+      if (labelEl) labelEl.textContent = `${remSec}s`;
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('is-cooldown');
+      btn.title = 'Call pack together';
+      btn.setAttribute('aria-label', 'Whistle to gather pack');
+      if (labelEl) labelEl.textContent = 'Call';
+    }
+  }
+
   function gatherPackAt(gx: number, gy: number, ringScreenX: number, ringScreenY: number): void {
+    const nowMs = Date.now();
+    const remMs = getWhistleCooldownMs(nowMs);
+    if (remMs > 0) {
+      const remSec = Math.max(1, Math.ceil(remMs / 1000));
+      addFloatingText(ringScreenX, ringScreenY - 18, `Call ready in ${remSec}s`, '#dfe6e9');
+      refreshWhistleButton(nowMs);
+      return;
+    }
+    lastWhistleActionAt = nowMs;
+    refreshWhistleButton(nowMs);
     initAudio();
     sfx.gather();
-    const nowMs = Date.now();
     if (nowMs - (state.lastWhistleBoostAt || 0) >= WHISTLE_HAPPINESS_COOLDOWN_MS) {
       state.lastWhistleBoostAt = nowMs;
       addPackHappiness(3);
@@ -8134,6 +8197,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   document.getElementById('btnWhistle')?.addEventListener('click', () => {
+    if (getWhistleCooldownMs() > 0) return;
     dismissOnboardingHint();
     const gridSize = getGridSize();
     const center = gridToScreen(gridSize / 2, gridSize / 2);
@@ -20151,17 +20215,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
 
     const totalPups = state.roster.length;
-    const readyPups = state.roster.filter(entry => getDogPetHappinessCooldownMs(entry, nowMs) <= 0).length;
+    const readyEntries = state.roster.filter(entry => getDogPetHappinessCooldownMs(entry, nowMs) <= 0);
+    const readyPups = readyEntries.length;
     const minPetCooldownMs = totalPups > 0
       ? Math.min(...state.roster.map(entry => getDogPetHappinessCooldownMs(entry, nowMs)))
       : 0;
 
     const petSourceEl = document.getElementById('moodSourcePetting');
     if (petSourceEl) {
+      let petGainLabel = `+${BASE_PET_HAPPINESS_GAIN}`;
+      if (readyPups > 0) {
+        const readyGains = readyEntries.map(entry => getBreedTrait(entry.breed).petMoodBonus ?? BASE_PET_HAPPINESS_GAIN);
+        const minGain = Math.min(...readyGains);
+        const maxGain = Math.max(...readyGains);
+        petGainLabel = minGain === maxGain ? `+${minGain}` : `+${minGain}–${maxGain}`;
+      }
       if (totalPups <= 1) {
-        petSourceEl.textContent = readyPups > 0 ? 'Ready (+5)' : `Cooldown (${formatPetCooldownShort(minPetCooldownMs)})`;
+        petSourceEl.textContent = readyPups > 0 ? `Ready (${petGainLabel})` : `Cooldown (${formatPetCooldownShort(minPetCooldownMs)})`;
       } else if (readyPups > 0) {
-        petSourceEl.textContent = `${readyPups}/${totalPups} ready (+5)`;
+        petSourceEl.textContent = `${readyPups}/${totalPups} ready (${petGainLabel})`;
       } else {
         petSourceEl.textContent = `Next in ${formatPetCooldownShort(minPetCooldownMs)}`;
       }
@@ -20423,6 +20495,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let lastMoodUiRefresh = 0;
   let lastFreshToyTickSec = 0;
   let lastFreeTreatTickSec = -1;
+  let lastWhistleCooldownTickSec = -1;
 
   function loop(now: number): void {
     try {
@@ -20585,6 +20658,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       } else if (lastFreeTreatTickSec !== -1) {
         lastFreeTreatTickSec = -1;
         refreshTreatButtonStates(freshNowMs);
+      }
+
+      const whistleRemMs = getWhistleCooldownMs(freshNowMs);
+      if (whistleRemMs > 0) {
+        const whistleRemSec = Math.ceil(whistleRemMs / 1000);
+        if (whistleRemSec !== lastWhistleCooldownTickSec) {
+          lastWhistleCooldownTickSec = whistleRemSec;
+          refreshWhistleButton(freshNowMs);
+        }
+      } else if (lastWhistleCooldownTickSec !== -1) {
+        lastWhistleCooldownTickSec = -1;
+        refreshWhistleButton(freshNowMs);
       }
 
       if (state.feastAnimTimer > 0) state.feastAnimTimer = Math.max(0, state.feastAnimTimer - dt);

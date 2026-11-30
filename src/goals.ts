@@ -928,8 +928,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'gardenArch',
     title: 'Garden Architect',
-    desc: 'Reach +10% Decor Floor to unlock 90% Max Happiness (Ecstatic).',
-    target: 10,
+    desc: 'Reach +20% Decor Floor to unlock 90% Max Happiness (Ecstatic).',
+    target: 20,
     rewardMagic: 50,
     format: 'percent',
     getValue: s => Math.floor(s.decorFloorBonus)
@@ -939,8 +939,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'sanctuary',
     title: 'Dream Sanctuary',
-    desc: 'Reach 100% Max Happiness (+20% Decor Floor from placed decor).',
-    target: 20,
+    desc: 'Reach 100% Max Happiness (+30% Decor Floor from placed decor).',
+    target: 30,
     rewardMagic: 110,
     format: 'percent',
     getValue: s => Math.floor(s.decorFloorBonus)

@@ -136,8 +136,8 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
   const slices: OfflineTimelineSlice[] = [];
   const moodDecayMult = Math.max(0, Number(input.moodDecayMult) || 0);
   const ecstaticDecorDecayMult = Math.max(0, Number(input.ecstaticDecorDecayMult) || 0);
-  const ecstaticAwayFullSec = Math.max(1, (Number(input.ecstaticAwayFullHours) || 2) * 3600);
-  const awayFullDecaySec = Math.max(1, (Number(input.awayFullDecayHours) || 24) * 3600);
+  const ecstaticAwayFullSec = Math.max(1, (Number(input.ecstaticAwayFullHours) || 1.5) * 3600);
+  const awayFullDecaySec = Math.max(1, (Number(input.awayFullDecayHours) || 18) * 3600);
   const treatTricklePerSec = Math.max(0, Number(input.treatTricklePerSec) || 0);
 
   for (let i = 0; i < coarseBounds.length - 1; i++) {

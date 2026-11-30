@@ -1072,6 +1072,17 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   transform: scale(0.95);
 }
 
+.whistle-btn.is-cooldown,
+.whistle-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.10);
+  transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .menu-toggle-btn {
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
   border: none;

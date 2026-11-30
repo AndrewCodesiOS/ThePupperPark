@@ -431,11 +431,11 @@
         <span id="moodPopoverBonus" class="weather-popover-mod">Baseline</span>
       </div>
       <div class="mood-meter-track mood-meter-track-sm">
-        <div id="moodPopoverCap" class="mood-cap-locked" style="width: 20%;" title="Decorate park to raise Max Happiness"></div>
+        <div id="moodPopoverCap" class="mood-cap-locked" style="width: 30%;" title="Decorate park to raise Max Happiness"></div>
         <div id="moodPopoverFill" class="mood-meter-fill" style="width: 30%;"></div>
         <div id="moodPopoverFloor" class="mood-floor-marker" style="left: 30%;" title="Cozy Floor"></div>
       </div>
-      <p id="moodPopoverDesc" class="weather-popover-desc">Your park's Max Happiness is 80%. Place Park Decorations to raise the cap to 90%+ and unlock Ecstatic!</p>
+      <p id="moodPopoverDesc" class="weather-popover-desc">Your park's Max Happiness is 70%. Place Park Decorations to raise the cap to 90%+ and unlock Ecstatic!</p>
       <div class="weather-popover-foot">
         <span id="moodPopoverFloorLabel">Cozy floor: 30%</span>
         <button type="button" id="btnOpenMoodBreakdown" class="mood-popover-link">View Breakdown</button>
@@ -458,7 +458,7 @@
     <div class="mini-stat" title="Active pups in park"><span class="mini-stat-icon" data-pp-icon="pup" aria-hidden="true"></span><span id="miniDogs">1/6</span></div>
     <button type="button" id="btnWhistle" class="whistle-btn" aria-label="Whistle to gather pack" title="Call pack together">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
-      <span>Call</span>
+      <span id="whistleBtnLabel">Call</span>
     </button>
     <button type="button" id="btnOpenMenu" class="menu-toggle-btn">▲ Menu<span id="menuBtnBadge" class="menu-notify-dot" style="display: none;" aria-hidden="true"></span></button>
   </div>
@@ -494,12 +494,12 @@
               <div id="rosterMoodTier" class="mood-summary-value"><span data-pp-icon="moodCozy"></span> Cozy | 35%</div>
             </div>
             <div class="mood-meter-track">
-              <div id="rosterMoodCap" class="mood-cap-locked" style="width: 20%;" title="Decorate park to raise Max Happiness"></div>
+              <div id="rosterMoodCap" class="mood-cap-locked" style="width: 30%;" title="Decorate park to raise Max Happiness"></div>
               <div id="rosterMoodFill" class="mood-meter-fill" style="width: 35%;"></div>
               <div id="rosterMoodFloorMark" class="mood-floor-marker" style="left: 35%;" title="Cozy Floor"></div>
             </div>
             <div class="mood-pillars-grid">
-              <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+5)</strong></div>
+              <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+1)</strong></div>
               <div class="mood-pillar"><span>Treats</span><strong id="moodSourceTreats">Ready (+8 each)</strong></div>
               <div class="mood-pillar"><span>Toys</span><strong id="moodSourceToys">+0% floor</strong></div>
               <div class="mood-pillar"><span>Decor</span><strong id="moodSourceDecor">+0% floor</strong></div>
@@ -778,7 +778,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorLamp" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Warm Lamp Post</h3>
-                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +1.5 Cozy Floor. (Max 4)</p>
+                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +1 Cozy Floor. (Max 4)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorLamp">0</span> | Placed: <span id="countDecorLamp">0</span> / 4</div>
                 </div>
               </div>
@@ -798,7 +798,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorCampfire" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Cozy Campfire</h3>
-                  <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12% | +2 Cozy Floor. (Max 2)</p>
+                  <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12%, adds +10% Snowfall bone yield &amp; +15% Snowfall pup XP | +1.5 Cozy Floor. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorCampfire">0</span> | Placed: <span id="countDecorCampfire">0</span> / 2</div>
                 </div>
               </div>
@@ -838,7 +838,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorFountain" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Water Fountain</h3>
-                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +2 Cozy Floor. (Max 2)</p>
+                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +1.5 Cozy Floor. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorFountain">0</span> | Placed: <span id="countDecorFountain">0</span> / 2</div>
                 </div>
               </div>
@@ -858,7 +858,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorSlide" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Dog Slide</h3>
-                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +4 Cozy Floor. (Max 1)</p>
+                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +3 Cozy Floor. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorSlide">0</span> | Placed: <span id="countDecorSlide">0</span> / 1</div>
                 </div>
               </div>
@@ -919,7 +919,7 @@
                   <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseManor" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Grand Doghouse Manor</h3>
-                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +6 Cozy Floor. (Max 1)</p>
+                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +5 Cozy Floor. (Max 1)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorDoghouseManor">0</span> | Placed: <span id="countDecorDoghouseManor">0</span> / 1</div>
                   </div>
                 </div>
@@ -1389,13 +1389,13 @@
       </div>
       <div class="help-list">
         <div class="help-row"><strong>Tap Grass</strong><span>Dig extra Bones <span data-pp-icon="bone"></span> or rare Magic Bones <span data-pp-icon="magicBone"></span> yourself.</span></div>
-        <div class="help-row"><strong>Tap a Pup</strong><span>Pet them for hearts, a happy bark, bonus XP, and +5 happiness (once every 20m per dog).</span></div>
+        <div class="help-row"><strong>Tap a Pup</strong><span>Pet them for floating hearts, a happy hop, bonus XP, and +1 Pack Happiness (once every 20m per dog; cozy breeds grant more).</span></div>
         <div class="help-row"><strong>Swipe &amp; Pinch</strong><span>Drag left/right to rotate the park; pinch to zoom in or out.</span></div>
-        <div class="help-row"><strong>Call Pack</strong><span>Hold on a tile (1s) or tap Call to gather your pups together.</span></div>
-        <div class="help-row"><strong>Decor &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, and Bone bonuses; toys boost digs &amp; offline yield.</span></div>
+        <div class="help-row"><strong>Call Pack</strong><span>Hold on a tile (1s) or tap Call (10s cooldown) to gather your pups together and grant a periodic Pack Happiness boost.</span></div>
+        <div class="help-row"><strong>Decor &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, weather &amp; Cozy Floor bonuses, and Water tiles let pups swim (or skate when frozen in snow!). Toys boost digs, speed &amp; offline yield.</span></div>
         <div class="help-row"><strong>Hourly Weather</strong><span>Weather shifts every hour with atmospheric effects, perks, seasonal snowfall, and a rare once-a-week nighttime Aurora boosting Shiny odds (tap the weather badge for details).</span></div>
         <div class="help-row"><strong>Pack Growth &amp; Levels</strong><span>Every pup's bones dug boost the whole pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% to its own bone yield.</span></div>
-        <div class="help-row"><strong>Pack Happiness</strong><span>Petting, Happy Snaps, treats, and toy play easily lift your pack to Happy (50%) and Joyful (70%). Your park starts at 80% Max Happiness — placing Park Decorations smoothly raises the cap toward 100%, unlocking Ecstatic at 90%+ and giving you more cushion to maintain it!</span></div>
+        <div class="help-row"><strong>Pack Happiness</strong><span>Petting, Happy Snaps, treats, and toy play lift your pack toward Happy (50%) and Joyful (70%). Your park starts at 70% Max Happiness — placing Park Decorations raises your Cozy Floor and Max Happiness cap toward 100%, unlocking Ecstatic at 90%+ and slowing Ecstatic cooldown!</span></div>
       </div>
       <button type="button" id="btnConfirmHelp" class="action-btn" style="width: 100%; padding: 11px;">Got It</button>
     </div>
