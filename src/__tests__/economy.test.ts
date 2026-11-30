@@ -139,16 +139,26 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
   });
 
   it('computes offline earnings consistently with offline rate cap and bonus magic', () => {
-    const res = computeOfflineEarnings({
+    const baseOnly = computeOfflineEarnings({
+      bonesPerMin: 1_000,
+      magicPerHour: 200,
+      effectiveSeconds: 3600,
+      offlineRate: 0.5
+    });
+    expect(baseOnly.bones).toBe(30_000);
+    expect(baseOnly.magic).toBe(15);
+    expect(baseOnly.bonusMagic).toBe(0);
+
+    const withBonus = computeOfflineEarnings({
       bonesPerMin: 1_000,
       magicPerHour: 200,
       effectiveSeconds: 3600,
       offlineRate: 0.5,
       offlineMagicBonus: 0.25
     });
-    expect(res.bones).toBe(30_000);
-    expect(res.magic).toBe(18);
-    expect(res.bonusMagic).toBe(3);
+    expect(withBonus.bones).toBe(30_000);
+    expect(withBonus.magic).toBe(18);
+    expect(withBonus.bonusMagic).toBe(3);
   });
 
   it('headless multi-day progression simulation confirms faster, healthy pacing across hybrid Prestige tiers', () => {

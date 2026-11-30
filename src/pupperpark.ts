@@ -61,6 +61,7 @@ import {
 } from './goals';
 import { MAGIC_SPARK_INLINE_SVG, getGoalIconDataUrl } from './goalIcons';
 import {
+  BASE_OFFLINE_MAGIC_FACTOR,
   PRESTIGE_SHINY_BOOST_CAP,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
@@ -249,7 +250,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const DUCK_IDLE_STEP = 0.010;
   const MAX_IDLE_MULTIPLIER = 0.30;
   const MAX_TOTAL_OFFLINE_RATE = 0.75;
-  const BASE_OFFLINE_MAGIC_FACTOR = 0.15;
   const MAX_OFFLINE_MAGIC_BONUS = 1.00;
 
   const BASE_DIG_POWER = 1;
@@ -3300,37 +3300,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? overrides.digPowerOverride
       : getEffectiveDigPower();
     if (!state.roster || state.roster.length === 0) return effectiveDigPower;
-    const cupMult = getActiveCupMult();
-    const weather = getCurrentWeather();
-    const packDigMult = getDigMultiplier({ speedMultOverride: overrides?.speedMultOverride, weatherOverride: weather });
-    const moodInfo = getPackHappinessInfo();
-    const anyTreatActive = getActiveTreatTypeCount() > 0;
-    const isHighMood = moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic';
-
-    let total = 0;
-    state.roster.forEach(entry => {
-      const stats = getEffectiveBreedStats(entry);
-      const levelMult = getDogLevelBonusMult(entry);
-      const trait = getBreedTrait(entry.breed);
-      const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
-      let personalBoneMult = 1;
-      if (anyTreatActive && trait.treatBoneBonus) {
-        personalBoneMult *= 1 + trait.treatBoneBonus;
-      }
-      if (isHighMood && trait.happyMoodBoneBonus) {
-        personalBoneMult *= 1 + trait.happyMoodBoneBonus;
-      }
-      if (weatherMatch?.boneBonus) {
-        personalBoneMult *= 1 + weatherMatch.boneBonus;
-      }
-      if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1) {
-        personalBoneMult *= 1 + trait.luckyDigChance * (trait.luckyDigMult - 1);
-      }
-      const raw = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
-      total += Math.max(1, Math.round(raw * 10) / 10);
-    });
-
-    return total / state.roster.length;
+    return getEstimatedPackRates({
+      digPowerOverride: effectiveDigPower,
+      speedMultOverride: overrides?.speedMultOverride
+    }).avgBonesPerDig;
   }
 
   function getEstimatedPackRates(overrides?: {
@@ -3345,6 +3318,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     moodOverride?: number;
     cozyFloorOverride?: number;
   }): {
+    avgBonesPerDig: number;
     bonesPerMin: number;
     magicPerHour: number;
     digsPerMin: number;
@@ -3357,7 +3331,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }>;
   } {
     if (!state.roster || state.roster.length === 0) {
-      return { bonesPerMin: 0, magicPerHour: 0, digsPerMin: 0, perDogRates: [] };
+      return { avgBonesPerDig: 0, bonesPerMin: 0, magicPerHour: 0, digsPerMin: 0, perDogRates: [] };
     }
     const weather = overrides?.weatherOverride || getCurrentWeather();
     const cupMult = getActiveCupMult(overrides?.cupActive);
@@ -3413,7 +3387,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const waterSources = 1 + (state.placedDecorations || []).filter(d => d.type === 'fountain').length;
     const drinkAvail = Math.min(1, waterSources / Math.max(1, packCount * 0.22));
     const pDrink = 0.10 * drinkAvail;
-    const openWaterCount = getOpenWaterTiles().length;
+    const waterIsFrozen = overrides?.weatherOverride
+      ? weather.id === 'snow'
+      : isWaterFrozen();
+    const openWaterCount = waterIsFrozen ? 0 : getOpenWaterTiles().length;
     const hasWaterTiles = openWaterCount > 0;
     const swimAvail = hasWaterTiles ? Math.min(1, openWaterCount / Math.max(1, packCount * 0.18)) : 0;
     const pSwim = SWIM_TRIGGER_CHANCE * swimAvail;
@@ -3424,6 +3401,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     let bonesPerMin = 0;
     let magicPerHour = 0;
     let totalDigsPerMin = 0;
+    let totalRegularDigsPerMin = 0;
     const perDogRates: Array<{
       id: string;
       digsPerMin: number;
@@ -3506,10 +3484,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       let swimTimeShare = 0;
       let swimBoostShare = 0;
+      let avgSwimCycleSec = Infinity;
       if (hasWaterTiles && pSwim > 0) {
-        const swimActionSec = p2.avgWalkSec + avgSwimDurationSec + 0.65 / dogVisualPace + p2.preWalkRestSec;
+        const swimActionSec = p2.avgWalkSec + avgSwimDurationSec;
         const swimWaitDecisions = 1 / Math.max(0.01, pSwim) - 0.5;
-        const avgSwimCycleSec = avgSwimCooldownSec + swimWaitDecisions * p2.avgDecisionGapSec + swimActionSec;
+        avgSwimCycleSec = avgSwimCooldownSec + swimWaitDecisions * p2.avgDecisionGapSec + swimActionSec;
         swimTimeShare = Math.min(0.14, swimActionSec / Math.max(1, avgSwimCycleSec));
         swimBoostShare = Math.min(0.50, SWIM_BOOST_DURATION_SEC / Math.max(1, avgSwimCycleSec));
       }
@@ -3569,16 +3548,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             })();
         personalBoneMult *= 1 + Math.max(0, avgStacks) * trait.digStreakStep;
       }
-      if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1) {
-        personalBoneMult *= 1 + trait.luckyDigChance * (trait.luckyDigMult - 1);
-      }
-
-      const rawBones = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
-      const bonesPerRegularDig = Math.max(1, Math.round(rawBones * 10) / 10);
+      const baseRawBones = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
+      const normalDigBones = Math.max(1, Math.round(baseRawBones * 10) / 10);
+      const bonesPerRegularDig =
+        trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1
+          ? (1 - trait.luckyDigChance) * normalDigBones +
+            trait.luckyDigChance * Math.max(1, Math.round(baseRawBones * trait.luckyDigMult * 10) / 10)
+          : normalDigBones;
 
       const prestigeMagicMult = getPrestigeMagicMult(getCurrentPrestigeBonus());
       const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
       const extraMagicRate = (trait.extraMagicChance || 0) * prestigeMagicMult;
+      totalRegularDigsPerMin += digsPerMin * regularShare;
       let dogBonesPerMin = 0;
       if (kongActive) {
         dogBonesPerMin = digsPerMin * bonesPerRegularDig;
@@ -3597,6 +3578,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const digXpPerMin = digsPerMin * avgBaseDigXp * stats.quickLearner * xpTreatMult * weatherXpMult;
       const slideRidesPerMin = hasSlide ? 60 / Math.max(1, avgSlideCycleSec) : 0;
       const slideXpPerMin = slideRidesPerMin * Math.max(4, BASE_SLIDE_XP * (trait.playXpMult ?? 1) * stats.quickLearner * xpTreatMult);
+      const swimLapsPerMin = hasWaterTiles && pSwim > 0 && Number.isFinite(avgSwimCycleSec)
+        ? 60 / Math.max(1, avgSwimCycleSec)
+        : 0;
+      const swimXpPerMin = swimLapsPerMin * Math.max(4, BASE_SWIM_XP * (trait.playXpMult ?? 1) * stats.quickLearner * xpTreatMult);
       const toyEventsPerMin =
         (state.hasTennisBall ? 60 / 11 : 0) +
         (state.hasDuck ? 60 / 12 : 0) +
@@ -3606,7 +3591,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           Math.max(0.25, 1 - nonDigTimeShare) *
           Math.max(4, BASE_TOY_PLAY_XP * trait.playXpMult * stats.quickLearner * xpTreatMult)
         : 0;
-      const dogXpPerMin = digXpPerMin + slideXpPerMin + toyPlayXpPerMin;
+      const dogXpPerMin = digXpPerMin + slideXpPerMin + swimXpPerMin + toyPlayXpPerMin;
 
       const dogTreasureChance =
         (cfg.treasureChance || BASE_TREASURE_CHANCE) *
@@ -3624,7 +3609,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       });
     });
 
-    return { bonesPerMin, magicPerHour, digsPerMin: totalDigsPerMin, perDogRates };
+    const avgBonesPerDig = totalRegularDigsPerMin > 0 ? bonesPerMin / totalRegularDigsPerMin : 0;
+    return { avgBonesPerDig, bonesPerMin, magicPerHour, digsPerMin: totalDigsPerMin, perDogRates };
   }
 
   function rollOfflineTreasure(): OfflineTreasureResult | null {
@@ -3763,6 +3749,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       let freshDuckTreasureWeightSum = 0;
       let totalSimulatedSec = 0;
 
+      const baseDigPower = Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, Number(state.digPower) || BASE_DIG_POWER));
+      const baseSpeedMult = Math.max(
+        BASE_SPEED_MULTIPLIER,
+        Math.min(MAX_SPEED_MULTIPLIER, Number(state.speedMultiplier) || BASE_SPEED_MULTIPLIER)
+      );
       const rosterById = new Map(state.roster.map(entry => [entry.id, entry]));
       const dogXpCarry = new Map<string, number>();
       const dogDigCarry = new Map<string, number>();
@@ -3775,8 +3766,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const segHr = segSec / 3600;
         totalSimulatedSec += segSec;
 
-        const segDigPower = state.digPower + (slice.freshBallActive ? FRESH_BALL_POWER_BONUS : 0);
-        const segSpeedMult = state.speedMultiplier + (slice.freshFrisbeeActive ? FRESH_FRISBEE_SPEED_BONUS : 0);
+        if (slice.moodEnd >= 70) {
+          state.everJoyful = true;
+        }
+        if (slice.moodEnd >= 90 && isEcstaticUnlocked()) {
+          state.everEcstatic = true;
+        }
+        if (moodCap >= 100 && slice.moodEnd >= 99.5) {
+          state.runMaxHappinessReached = true;
+        }
+
+        const segDigPower = baseDigPower + (slice.freshBallActive ? FRESH_BALL_POWER_BONUS : 0);
+        const segSpeedMult = slice.freshFrisbeeActive
+          ? Math.round((baseSpeedMult + FRESH_FRISBEE_SPEED_BONUS) * 1000) / 1000
+          : baseSpeedMult;
         const segOfflineRate = getTotalOfflineRate(slice.midMs, slice.freshDuckActive ? 1 : 0);
         const segWeather = getEffectiveWeatherConfig(slice.weatherId);
 
@@ -3808,7 +3811,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
         const segFreshDuckTreasureMult = slice.freshDuckActive ? 1 + FRESH_DUCK_TREASURE_BONUS : 1;
         freshDuckTreasureWeightSum += segFreshDuckTreasureMult * segSec;
-        const segTreasureDigs = segRates.digsPerMin * segMin * segOfflineRate * 0.5;
+        const segTreasureDigs = segDigs * 0.5;
         if (segTreasureDigs > 0 && segRates.digsPerMin > 0) {
           const segWeightedTreasureNum = segRates.perDogRates.reduce(
             (sum, r) => sum + r.digsPerMin * r.treasureChance,
@@ -19975,7 +19978,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     refreshTilePaintBar();
 
-    const trueBonesPerDig = getAverageBonesPerDig();
+    const packRates = getEstimatedPackRates();
+    const trueBonesPerDig = state.roster.length > 0 ? packRates.avgBonesPerDig : getEffectiveDigPower();
     const formattedTrueBones = Number.isInteger(trueBonesPerDig)
       ? trueBonesPerDig.toLocaleString()
       : trueBonesPerDig.toFixed(1);
@@ -19987,7 +19991,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     refreshTreatButtonTimers();
 
-    const packRates = getEstimatedPackRates();
     const statBonesPerMinEl = document.getElementById('statBonesPerMin');
     if (statBonesPerMinEl) {
       const formattedBpm = packRates.bonesPerMin >= 100
