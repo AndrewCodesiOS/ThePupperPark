@@ -8856,15 +8856,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.everBuiltWaterPond = true;
         refreshGoalBadges();
       }
-      // Any dog standing directly on the newly painted water tile immediately splashes into a swim!
+      // Any dog standing directly on the newly painted water tile immediately splashes into a swim;
+      // any dog resting right on the newly created shoreline stands up and trots to dry ground.
       dogs.forEach(d => {
-        if (
-          d.state !== 'SLIDE_CLIMB' &&
-          d.state !== 'SLIDE_DOWN' &&
-          Math.floor(d.gx) === tx &&
-          Math.floor(d.gy) === ty
-        ) {
+        if (d.state === 'SLIDE_CLIMB' || d.state === 'SLIDE_DOWN') return;
+        if (Math.floor(d.gx) === tx && Math.floor(d.gy) === ty) {
           d.enterWaterFromPaint(tx, ty);
+        } else if (
+          (d.state === 'SLEEP' || d.state === 'SIT' || d.state === 'LAY') &&
+          isNearAnyWaterTile(d.gx, d.gy, WATER_REST_MARGIN)
+        ) {
+          d.isNightSleep = false;
+          d.nightSleepUntilMs = 0;
+          d.pickNewTarget();
         }
       });
     }
@@ -9367,8 +9371,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const NAV_SUBDIV = 2;
   const NAV_CELL = 1 / NAV_SUBDIV;
   const NAV_AGENT_PAD = 0.08;
-  const DOG_AVOID_RADIUS = 0.64;
-  const DOG_MIN_SEPARATION = 0.35;
+  const DOG_AVOID_RADIUS = 1.05;
+  const DOG_MIN_SEPARATION = 0.62;
+  const WATER_REST_MARGIN = 0.46;
+
+  function getDogPersonalRadius(breed: string): number {
+    const sizeClass = BREED_BY_KEY[breed]?.sizeClass || 'standard';
+    if (sizeClass === 'toy') return 0.25;
+    if (sizeClass === 'giant') return 0.37;
+    return 0.31;
+  }
+
+  function isSpotCrowdedByDog(gx: number, gy: number, self: Dog, minDist = 0.56): boolean {
+    for (let i = 0; i < dogs.length; i++) {
+      const other = dogs[i];
+      if (other === self || other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
+      if (Math.hypot(other.gx - gx, other.gy - gy) < minDist) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   function getNavSize(): number {
     return getGridSize() * NAV_SUBDIV;
@@ -9806,8 +9829,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return null;
   }
 
-  function isNearWaterTile(gx: number, gy: number, pad = 0.18): boolean {
-    if (isWaterFrozen()) return false;
+  function isNearAnyWaterTile(gx: number, gy: number, pad = WATER_REST_MARGIN): boolean {
     const gridSize = getGridSize();
     const baseTx = Math.floor(gx);
     const baseTy = Math.floor(gy);
@@ -9823,6 +9845,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
     }
     return false;
+  }
+
+  function isNearWaterTile(gx: number, gy: number, pad = 0.18): boolean {
+    if (isWaterFrozen()) return false;
+    return isNearAnyWaterTile(gx, gy, pad);
   }
 
   function getLiquidWaterShorePush(gx: number, gy: number, pad = 0.24): { x: number; y: number } {
@@ -10565,7 +10592,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         isNightSleepWindow(nowMs) &&
         !isNearSlideZone(this.gx, this.gy) &&
         !isNearWaterBowl(this.gx, this.gy) &&
-        !isPointBlockedByObstacle(this.gx, this.gy, 0.04)
+        !isNearAnyWaterTile(this.gx, this.gy) &&
+        !isPointBlockedByObstacle(this.gx, this.gy, 0.04) &&
+        !isSpotCrowdedByDog(this.gx, this.gy, this)
       ) {
         if (Math.random() < NIGHT_SLEEP_CHANCE) {
           this.enterNightSleep(nowMs);
@@ -11071,7 +11100,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11092,7 +11121,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11117,7 +11146,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11132,7 +11161,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isWaterTile(this.gx, this.gy)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11319,24 +11348,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       let chosen: { gx: number; gy: number } | null = null;
       let chosenPath: Array<{ gx: number; gy: number }> | null = null;
 
-      // Sample open, reachable dry digging/strolling spots spaced away from obstacles, water, and other dogs
+      // Sample open, reachable dry digging/strolling spots spaced away from obstacles, water edges, and other dogs
       const gridSize = getGridSize();
-      for (let attempt = 0; attempt < 24; attempt++) {
+      for (let attempt = 0; attempt < 26; attempt++) {
         const rx = 0.62 + Math.random() * (gridSize - 1.24);
         const ry = 0.62 + Math.random() * (gridSize - 1.24);
         if (isPointBlockedByObstacle(rx, ry, 0.12)) continue;
         if (isNearWaterBowl(rx, ry, 0.72)) continue;
-        if (isWaterTile(rx, ry)) continue;
+        if (isNearAnyWaterTile(rx, ry, attempt < 20 ? WATER_REST_MARGIN : 0.24)) continue;
         if (Math.hypot(rx - this.gx, ry - this.gy) < 0.55) continue;
 
-        if (attempt < 14) {
-          const crowded = dogs.some(other =>
-            other !== this &&
-            (Math.hypot(other.gx - rx, other.gy - ry) < 0.62 ||
-              Math.hypot(other.targetGx - rx, other.targetGy - ry) < 0.58)
-          );
-          if (crowded) continue;
-        }
+        const minDogSpacing = attempt < 18 ? 0.88 : 0.64;
+        const minTargetSpacing = attempt < 18 ? 0.78 : 0.56;
+        const crowded = dogs.some(other =>
+          other !== this &&
+          (Math.hypot(other.gx - rx, other.gy - ry) < minDogSpacing ||
+            Math.hypot(other.targetGx - rx, other.targetGy - ry) < minTargetSpacing)
+        );
+        if (crowded) continue;
 
         const path = findNavPath(this.gx, this.gy, rx, ry);
         if (path) {
@@ -11346,16 +11375,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
-      // Guaranteed fallback in densely decorated or heavily water-painted parks: prefer dry open cells first
+      // Guaranteed fallback in densely decorated or heavily water-painted parks: prefer shore-clear dry open cells first
       if (!chosen) {
         const reachable = getReachableOpenPositions(this.gx, this.gy).filter(
           p => Math.hypot(p.gx - this.gx, p.gy - this.gy) > 0.35
         );
-        const dryReachable = reachable.filter(p => !isWaterTile(p.gx, p.gy));
+        const shoreClearDry = reachable.filter(p => !isNearAnyWaterTile(p.gx, p.gy, WATER_REST_MARGIN) && !isNearWaterBowl(p.gx, p.gy, 0.72));
+        const dryReachable = shoreClearDry.length > 0 ? shoreClearDry : reachable.filter(p => !isWaterTile(p.gx, p.gy));
         const basePool = dryReachable.length > 0 ? dryReachable : reachable;
         if (basePool.length > 0) {
           const spread = basePool.filter(p =>
-            dogs.every(other => other === this || Math.hypot(other.gx - p.gx, other.gy - p.gy) >= 0.45)
+            dogs.every(other => other === this || Math.hypot(other.gx - p.gx, other.gy - p.gy) >= 0.62)
           );
           const pool = spread.length > 0 ? spread : basePool;
           const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -11868,7 +11898,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.timer -= dt * visualPace;
         if (this.timer <= 0) {
           const nowMs = Date.now();
-          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
+          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
 
           // Overnight (9:00 PM - 7:00 AM): flat 50% chance to curl up for up to 2 hours straight
           if (
@@ -11963,7 +11993,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
           if (!this.digOnArrival || isWaterTile(this.gx, this.gy)) {
             this.digOnArrival = false;
-            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isWaterTile(this.gx, this.gy);
+            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
             const postWalkRoll = Math.random();
             if (clearSpot && postWalkRoll < 0.35) {
               this.enterSit();
@@ -12070,24 +12100,34 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             !isLiquidWaterTile(this.targetGx, this.targetGy) &&
             !isLiquidWaterTile(activeWp.gx, activeWp.gy);
 
-          // Smooth dog-to-dog avoidance steering with obstacle-aware passing & consistent right-hand rule
+          // Smooth size-aware dog-to-dog avoidance steering with predictive lookahead & obstacle-aware passing
           let avoidX = 0;
           let avoidY = 0;
+          let forwardDamp = 1.0;
+          const myRadius = getDogPersonalRadius(this.breed);
           const approachingReserved = Boolean((this.drinkTarget || this.slideTarget || this.treatTarget) && dist < 0.34);
-          let avoidScale = approachingReserved ? 0.35 : 1.0;
+          let avoidScale = approachingReserved ? 0.32 : 1.0;
           if (this.squeezeTimer > 0) {
-            avoidScale *= 0.38;
+            avoidScale *= 0.36;
           }
+
+          const lookAheadGx = this.gx + moveX * 0.24;
+          const lookAheadGy = this.gy + moveY * 0.24;
 
           for (let i = 0; i < dogs.length; i++) {
             const other = dogs[i];
             if (other === this) continue;
             if (other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
 
+            const pairMinSep = Math.max(DOG_MIN_SEPARATION * 0.8, myRadius + getDogPersonalRadius(other.breed));
+            const pairAvoidRadius = Math.max(DOG_AVOID_RADIUS, pairMinSep + 0.46);
+
             const rx = this.gx - other.gx;
             const ry = this.gy - other.gy;
             const d = Math.hypot(rx, ry);
-            if (d >= DOG_AVOID_RADIUS) continue;
+            const lookDist = Math.hypot(lookAheadGx - other.gx, lookAheadGy - other.gy);
+            const effectiveD = Math.min(d, lookDist);
+            if (effectiveD >= pairAvoidRadius) continue;
 
             let nx = 0;
             let ny = 0;
@@ -12102,21 +12142,30 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
             // Positive aheadDot means the other dog is ahead along our current path
             const aheadDot = moveX * (-nx) + moveY * (-ny);
-            // Ignore dogs we've already passed unless we're directly overlapping them
-            if (aheadDot < -0.35 && d > DOG_MIN_SEPARATION) continue;
+            // Ignore dogs we've already passed unless we're still within personal-space separation
+            if (aheadDot < -0.25 && d > pairMinSep) continue;
 
-            const closeness = (DOG_AVOID_RADIUS - d) / DOG_AVOID_RADIUS;
-            const radialWeight = (nearObstacle ? 0.52 : 0.85) * closeness * closeness * avoidScale;
+            const closeness = Math.max(0, Math.min(1, (pairAvoidRadius - effectiveD) / pairAvoidRadius));
+            const radialWeight =
+              (nearObstacle ? 0.72 : 1.38) *
+              (0.32 * closeness + 0.98 * closeness * closeness) *
+              avoidScale;
             avoidX += nx * radialWeight;
             avoidY += ny * radialWeight;
 
-            // Smooth obstacle-aware tangential sidestep so dogs arc cleanly past each other
-            if (aheadDot > -0.22) {
+            // Cancel straight-ahead shove when walking directly into another dog's personal space
+            if (aheadDot > 0.25 && d < pairMinSep * 1.18 && !approachingReserved && this.squeezeTimer <= 0) {
+              const blockRatio = Math.max(0, Math.min(1, (pairMinSep * 1.18 - d) / (pairMinSep * 0.65)));
+              forwardDamp = Math.min(forwardDamp, Math.max(0.18, 1 - blockRatio * aheadDot * 0.82));
+            }
+
+            // Smooth obstacle-aware tangential sidestep so dogs arc cleanly around each other
+            if (aheadDot > -0.20) {
               const txR = -ny;
               const tyR = nx;
               const txL = ny;
               const tyL = -nx;
-              const probeDist = 0.34;
+              const probeDist = 0.44;
               const rGx = this.gx + txR * probeDist;
               const rGy = this.gy + tyR * probeDist;
               const lGx = this.gx + txL * probeDist;
@@ -12125,12 +12174,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                 rGx >= edgeMargin && rGx <= gridSize - edgeMargin &&
                 rGy >= edgeMargin && rGy <= gridSize - edgeMargin &&
                 !isPointBlockedByObstacle(rGx, rGy, 0.04) &&
-                (!avoidWaterStep || !isNearWaterTile(rGx, rGy, 0.12));
+                (!avoidWaterStep || !isNearWaterTile(rGx, rGy, 0.16));
               const leftClear =
                 lGx >= edgeMargin && lGx <= gridSize - edgeMargin &&
                 lGy >= edgeMargin && lGy <= gridSize - edgeMargin &&
                 !isPointBlockedByObstacle(lGx, lGy, 0.04) &&
-                (!avoidWaterStep || !isNearWaterTile(lGx, lGy, 0.12));
+                (!avoidWaterStep || !isNearWaterTile(lGx, lGy, 0.16));
 
               let sideSign = 1;
               if (rightClear && !leftClear) {
@@ -12148,7 +12197,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                 sideSign = alignR >= alignL ? 1 : -1;
               }
 
-              const tangentBase = other.state === 'WALK' ? 0.95 : 1.08;
+              const tangentBase = other.state === 'WALK' ? 1.38 : 1.58;
               const tangent = closeness * tangentBase * avoidScale;
               avoidX += (-ny * sideSign) * tangent;
               avoidY += (nx * sideSign) * tangent;
@@ -12157,7 +12206,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
           // Cap avoidance force so crowded gaps never cancel forward intent into zero-length jitter
           const avoidMag = Math.hypot(avoidX, avoidY);
-          const maxAvoid = nearObstacle ? 1.12 : 1.42;
+          const maxAvoid = nearObstacle ? 1.55 : 2.25;
           if (avoidMag > maxAvoid) {
             avoidX = (avoidX / avoidMag) * maxAvoid;
             avoidY = (avoidY / avoidMag) * maxAvoid;
@@ -12167,13 +12216,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           let shoreX = 0;
           let shoreY = 0;
           if (avoidWaterStep) {
-            const sp = getLiquidWaterShorePush(this.gx, this.gy, 0.24);
-            shoreX = sp.x * 0.95;
-            shoreY = sp.y * 0.95;
+            const sp = getLiquidWaterShorePush(this.gx, this.gy, 0.26);
+            shoreX = sp.x * 1.05;
+            shoreY = sp.y * 1.05;
           }
 
-          let rawSteerX = moveX + avoidX + shoreX;
-          let rawSteerY = moveY + avoidY + shoreY;
+          let rawSteerX = moveX * forwardDamp + avoidX + shoreX;
+          let rawSteerY = moveY * forwardDamp + avoidY + shoreY;
           const rawSteerLen = Math.hypot(rawSteerX, rawSteerY);
           if (rawSteerLen > 0.08) {
             rawSteerX /= rawSteerLen;
@@ -12188,7 +12237,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             this.smoothSteerX = rawSteerX;
             this.smoothSteerY = rawSteerY;
           } else {
-            const steerBlend = Math.min(1, dt * (onFrozenIceNow ? 3.8 : 11));
+            const steerBlend = Math.min(1, dt * (onFrozenIceNow ? 3.8 : 13));
             this.smoothSteerX += (rawSteerX - this.smoothSteerX) * steerBlend;
             this.smoothSteerY += (rawSteerY - this.smoothSteerY) * steerBlend;
             const smLen = Math.hypot(this.smoothSteerX, this.smoothSteerY);
@@ -12219,11 +12268,27 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const stepBlocked = (gx: number, gy: number): boolean =>
             isPointBlockedByObstacle(gx, gy, 0.02) || (avoidWaterStep && isLiquidWaterTile(gx, gy));
 
-          if (!stepBlocked(tryGx, tryGy)) {
+          const stepCrowdsDog = (gx: number, gy: number): boolean => {
+            if (approachingReserved || this.squeezeTimer > 0) return false;
+            const crowdScale = nearObstacle ? 0.68 : 0.90;
+            for (let i = 0; i < dogs.length; i++) {
+              const other = dogs[i];
+              if (other === this || other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
+              const minClear = (myRadius + getDogPersonalRadius(other.breed)) * crowdScale;
+              const prevD = Math.hypot(prevGx - other.gx, prevGy - other.gy);
+              const nextD = Math.hypot(gx - other.gx, gy - other.gy);
+              if (nextD < minClear && nextD < prevD - 0.0005) {
+                return true;
+              }
+            }
+            return false;
+          };
+
+          if (!stepBlocked(tryGx, tryGy) && !stepCrowdsDog(tryGx, tryGy)) {
             this.gx = tryGx;
             this.gy = tryGy;
           } else {
-            // Full-speed goal-aligned obstacle & shoreline sliding (normalized unit vectors so dogs never drag slowly!)
+            // Full-speed goal-aligned obstacle, shoreline & dog-passing slide (normalized unit vectors so dogs arc cleanly!)
             const baseAngle = Math.atan2(steerY, steerX);
             const slideDirs: Array<{ ux: number; uy: number }> = [];
             if (Math.abs(steerX) > 0.05) slideDirs.push({ ux: steerX >= 0 ? 1 : -1, uy: 0 });
@@ -12244,8 +12309,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               const cLen = Math.hypot(cdx, cdy);
               if (cLen < step * 0.35) continue;
               if (stepBlocked(candGx, candGy)) continue;
+              const crowds = stepCrowdsDog(candGx, candGy);
               const goalDot = (cdx / cLen) * moveX + (cdy / cLen) * moveY;
-              const score = goalDot + (cLen / Math.max(1e-4, step)) * 0.25;
+              const score = goalDot + (cLen / Math.max(1e-4, step)) * 0.25 - (crowds ? 1.6 : 0);
               if (score > bestScore) {
                 bestScore = score;
                 bestCand = { gx: candGx, gy: candGy };
@@ -12295,12 +12361,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             this.gy = pushed.gy;
           }
 
-          // Smooth, dt-scaled personal-space separation that yields gracefully in tight corridors (never shoving dry dogs into water)
-          const effectiveMinSep = (this.squeezeTimer > 0 || nearObstacle) ? 0.22 : DOG_MIN_SEPARATION;
-          const sepBlend = Math.min(0.45, dt * 10);
+          // Smooth, size-aware personal-space separation that yields gracefully in tight corridors (never shoving dry dogs into water)
+          const sepBlend = Math.min(0.62, dt * 14);
           for (let i = 0; i < dogs.length; i++) {
             const other = dogs[i];
             if (other === this || other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
+            const pairMinSep = myRadius + getDogPersonalRadius(other.breed);
+            const effectiveMinSep = (this.squeezeTimer > 0 || nearObstacle)
+              ? Math.max(0.32, pairMinSep * 0.58)
+              : pairMinSep;
             const rx = this.gx - other.gx;
             const ry = this.gy - other.gy;
             const d = Math.hypot(rx, ry);
@@ -12315,7 +12384,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                 ux = rx / d;
                 uy = ry / d;
               }
-              const push = Math.min(0.042, (effectiveMinSep - d) * sepBlend);
+              const push = Math.min(0.075, (effectiveMinSep - d) * sepBlend);
               const candGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gx + ux * push));
               const candGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gy + uy * push));
               if (!stepBlocked(candGx, candGy)) {
