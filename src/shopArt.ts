@@ -2917,26 +2917,29 @@ function getDogPortraitScratch(): {
  * auto-measuring its rendered pixel bounds so every breed (from Chihuahua to Komondor)
  * is cleanly centered and generously framed inside the shop portrait card.
  */
-export function getDogPortraitDataUrl(breedKey: string, tier: BreedTier): string {
-  const key = `dog:${breedKey}`;
+export function getDogPortraitDataUrl(
+  breedKey: string,
+  tier: BreedTier,
+  isShiny = false,
+  shinyColor: string | null = null
+): string {
+  const effectiveShinyColor = shinyColor || '#f1c40f';
+  const key = isShiny ? `dog:${breedKey}:shiny:${effectiveShinyColor}` : `dog:${breedKey}`;
   const cached = SHOP_ART_CACHE.get(key);
   if (cached) return cached;
 
-  // 1. Render raw dog onto a shared offscreen scratch canvas to measure exact tight bounds
+  // 1. Render raw dog onto a shared offscreen scratch canvas solely to measure exact tight bounds
   const scratchHandle = getDogPortraitScratch();
   if (!scratchHandle) return '';
   const { canvas: scratch, ctx: sctx } = scratchHandle;
 
-  sctx.save();
-  sctx.translate(90, 128);
-  sctx.scale(2.2, 2.2);
-  drawIllustratedDog(sctx, {
+  const dogParams = {
     breed: breedKey,
-    isShiny: false,
-    shinyColor: '#ffffff',
+    isShiny,
+    shinyColor: isShiny ? effectiveShinyColor : '#ffffff',
     isSleeping: false,
     isBlinking: false,
-    isJoyful: false,
+    isJoyful: isShiny,
     showTongue: true,
     legSwing: 0,
     sleepBreath: 0,
@@ -2948,7 +2951,16 @@ export function getDogPortraitDataUrl(breedKey: string, tier: BreedTier): string
     isDrinking: false,
     isLayingDown: false,
     isSitting: false
-  });
+  };
+
+  const SCRATCH_TX = 90;
+  const SCRATCH_TY = 128;
+  const SCRATCH_SCALE = 2.2;
+
+  sctx.save();
+  sctx.translate(SCRATCH_TX, SCRATCH_TY);
+  sctx.scale(SCRATCH_SCALE, SCRATCH_SCALE);
+  drawIllustratedDog(sctx, dogParams);
   sctx.restore();
 
   const imgData = sctx.getImageData(0, 0, scratch.width, scratch.height).data;
@@ -2969,17 +2981,33 @@ export function getDogPortraitDataUrl(breedKey: string, tier: BreedTier): string
     }
   }
 
-  // 2. Composite onto crisp 128x128 park portrait card with tier sky & grass hill
+  // 2. Render directly as crisp HiDPI 256x256 native vectors (zero bitmap upscaling blur on Retina displays)
+  const OUT_SIZE = 256;
   const out = document.createElement('canvas');
-  out.width = 128;
-  out.height = 128;
+  out.width = OUT_SIZE;
+  out.height = OUT_SIZE;
   const octx = out.getContext('2d');
   if (octx) {
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
     const [topCol, botCol] = TIER_SKY_PALETTES[tier] || TIER_SKY_PALETTES.small;
     octx.save();
-    octx.scale(2, 2);
-    drawParkBackdrop(octx, topCol, botCol, true);
-    if (tier === 'giant') {
+    octx.scale(OUT_SIZE / 64, OUT_SIZE / 64);
+    drawParkBackdrop(octx, isShiny ? '#2c1f57' : topCol, isShiny ? '#533b8e' : botCol, true);
+    if (isShiny) {
+      const aura = octx.createRadialGradient(32, 34, 4, 32, 34, 30);
+      aura.addColorStop(0, 'rgba(255, 234, 167, 0.42)');
+      aura.addColorStop(0.55, 'rgba(255, 215, 110, 0.16)');
+      aura.addColorStop(1, 'rgba(255, 234, 167, 0)');
+      octx.fillStyle = aura;
+      octx.beginPath();
+      octx.arc(32, 34, 30, 0, Math.PI * 2);
+      octx.fill();
+      drawSparkle(octx, 11, 13, 4.4, '#ffeaa7', 0.96);
+      drawSparkle(octx, 53, 12, 5.0, effectiveShinyColor, 0.96);
+      drawSparkle(octx, 55, 29, 3.2, '#ffffff', 0.85);
+      drawSparkle(octx, 9, 31, 2.8, '#ffeaa7', 0.8);
+    } else if (tier === 'giant') {
       drawSparkle(octx, 53, 12, 4.2, '#ffeaa7', 0.9);
     } else if (tier === 'athletic') {
       drawSparkle(octx, 53, 12, 3.6, '#dcd6ff', 0.75);
@@ -2989,21 +3017,26 @@ export function getDogPortraitDataUrl(breedKey: string, tier: BreedTier): string
     if (found && maxX > minX && maxY > minY) {
       const bw = maxX - minX + 1;
       const bh = maxY - minY + 1;
-      const maxFitW = 104;
-      const maxFitH = 92;
-      const fitScale = Math.min(maxFitW / bw, maxFitH / bh, 1.38);
+      const maxFitW = 208;
+      const maxFitH = 184;
+      const fitScale = Math.min(maxFitW / bw, maxFitH / bh, 2.76);
       const drawW = bw * fitScale;
       const drawH = bh * fitScale;
-      const dx = (128 - drawW) * 0.5;
-      const dy = Math.min(112 - drawH, (118 - drawH) * 0.56);
+      const dx = (OUT_SIZE - drawW) * 0.5;
+      const dy = Math.min(224 - drawH, (236 - drawH) * 0.56);
 
       // Subtle grounded shadow right beneath paws
       octx.fillStyle = 'rgba(18, 28, 22, 0.34)';
       octx.beginPath();
-      octx.ellipse(64, dy + drawH - 3, Math.min(44, drawW * 0.42), 7.5, 0, 0, Math.PI * 2);
+      octx.ellipse(OUT_SIZE * 0.5, dy + drawH - 6, Math.min(88, drawW * 0.42), 15, 0, 0, Math.PI * 2);
       octx.fill();
 
-      octx.drawImage(scratch, minX, minY, bw, bh, dx, dy, drawW, drawH);
+      // Re-draw vector illustration directly at target HiDPI scale
+      octx.save();
+      octx.translate(dx + (SCRATCH_TX - minX) * fitScale, dy + (SCRATCH_TY - minY) * fitScale);
+      octx.scale(SCRATCH_SCALE * fitScale, SCRATCH_SCALE * fitScale);
+      drawIllustratedDog(octx, dogParams);
+      octx.restore();
     }
   }
 

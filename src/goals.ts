@@ -13,10 +13,13 @@ export interface GoalSnapshot {
   totalTaps: number;
   rosterCount: number;
   everFullPack: boolean;
+  everExpandedPack: boolean;
   maxDogLevel: number;
   totalPackLevels: number;
   shinyCountNow: number;
   totalShiniesFound: number;
+  hasShinyStarter: boolean;
+  hasRecruitedShiny: boolean;
   hasFieldBreed: boolean;
   hasNobleBreed: boolean;
   hasLegendBreed: boolean;
@@ -36,13 +39,19 @@ export interface GoalSnapshot {
   totalFreshToyBoosts: number;
   everJoyful: boolean;
   everEcstatic: boolean;
+  hasCustomParkName: boolean;
   placedDecorCount: number;
   decorFloorBonus: number;
   maxHappinessCap: number;
   hasManor: boolean;
   hasSlide: boolean;
+  hasCampfire: boolean;
+  hasGazebo: boolean;
   hasGoldenHydrant: boolean;
   parkExpanded: boolean;
+  hasWaterPond: boolean;
+  everSwamInPond: boolean;
+  everSkatedOnIce: boolean;
   unlockedTilesCount: number;
   unlockedManorColorsCount: number;
   uniqueRelicsCount: number;
@@ -69,8 +78,13 @@ export interface GoalSnapshot {
   seenAurora: boolean;
   auroraNightsVisitedCount: number;
   totalRainDigs: number;
+  totalSnowDigs: number;
+  everCampfireInSnow: boolean;
   auroraShiniesFound: number;
+  otherAchievementsCompletedCount: number;
 }
+
+export const ALL_ACHIEVEMENTS_ID = 'ach_all_achievements';
 
 export interface AchievementDef {
   id: string;
@@ -130,7 +144,7 @@ export const ACHIEVEMENT_CATEGORIES: Array<{ id: AchievementFilter; label: strin
   { id: 'relics', label: 'Relics' }
 ];
 
-export const ACHIEVEMENTS: AchievementDef[] = [
+const CORE_ACHIEVEMENTS: AchievementDef[] = [
   // ════════════════════════════════════════════════════════════════
   // ── Bones & Economy (25) ──
   // ════════════════════════════════════════════════════════════════
@@ -409,6 +423,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => (s.everFullPack ? 6 : Math.min(6, s.rosterCount))
   },
   {
+    id: 'ach_pack_8',
+    category: 'pack',
+    icon: 'pawPack',
+    title: 'Grand Pack',
+    desc: 'Have a full expanded pack of 8 active pups roaming your park at once.',
+    target: 8,
+    rewardMagic: 75,
+    getValue: s => (s.everExpandedPack ? 8 : Math.min(8, s.rosterCount))
+  },
+  {
     id: 'ach_lvl_10',
     category: 'pack',
     icon: 'starMedal',
@@ -489,14 +513,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => Math.floor(s.totalPackLevels)
   },
   {
+    id: 'ach_shiny_starter',
+    category: 'pack',
+    icon: 'shinyPup',
+    title: 'Lucky First Friend',
+    desc: 'Begin your park with a rare Shiny starter pup.',
+    target: 1,
+    rewardMagic: 100,
+    getValue: s => (s.hasShinyStarter ? 1 : 0)
+  },
+  {
     id: 'ach_shiny_1',
     category: 'pack',
     icon: 'shinyPup',
     title: 'Sparkling Pup',
-    desc: 'Discover your very first rare Shiny pup.',
+    desc: 'Recruit your very first rare Shiny pup.',
     target: 1,
     rewardMagic: 35,
-    getValue: s => Math.max(s.shinyCountNow, s.totalShiniesFound)
+    getValue: s => (s.hasRecruitedShiny ? 1 : 0)
   },
   {
     id: 'ach_shiny_3',
@@ -864,6 +898,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => Math.floor(s.totalFreshToyBoosts)
   },
   {
+    id: 'ach_park_named',
+    category: 'park',
+    icon: 'parkMap',
+    title: 'Home Sweet Park',
+    desc: 'Give your park a custom name during setup or in Settings.',
+    target: 1,
+    rewardMagic: 15,
+    getValue: s => (s.hasCustomParkName ? 1 : 0)
+  },
+  {
     id: 'ach_decor_1',
     category: 'park',
     icon: 'flowerPatch',
@@ -904,6 +948,26 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => s.placedDecorCount
   },
   {
+    id: 'ach_decor_25',
+    category: 'park',
+    icon: 'sanctuary',
+    title: 'Master Park Architect',
+    desc: 'Have 25 Park Decorations placed at once.',
+    target: 25,
+    rewardMagic: 120,
+    getValue: s => s.placedDecorCount
+  },
+  {
+    id: 'ach_decor_campfire',
+    category: 'park',
+    icon: 'relicFlame',
+    title: 'Fireside Warmth',
+    desc: 'Place a Cozy Campfire in your park.',
+    target: 1,
+    rewardMagic: 30,
+    getValue: s => (s.hasCampfire ? 1 : 0)
+  },
+  {
     id: 'ach_decor_slide',
     category: 'park',
     icon: 'dogSlide',
@@ -912,6 +976,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 1,
     rewardMagic: 30,
     getValue: s => (s.hasSlide ? 1 : 0)
+  },
+  {
+    id: 'ach_decor_gazebo',
+    category: 'park',
+    icon: 'gardenArch',
+    title: 'Garden Pavilion',
+    desc: 'Place the Wooden Gazebo in your park.',
+    target: 1,
+    rewardMagic: 45,
+    getValue: s => (s.hasGazebo ? 1 : 0)
   },
   {
     id: 'ach_decor_golden_hydrant',
@@ -966,6 +1040,26 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => (s.hasManor ? 1 : 0)
   },
   {
+    id: 'ach_tile_water',
+    category: 'park',
+    icon: 'weatherRain',
+    title: 'Make a Splash',
+    desc: 'Unlock Sparkling Water tiles and paint a pond in your park.',
+    target: 1,
+    rewardMagic: 40,
+    getValue: s => (s.hasWaterPond ? 1 : 0)
+  },
+  {
+    id: 'ach_pond_swimmer',
+    category: 'park',
+    icon: 'weatherRain',
+    title: 'Doggy Paddle',
+    desc: 'Watch one of your pups go for a swim in a Water pond.',
+    target: 1,
+    rewardMagic: 30,
+    getValue: s => (s.everSwamInPond ? 1 : 0)
+  },
+  {
     id: 'ach_tiles_all',
     category: 'park',
     icon: 'paintBrush',
@@ -973,6 +1067,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     desc: 'Unlock at least 4 custom Ground Tile styles.',
     target: 4,
     rewardMagic: 45,
+    getValue: s => s.unlockedTilesCount
+  },
+  {
+    id: 'ach_tiles_5',
+    category: 'park',
+    icon: 'paintBrush',
+    title: 'Master Groundskeeper',
+    desc: 'Unlock all 5 custom Ground Tile styles.',
+    target: 5,
+    rewardMagic: 75,
     getValue: s => s.unlockedTilesCount
   },
   {
@@ -1003,10 +1107,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'weather',
     icon: 'weatherRain',
     title: 'Puddle Paws',
-    desc: 'Visit PupperPark during Gentle Rain or Heavy Rain.',
+    desc: 'Visit PupperPark during a Gentle Rain shower.',
     target: 1,
     rewardMagic: 15,
-    getValue: s => (s.seenRain || s.seenHeavyRain ? 1 : 0)
+    getValue: s => (s.seenRain ? 1 : 0)
   },
   {
     id: 'ach_weather_storm',
@@ -1099,6 +1203,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getValue: s => Math.floor(s.totalRainDigs)
   },
   {
+    id: 'ach_weather_snow_digs_100',
+    category: 'weather',
+    icon: 'weatherSnow',
+    title: 'Frosty Paws',
+    desc: 'Complete 100 digs during Snowfall.',
+    target: 100,
+    rewardMagic: 45,
+    getValue: s => Math.floor(s.totalSnowDigs)
+  },
+  {
+    id: 'ach_weather_snow_campfire',
+    category: 'weather',
+    icon: 'weatherSnow',
+    title: 'Fireside Flurries',
+    desc: 'Experience Snowfall with a Cozy Campfire burning in your park.',
+    target: 1,
+    rewardMagic: 50,
+    getValue: s => (s.everCampfireInSnow ? 1 : 0)
+  },
+  {
+    id: 'ach_weather_ice_skater',
+    category: 'weather',
+    icon: 'weatherSnow',
+    title: 'Frozen Pond Glide',
+    desc: 'Watch one of your pups slide across a frozen Water pond during Snowfall.',
+    target: 1,
+    rewardMagic: 55,
+    getValue: s => (s.everSkatedOnIce ? 1 : 0)
+  },
+  {
     id: 'ach_weather_aurora_shiny',
     category: 'weather',
     icon: 'weatherAurora',
@@ -1117,7 +1251,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'prestige',
     icon: 'starMedal',
     title: 'Star Park Founder',
-    desc: 'Prestige your park for the first time after building Grand Manor and 8×8 Expansion.',
+    desc: 'Prestige your park for the first time after reaching Grand Manor, 8×8 Expansion, and 100% Max Happiness.',
     target: 1,
     rewardMagic: 125,
     getValue: s => Math.max(0, Math.floor(s.prestigeLevel || 0))
@@ -1505,6 +1639,20 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 7,
     rewardMagic: 85,
     getValue: s => Math.floor(s.totalDailyBonusesClaimed)
+  }
+];
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  ...CORE_ACHIEVEMENTS,
+  {
+    id: ALL_ACHIEVEMENTS_ID,
+    category: 'prestige',
+    icon: 'crown',
+    title: 'Ultimate Park Legend',
+    desc: `Complete all ${CORE_ACHIEVEMENTS.length} other achievements in PupperPark.`,
+    target: CORE_ACHIEVEMENTS.length,
+    rewardMagic: 1000,
+    getValue: s => Math.max(0, Math.floor(s.otherAchievementsCompletedCount || 0))
   }
 ];
 

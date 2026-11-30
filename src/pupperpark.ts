@@ -44,6 +44,7 @@ import {
 } from './treasures';
 import {
   ACHIEVEMENTS,
+  ALL_ACHIEVEMENTS_ID,
   AchievementFilter,
   CHECKIN_COOLDOWN_MS,
   DAILY_BONUS_MAGIC,
@@ -883,6 +884,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     BREED_LIST.map(b => [b.key, b.shortLabel])
   );
 
+  const EXPANDED_PUP_NAMES_100 = [
+    'Alfie', 'Amber', 'Apollo', 'Atlas', 'Auggie', 'Bailey', 'Banjo', 'Barley', 'Basil', 'Baxter',
+    'Bean', 'Beau', 'Bella', 'Bentley', 'Berry', 'Blue', 'Boomer', 'Brioche', 'Bruno', 'Buttercup',
+    'Chai', 'Chester', 'Chico', 'Cinnamon', 'Clementine', 'Clifford', 'Clyde', 'Coby', 'Comet', 'Cookie',
+    'Cooper', 'Copper', 'Cosmo', 'Cricket', 'Cupcake', 'Dahlia', 'Dakota', 'Darcy', 'Dash', 'Dexter',
+    'Dingo', 'Dixie', 'Dodger', 'Domino', 'Duke', 'Dusty', 'Echo', 'Eddie', 'Ellie', 'Ember',
+    'Enzo', 'Ernie', 'Evie', 'Fable', 'Fig', 'Finley', 'Fletcher', 'Foxy', 'Frankie', 'Freya',
+    'Fudge', 'Gatsby', 'Georgie', 'Gizmo', 'Gnocchi', 'Goose', 'Gouda', 'Gracie', 'Griff', 'Gumbo',
+    'Harley', 'Harper', 'Harvey', 'Hector', 'Henry', 'Hobbes', 'Holly', 'Huckle', 'Hugo', 'Indie',
+    'Iris', 'Ivy', 'Izzy', 'Juno', 'Kipper', 'Kiwi', 'Kobe', 'Lacey', 'Lark', 'Lola',
+    'Lucky', 'Lulu', 'Mac', 'Maggie', 'Mango', 'Margo', 'Marshmallow', 'Maverick', 'Meadow', 'Muffin'
+  ];
+  const EXPANDED_PUP_NAMES_SET = new Set(EXPANDED_PUP_NAMES_100.map(n => n.toLowerCase()));
+
   const DEFAULT_PUP_NAMES = [
     'Scout', 'Max', 'Rover', 'Waffles', 'Buddy',
     'Maple', 'Ziggy', 'Otis', 'Penny', 'Bramble', 'Toby',
@@ -895,7 +910,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     'Bandit', 'Mochi', 'Koda', 'Nova', 'Rusty', 'Zelda',
     'Bagel', 'Sprout', 'Pepper', 'Casper', 'Tilly', 'Felix',
     'Honey', 'Buster', 'Dottie', 'Rocco', 'Cleo', 'Marley',
-    'Aspen', 'Bennie', 'Franklin', 'Flora'
+    'Aspen', 'Bennie', 'Franklin', 'Flora',
+    ...EXPANDED_PUP_NAMES_100
   ];
 
   function drawRoundedRect(
@@ -1330,6 +1346,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ambientEnabled: boolean;
     textScale: 1 | 1.15 | 1.3;
     hasSeenHint: boolean;
+    hasSeenIntro: boolean;
+    parkName: string;
+    starterBreed: string | null;
+    starterWasShiny: boolean;
+    everNamedPark: boolean;
     cameraAngle: number;
     zoomLevel: number;
     digPower: number;
@@ -1385,12 +1406,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalDailyBonusesClaimed: number;
     uniqueBreedsOwned: string[];
     everRecruitedFieldBreed: boolean;
+    everRecruitedShiny: boolean;
     everFullPack: boolean;
+    everExpandedPack: boolean;
     everJoyful: boolean;
     everEcstatic: boolean;
+    everBuiltWaterPond: boolean;
+    everSwamInPond: boolean;
+    everSkatedOnIce: boolean;
+    everCampfireInSnow: boolean;
     weathersSeen: WeatherId[];
     auroraNightsVisited: string[];
     totalRainDigs: number;
+    totalSnowDigs: number;
     auroraShiniesFound: number;
     claimedAchievements: Record<string, boolean>;
     dailyGoals: DailyGoalsState;
@@ -1402,6 +1430,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     maxShiniesCarriedPrestige: number;
     runBonesEarned: number;
     runBoneCapReached: boolean;
+    runMaxHappinessReached: boolean;
     lastSaveTime: number;
     [key: string]: unknown;
   }
@@ -1437,6 +1466,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ambientEnabled: true,
     textScale: 1,
     hasSeenHint: false,
+    hasSeenIntro: false,
+    parkName: 'PupperPark',
+    starterBreed: null,
+    starterWasShiny: false,
+    everNamedPark: false,
     cameraAngle: 0,
     zoomLevel: 1,
     digPower: BASE_DIG_POWER,
@@ -1492,12 +1526,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     totalDailyBonusesClaimed: 0,
     uniqueBreedsOwned: [],
     everRecruitedFieldBreed: false,
+    everRecruitedShiny: false,
     everFullPack: false,
+    everExpandedPack: false,
     everJoyful: false,
     everEcstatic: false,
+    everBuiltWaterPond: false,
+    everSwamInPond: false,
+    everSkatedOnIce: false,
+    everCampfireInSnow: false,
     weathersSeen: [],
     auroraNightsVisited: [],
     totalRainDigs: 0,
+    totalSnowDigs: 0,
     auroraShiniesFound: 0,
     claimedAchievements: {},
     dailyGoals: createEmptyDailyGoalsState(),
@@ -1509,6 +1550,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     maxShiniesCarriedPrestige: 0,
     runBonesEarned: 0,
     runBoneCapReached: false,
+    runMaxHappinessReached: false,
     lastSaveTime: Date.now()
   };
 
@@ -2032,6 +2074,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.weathersSeen.push(weatherId);
       changed = true;
     }
+    if (weatherId === 'snow' && (state.placedDecorations || []).some(d => d.type === 'campfire') && !state.everCampfireInSnow) {
+      state.everCampfireInSnow = true;
+      changed = true;
+    }
     if (weatherId === 'aurora') {
       if (!Array.isArray(state.auroraNightsVisited)) state.auroraNightsVisited = [];
       const nightKey = getAuroraNightKey(nowMs);
@@ -2459,9 +2505,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (next >= 90 && isEcstaticUnlocked()) {
       state.everEcstatic = true;
     }
+    const unlockedRunMaxHappiness = !state.runMaxHappinessReached && cap >= 100 && next >= 99.5;
+    if (unlockedRunMaxHappiness) {
+      state.runMaxHappinessReached = true;
+    }
 
     const nextTier = getHappinessTierIndex(next);
-    if (nextTier !== prevTier) {
+    if (nextTier !== prevTier || unlockedRunMaxHappiness) {
       updateUI();
     } else if (Math.round(next) !== Math.round(prev)) {
       refreshMoodHUD();
@@ -3704,6 +3754,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       let totalBaseOfflineMagic = 0;
       let totalEstimatedDigs = 0;
       let totalOfflineRainDigs = 0;
+      let totalOfflineSnowDigs = 0;
       let offlineXpTotal = 0;
       let offlineLevelUps = 0;
       let noTreasureProb = 1;
@@ -3748,6 +3799,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         totalEstimatedDigs += segDigs;
         if (slice.weatherId === 'rain' || slice.weatherId === 'heavyRain') {
           totalOfflineRainDigs += segDigs;
+        } else if (slice.weatherId === 'snow') {
+          totalOfflineSnowDigs += segDigs;
+          if ((state.placedDecorations || []).some(d => d.type === 'campfire')) {
+            state.everCampfireInSnow = true;
+          }
         }
 
         const segFreshDuckTreasureMult = slice.freshDuckActive ? 1 + FRESH_DUCK_TREASURE_BONUS : 1;
@@ -3857,6 +3913,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const estimatedRainDigs = Math.max(0, Math.floor(totalOfflineRainDigs));
       if (estimatedRainDigs > 0) {
         state.totalRainDigs = (Number(state.totalRainDigs) || 0) + estimatedRainDigs;
+      }
+      const estimatedSnowDigs = Math.max(0, Math.floor(totalOfflineSnowDigs));
+      if (estimatedSnowDigs > 0) {
+        state.totalSnowDigs = (Number(state.totalSnowDigs) || 0) + estimatedSnowDigs;
       }
       const earned = Math.floor(totalEarnedBones);
 
@@ -4275,6 +4335,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         } else if (!state.hasSeenHint && hasExistingProgress) {
           state.hasSeenHint = true;
         }
+        if (typeof state.hasSeenIntro !== 'boolean') {
+          state.hasSeenIntro = true;
+        } else if (!state.hasSeenIntro && hasExistingProgress) {
+          state.hasSeenIntro = true;
+        }
+        const rawParkName = typeof parsed.parkName === 'string' ? parsed.parkName.trim().slice(0, 24) : '';
+        state.parkName = rawParkName || 'PupperPark';
+        state.starterBreed =
+          typeof parsed.starterBreed === 'string' && parsed.starterBreed.trim()
+            ? normalizeBreedKey(parsed.starterBreed)
+            : 'aussie';
         if (typeof state.cameraAngle !== 'number' || Number.isNaN(state.cameraAngle)) {
           state.cameraAngle = 0;
         }
@@ -4610,8 +4681,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
         state.uniqueBreedsOwned = Array.from(ownedBreedsSet);
         state.everFullPack = Boolean(parsed.everFullPack) || (Array.isArray(state.roster) && state.roster.length >= BASE_MAX_DOGS);
+        state.everExpandedPack = Boolean(parsed.everExpandedPack) || (Array.isArray(state.roster) && state.roster.length >= EXPANDED_MAX_DOGS);
+        state.everNamedPark = Boolean(parsed.everNamedPark) || getActiveParkName().toLowerCase() !== 'pupperpark';
+        state.everBuiltWaterPond =
+          Boolean(parsed.everBuiltWaterPond) ||
+          (Boolean(state.unlockedTiles?.water) && Object.values(state.tileMap || {}).some(t => t === 'water'));
+        state.everSwamInPond = Boolean(parsed.everSwamInPond);
+        state.everSkatedOnIce = Boolean(parsed.everSkatedOnIce);
+        state.everCampfireInSnow = Boolean(parsed.everCampfireInSnow);
         state.everJoyful = Boolean(parsed.everJoyful) || state.packHappiness >= 70;
         state.everEcstatic = Boolean(parsed.everEcstatic) || (state.packHappiness >= 90 && isEcstaticUnlocked());
+        state.runMaxHappinessReached =
+          Boolean(parsed.runMaxHappinessReached) ||
+          (getPackHappinessCap() >= 100 && state.packHappiness >= 99.5);
         const cleanWeathersSeen = new Set<WeatherId>();
         if (Array.isArray(parsed.weathersSeen)) {
           parsed.weathersSeen.forEach((w: unknown) => {
@@ -4631,6 +4713,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.totalRainDigs =
           typeof parsed.totalRainDigs === 'number' && Number.isFinite(parsed.totalRainDigs) && parsed.totalRainDigs >= 0
             ? parsed.totalRainDigs
+            : 0;
+        state.totalSnowDigs =
+          typeof parsed.totalSnowDigs === 'number' && Number.isFinite(parsed.totalSnowDigs) && parsed.totalSnowDigs >= 0
+            ? parsed.totalSnowDigs
             : 0;
         state.auroraShiniesFound =
           typeof parsed.auroraShiniesFound === 'number' && Number.isFinite(parsed.auroraShiniesFound) && parsed.auroraShiniesFound >= 0
@@ -4661,20 +4747,49 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           });
         }
         state.claimedAchievements = cleanClaimedAch;
+        const loadedStarterBreed = state.starterBreed ? normalizeBreedKey(state.starterBreed) : 'aussie';
+        const looksLikeShinyStarter =
+          Array.isArray(state.roster) &&
+          state.roster.length > 0 &&
+          Boolean(state.roster[0]?.isShiny) &&
+          (Number(state.roster[0]?.rerollCount) || 0) === 0 &&
+          normalizePrestigeLevel(state.prestigeLevel) === 0 &&
+          (!state.starterBreed || normalizeBreedKey(state.roster[0].breed) === loadedStarterBreed);
+        state.starterWasShiny =
+          Boolean(parsed.starterWasShiny) ||
+          Boolean(cleanClaimedAch.ach_shiny_starter) ||
+          looksLikeShinyStarter;
         const hasNonStarterFieldBreed = Array.from(ownedBreedsSet).some(
-          k => k !== 'aussie' && BREED_BY_KEY[k]?.tier === 'working'
+          k => k !== loadedStarterBreed && BREED_BY_KEY[k]?.tier === 'working'
         );
-        const aussieCountNow = Array.isArray(state.roster)
-          ? state.roster.filter(e => e && normalizeBreedKey(e.breed) === 'aussie').length
+        const starterBreedCountNow = Array.isArray(state.roster)
+          ? state.roster.filter(e => e && normalizeBreedKey(e.breed) === loadedStarterBreed).length
           : 0;
-        const recruitedAussieBefore =
-          aussieCountNow >= 2 ||
-          (typeof state.costs?.aussie === 'number' && state.costs.aussie > BREED_CONFIG.aussie.cost);
+        const starterBreedCfg = BREED_CONFIG[loadedStarterBreed];
+        const recruitedStarterFieldBefore =
+          BREED_BY_KEY[loadedStarterBreed]?.tier === 'working' &&
+          (starterBreedCountNow >= 2 ||
+            (Boolean(starterBreedCfg) &&
+              typeof state.costs?.[loadedStarterBreed] === 'number' &&
+              state.costs[loadedStarterBreed] > starterBreedCfg.cost));
         state.everRecruitedFieldBreed =
           Boolean(parsed.everRecruitedFieldBreed) ||
           Boolean(cleanClaimedAch.ach_field_breed) ||
           hasNonStarterFieldBreed ||
-          recruitedAussieBefore;
+          recruitedStarterFieldBefore;
+        const hasNonStarterRecruitedShiny =
+          Array.isArray(state.roster) &&
+          state.roster.some(
+            (e, idx) =>
+              Boolean(e?.isShiny) &&
+              (Number(e?.rerollCount) || 0) === 0 &&
+              (idx > 0 || !state.starterWasShiny)
+          );
+        state.everRecruitedShiny =
+          Boolean(parsed.everRecruitedShiny) ||
+          Boolean(cleanClaimedAch.ach_shiny_1) ||
+          hasNonStarterRecruitedShiny ||
+          (!state.starterWasShiny && state.totalShiniesFound > 0 && state.totalRerollsCount === 0);
         const rawDaily = parsed.dailyGoals as Partial<DailyGoalsState> | undefined;
         const todayKey = getLocalDateKey();
         if (rawDaily && typeof rawDaily === 'object' && rawDaily.dateKey === todayKey) {
@@ -4772,21 +4887,40 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.roster = state.roster.slice(0, activeMaxDogs);
     }
 
-    if (state.roster.length === 0) {
+    if (state.roster.length === 0 && state.hasSeenIntro) {
       const starterShinyRoll = rollStarterShiny();
       state.roster.push(createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit'));
+      state.starterBreed = 'aussie';
+      state.starterWasShiny = starterShinyRoll.isShiny;
       state.namePool = buildShuffledNamePool(new Set(['biscuit']));
     }
 
+    const activeNamesNow = new Set(
+      state.roster
+        .map(d => (typeof d.name === 'string' ? d.name.trim().toLowerCase() : ''))
+        .filter(Boolean)
+    );
     if (!Array.isArray(state.namePool)) {
-      const activeNames = new Set(
-        state.roster
-          .map(d => (typeof d.name === 'string' ? d.name.trim().toLowerCase() : ''))
-          .filter(Boolean)
-      );
-      state.namePool = buildShuffledNamePool(activeNames);
+      state.namePool = buildShuffledNamePool(activeNamesNow);
     } else {
       state.namePool = state.namePool.filter(n => typeof n === 'string' && n.trim().toLowerCase() !== 'biscuit');
+      const hasExpandedNames = state.namePool.some(n => EXPANDED_PUP_NAMES_SET.has(n.trim().toLowerCase()));
+      if (!hasExpandedNames) {
+        const existingPoolSet = new Set(state.namePool.map(n => n.trim().toLowerCase()));
+        EXPANDED_PUP_NAMES_100.forEach(name => {
+          const lower = name.toLowerCase();
+          if (!activeNamesNow.has(lower) && !existingPoolSet.has(lower)) {
+            state.namePool!.push(name);
+            existingPoolSet.add(lower);
+          }
+        });
+        for (let i = state.namePool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = state.namePool[i];
+          state.namePool[i] = state.namePool[j];
+          state.namePool[j] = tmp;
+        }
+      }
     }
 
     if (typeof state.nextNameIndex !== 'number' || Number.isNaN(state.nextNameIndex) || state.nextNameIndex < 0) {
@@ -7232,7 +7366,186 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   });
 
+  interface StarterChoiceOption {
+    breed: string;
+    tier: BreedTier;
+    name: string;
+    isShiny: boolean;
+    shinyColor: string | null;
+  }
+
+  const introModal = document.getElementById('introModal');
   const helpModal = document.getElementById('helpModal');
+  const introStepName = document.getElementById('introStepName');
+  const introStepWelcome = document.getElementById('introStepWelcome');
+  const introStepStarter = document.getElementById('introStepStarter');
+  const introWelcomeHeading = document.getElementById('introWelcomeHeading');
+  const introParkNameInput = document.getElementById('introParkNameInput') as HTMLInputElement | null;
+  const introStarterSubtitle = document.getElementById('introStarterSubtitle');
+  const introStarterGrid = document.getElementById('introStarterGrid');
+  const btnIntroNameNext = document.getElementById('btnIntroNameNext') as HTMLButtonElement | null;
+  const btnIntroWelcomeBack = document.getElementById('btnIntroWelcomeBack') as HTMLButtonElement | null;
+  const btnIntroNextStep = document.getElementById('btnIntroNextStep') as HTMLButtonElement | null;
+  const btnIntroBackStep = document.getElementById('btnIntroBackStep') as HTMLButtonElement | null;
+  const btnConfirmStarter = document.getElementById('btnConfirmStarter') as HTMLButtonElement | null;
+  const settingsParkNameInput = document.getElementById('settingsParkNameInput') as HTMLInputElement | null;
+
+  let pendingStarterChoices: StarterChoiceOption[] = [];
+  let selectedStarterIdx: number | null = null;
+  let currentIntroStep: 1 | 2 | 3 = 1;
+
+  function sanitizeParkName(raw: string): string {
+    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    return cleaned || 'PupperPark';
+  }
+
+  function getActiveParkName(): string {
+    return sanitizeParkName(state.parkName);
+  }
+
+  function rollStarterChoices(): StarterChoiceOption[] {
+    const eligibleBreeds = BREED_LIST.filter(b => b.tier === 'small' || b.tier === 'working');
+    const shuffled = [...eligibleBreeds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = tmp;
+    }
+    const pickedBreeds = shuffled.slice(0, 3);
+    const nameBag = buildShuffledNamePool(new Set(['biscuit']));
+    return pickedBreeds.map(breed => {
+      const shinyRoll = rollStarterShiny();
+      const pupName = breed.key === 'aussie'
+        ? 'Biscuit'
+        : (nameBag.pop() || breed.shortLabel || 'Scout');
+      return {
+        breed: breed.key,
+        tier: breed.tier,
+        name: pupName,
+        isShiny: shinyRoll.isShiny,
+        shinyColor: shinyRoll.shinyColor
+      };
+    });
+  }
+
+  function updateStarterConfirmButton(): void {
+    if (!btnConfirmStarter) return;
+    if (selectedStarterIdx === null || !pendingStarterChoices[selectedStarterIdx]) {
+      btnConfirmStarter.disabled = true;
+      btnConfirmStarter.textContent = 'Select a Pup to Begin';
+      return;
+    }
+    const choice = pendingStarterChoices[selectedStarterIdx];
+    btnConfirmStarter.disabled = false;
+    btnConfirmStarter.textContent = `Start with ${choice.name} →`;
+  }
+
+  function syncStarterSelectionUI(): void {
+    if (!introStarterGrid) return;
+    const cards = introStarterGrid.querySelectorAll<HTMLButtonElement>('.intro-starter-card');
+    cards.forEach((card, idx) => {
+      const isSelected = selectedStarterIdx === idx;
+      card.classList.toggle('is-selected', isSelected);
+      card.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    });
+    updateStarterConfirmButton();
+  }
+
+  function renderStarterChoices(): void {
+    if (!introStarterGrid) return;
+    const parkLabel = sanitizeParkName(introParkNameInput?.value || state.parkName);
+    if (introStarterSubtitle) {
+      introStarterSubtitle.textContent =
+        `Three pups from the Companions & Field categories trotted up to ${parkLabel}! Pick your first companion to begin.`;
+    }
+    introStarterGrid.replaceChildren();
+    pendingStarterChoices.forEach((choice, idx) => {
+      const breedDef = BREED_BY_KEY[choice.breed];
+      if (!breedDef) return;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'intro-starter-card';
+      if (choice.isShiny) card.classList.add('is-shiny');
+      if (selectedStarterIdx === idx) card.classList.add('is-selected');
+      card.setAttribute('role', 'radio');
+      card.setAttribute('aria-checked', selectedStarterIdx === idx ? 'true' : 'false');
+
+      const portraitWrap = document.createElement('div');
+      portraitWrap.className = `intro-starter-portrait tier-${choice.tier}`;
+      const img = document.createElement('img');
+      img.src = getDogPortraitDataUrl(choice.breed, choice.tier, choice.isShiny, choice.shinyColor);
+      img.alt = choice.isShiny ? `Shiny ${breedDef.name}` : breedDef.name;
+      portraitWrap.appendChild(img);
+
+      const meta = document.createElement('div');
+      meta.className = 'intro-starter-meta';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'intro-starter-name';
+      nameEl.textContent = choice.name;
+
+      const breedEl = document.createElement('div');
+      breedEl.className = 'intro-starter-breed';
+      breedEl.textContent = breedDef.name;
+
+      const badgesEl = document.createElement('div');
+      badgesEl.className = 'intro-starter-badges';
+
+      const tierEl = document.createElement('span');
+      tierEl.className = `intro-starter-tier tier-${choice.tier}`;
+      tierEl.textContent = choice.tier === 'small' ? 'Companions' : 'Field';
+      badgesEl.appendChild(tierEl);
+
+      if (choice.isShiny) {
+        const shinyTag = document.createElement('span');
+        shinyTag.className = 'intro-shiny-badge';
+        shinyTag.textContent = '★ SHINY';
+        badgesEl.appendChild(shinyTag);
+      }
+
+      const roleEl = document.createElement('p');
+      roleEl.className = 'intro-starter-role';
+      roleEl.textContent = breedDef.role;
+
+      meta.append(nameEl, breedEl, badgesEl, roleEl);
+      card.append(portraitWrap, meta);
+
+      card.addEventListener('click', () => {
+        initAudio();
+        sfx.uiClick();
+        selectedStarterIdx = idx;
+        syncStarterSelectionUI();
+      });
+
+      introStarterGrid.appendChild(card);
+    });
+    updateStarterConfirmButton();
+  }
+
+  function showIntroStep(step: 1 | 2 | 3): void {
+    if (step !== 1 && introParkNameInput && document.activeElement === introParkNameInput) {
+      introParkNameInput.blur();
+    }
+    if (step !== 1) {
+      window.scrollTo(0, 0);
+    }
+    currentIntroStep = step;
+    if (introStepName) introStepName.style.display = step === 1 ? 'flex' : 'none';
+    if (introStepWelcome) introStepWelcome.style.display = step === 2 ? 'flex' : 'none';
+    if (introStepStarter) introStepStarter.style.display = step === 3 ? 'flex' : 'none';
+    if (step === 2 && introWelcomeHeading) {
+      const parkLabel = sanitizeParkName(introParkNameInput?.value || state.parkName);
+      introWelcomeHeading.textContent = `Welcome to ${parkLabel}!`;
+    }
+    if (step === 3) {
+      if (pendingStarterChoices.length !== 3) {
+        pendingStarterChoices = rollStarterChoices();
+      }
+      renderStarterChoices();
+    }
+  }
+
   function openHelpModal(): void {
     initAudio();
     if (helpModal) helpModal.style.display = 'flex';
@@ -7240,6 +7553,136 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function closeHelpModal(): void {
     if (helpModal) helpModal.style.display = 'none';
   }
+  function openIntroModal(): void {
+    if (helpModal) helpModal.style.display = 'none';
+    pendingStarterChoices = rollStarterChoices();
+    selectedStarterIdx = null;
+    if (introParkNameInput) {
+      introParkNameInput.value = state.parkName && state.parkName !== 'PupperPark' ? state.parkName : '';
+    }
+    showIntroStep(1);
+    if (introModal) introModal.style.display = 'flex';
+  }
+
+  function commitIntroSelectionAndOpenGuide(openGuideAfter = true): void {
+    if (!introModal || introModal.style.display === 'none') return;
+    if (introParkNameInput && document.activeElement === introParkNameInput) {
+      introParkNameInput.blur();
+    }
+    window.scrollTo(0, 0);
+    const chosenParkName = sanitizeParkName(introParkNameInput?.value || state.parkName);
+    state.parkName = chosenParkName;
+    if (chosenParkName.toLowerCase() !== 'pupperpark') {
+      state.everNamedPark = true;
+    }
+
+    if (state.roster.length === 0) {
+      if (pendingStarterChoices.length === 0) {
+        pendingStarterChoices = rollStarterChoices();
+      }
+      const chosen =
+        selectedStarterIdx !== null && pendingStarterChoices[selectedStarterIdx]
+          ? pendingStarterChoices[selectedStarterIdx]
+          : pendingStarterChoices[0];
+      const starterEntry = createRosterEntry(chosen.breed, chosen.isShiny, chosen.shinyColor, chosen.name);
+      state.roster = [starterEntry];
+      state.starterBreed = chosen.breed;
+      state.starterWasShiny = Boolean(chosen.isShiny);
+      state.uniqueBreedsOwned = [chosen.breed];
+      state.everRecruitedFieldBreed = false;
+      state.everRecruitedShiny = false;
+      state.totalShiniesFound = chosen.isShiny ? 1 : 0;
+      state.namePool = buildShuffledNamePool(new Set([chosen.name.trim().toLowerCase(), 'biscuit']));
+      state.nextNameIndex = 1;
+      syncBreedCountsFromRoster();
+      rebuildCanvasDogsFromRoster();
+      if (chosen.isShiny) {
+        sfx.shiny();
+      } else {
+        sfx.collect();
+      }
+    }
+
+    state.hasSeenIntro = true;
+    introModal.style.display = 'none';
+    pendingStarterChoices = [];
+    selectedStarterIdx = null;
+    updateUI();
+    renderRosterTab();
+    refreshGoalBadges();
+    saveGameAt(Date.now());
+    if (openGuideAfter) {
+      openHelpModal();
+    }
+  }
+
+  btnIntroNameNext?.addEventListener('click', () => {
+    initAudio();
+    sfx.uiClick();
+    showIntroStep(2);
+  });
+
+  introParkNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      initAudio();
+      sfx.uiClick();
+      showIntroStep(2);
+    }
+  });
+
+  introParkNameInput?.addEventListener('blur', () => {
+    window.scrollTo(0, 0);
+  });
+
+  btnIntroWelcomeBack?.addEventListener('click', () => {
+    initAudio();
+    sfx.uiClick();
+    showIntroStep(1);
+  });
+
+  btnIntroNextStep?.addEventListener('click', () => {
+    initAudio();
+    sfx.uiClick();
+    showIntroStep(3);
+  });
+
+  btnIntroBackStep?.addEventListener('click', () => {
+    initAudio();
+    sfx.uiClick();
+    showIntroStep(2);
+  });
+
+  btnConfirmStarter?.addEventListener('click', () => {
+    if (selectedStarterIdx === null) return;
+    initAudio();
+    commitIntroSelectionAndOpenGuide(true);
+  });
+
+  const saveSettingsParkName = (): void => {
+    if (!settingsParkNameInput) return;
+    initAudio();
+    state.parkName = sanitizeParkName(settingsParkNameInput.value);
+    if (state.parkName.toLowerCase() !== 'pupperpark') {
+      state.everNamedPark = true;
+    }
+    settingsParkNameInput.value = state.parkName;
+    settingsParkNameInput.blur();
+    window.scrollTo(0, 0);
+    sfx.uiClick();
+    updateUI();
+    refreshGoalBadges();
+    saveGame();
+  };
+
+  document.getElementById('btnSaveParkName')?.addEventListener('click', saveSettingsParkName);
+  settingsParkNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveSettingsParkName();
+      settingsParkNameInput.blur();
+    }
+  });
 
   document.getElementById('btnQuickHelp')?.addEventListener('click', openHelpModal);
   document.getElementById('btnOpenHelp')?.addEventListener('click', openHelpModal);
@@ -7260,7 +7703,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (resetConfirmModal) resetConfirmModal.style.display = 'none';
   });
 
-  function performReset(startingBones = 0, startingMagicBones = 0): void {
+  function performReset(startingBones = 0, startingMagicBones = 0, showIntroOnReset = false): void {
     initAudio();
     localStorage.removeItem('pupperpark_save');
     pendingRetireDogId = null;
@@ -7270,7 +7713,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     cameraAngle = 0;
     cameraVelocity = 0;
     userZoom = 1;
-    const starterShinyRoll = rollStarterShiny();
+    const starterShinyRoll = showIntroOnReset ? { isShiny: false, shinyColor: null } : rollStarterShiny();
     const resetNow = Date.now();
     hasSettledInitialReturn = true;
     loadedFromExistingSave = true;
@@ -7284,11 +7727,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       bones: clampedBones,
       lifetimeBones: clampedBones + clampedMagic,
       magicBones: clampedMagic,
-      nextNameIndex: 1,
+      nextNameIndex: showIntroOnReset ? 0 : 1,
       namePool: buildShuffledNamePool(new Set(['biscuit'])),
       dogs: createInitialDogCounts(),
       shinyDogs: [],
-      roster: [createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit')],
+      roster: showIntroOnReset
+        ? []
+        : [createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit')],
       perks: [],
       decorInventory: createEmptyDecorInventory(),
       placedDecorations: [],
@@ -7311,6 +7756,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ambientEnabled: state.ambientEnabled,
       textScale: normalizeTextScale(state.textScale),
       hasSeenHint: clampedBones > 0 || clampedMagic > 0,
+      hasSeenIntro: !showIntroOnReset && (clampedBones > 0 || clampedMagic > 0),
+      parkName: 'PupperPark',
+      starterBreed: showIntroOnReset ? null : 'aussie',
+      starterWasShiny: !showIntroOnReset && starterShinyRoll.isShiny,
+      everNamedPark: false,
       cameraAngle: 0,
       zoomLevel: 1,
       digPower: BASE_DIG_POWER,
@@ -7356,7 +7806,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalWhistlesCount: 0,
       totalRerollsCount: 0,
       totalFreshToyBoosts: 0,
-      totalShiniesFound: starterShinyRoll.isShiny ? 1 : 0,
+      totalShiniesFound: !showIntroOnReset && starterShinyRoll.isShiny ? 1 : 0,
       totalCheckInsCount: 0,
       totalCheckInDays: 0,
       lastCheckInDateKey: '',
@@ -7364,14 +7814,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       bestCheckInStreak: 0,
       totalDailyGoalsClaimed: 0,
       totalDailyBonusesClaimed: 0,
-      uniqueBreedsOwned: ['aussie'],
+      uniqueBreedsOwned: showIntroOnReset ? [] : ['aussie'],
       everRecruitedFieldBreed: false,
+      everRecruitedShiny: false,
       everFullPack: false,
+      everExpandedPack: false,
       everJoyful: false,
       everEcstatic: false,
+      everBuiltWaterPond: false,
+      everSwamInPond: false,
+      everSkatedOnIce: false,
+      everCampfireInSnow: false,
       weathersSeen: [],
       auroraNightsVisited: [],
       totalRainDigs: 0,
+      totalSnowDigs: 0,
       auroraShiniesFound: 0,
       claimedAchievements: {},
       dailyGoals: createEmptyDailyGoalsState(getLocalDateKey(resetNow)),
@@ -7383,6 +7840,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       maxShiniesCarriedPrestige: 0,
       runBonesEarned: clampedBones,
       runBoneCapReached: clampedBones >= MAX_BONES,
+      runMaxHappinessReached: false,
       lastSaveTime: resetNow
     };
 
@@ -7413,6 +7871,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (perkModalEl) perkModalEl.style.display = 'none';
     const offlineModalEl = document.getElementById('offlineModal');
     if (offlineModalEl) offlineModalEl.style.display = 'none';
+    if (introModal) introModal.style.display = 'none';
+    if (helpModal) helpModal.style.display = 'none';
     closeManorOfferingModal();
     stopDraftTreasureAnimations();
     closeTreasureInspector();
@@ -7422,6 +7882,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     updateUI();
     renderRosterTab();
     saveGameAt(resetNow);
+    if (showIntroOnReset) {
+      openIntroModal();
+    }
   }
 
   function formatCompactBoneCap(cap: number): string {
@@ -7666,7 +8129,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   });
 
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
-    performReset(0, 0);
+    performReset(0, 0, true);
   });
 
   const devTestStatusEl = document.getElementById('devTestStatus');
@@ -8386,6 +8849,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       });
     } else if (brush === 'water') {
+      if (!state.everBuiltWaterPond) {
+        state.everBuiltWaterPond = true;
+        refreshGoalBadges();
+      }
       // Any dog standing directly on the newly painted water tile immediately splashes into a swim!
       dogs.forEach(d => {
         if (
@@ -8817,6 +9284,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const tapWeatherId = getCurrentWeather().id;
         if (tapWeatherId === 'rain' || tapWeatherId === 'heavyRain') {
           state.totalRainDigs = (Number(state.totalRainDigs) || 0) + 1;
+        } else if (tapWeatherId === 'snow') {
+          state.totalSnowDigs = (Number(state.totalSnowDigs) || 0) + 1;
         }
         recordDailyProgress('taps', 1);
         recordDailyProgress('digs', 1);
@@ -10982,6 +11451,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.state !== 'SLIDE_CLIMB' &&
         this.state !== 'SLIDE_DOWN' &&
         isFrozenWaterTile(this.gx, this.gy);
+      if (inWaterNow && !state.everSwamInPond) {
+        state.everSwamInPond = true;
+        refreshGoalBadges();
+      }
+      if (onFrozenIceNow && this.state === 'WALK' && !state.everSkatedOnIce) {
+        state.everSkatedOnIce = true;
+        refreshGoalBadges();
+      }
       const walkSpeed = (cfg.walkMult || 1.1) * expandedWalkMult * weather.walkSpeedMult * visualPace;
 
       this.animPhase += dt * (
@@ -11986,6 +12463,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const digWeatherId = getCurrentWeather().id;
       if (digWeatherId === 'rain' || digWeatherId === 'heavyRain') {
         state.totalRainDigs = (Number(state.totalRainDigs) || 0) + 1;
+      } else if (digWeatherId === 'snow') {
+        state.totalSnowDigs = (Number(state.totalSnowDigs) || 0) + 1;
       }
       recordDailyProgress('digs', 1);
       if (entry) {
@@ -18328,6 +18807,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       dogs.push(spawnedDog);
 
       if (isShiny) {
+        state.everRecruitedShiny = true;
         state.totalShiniesFound = (Number(state.totalShiniesFound) || 0) + 1;
         if (getCurrentWeather().id === 'aurora') {
           state.auroraShiniesFound = (Number(state.auroraShiniesFound) || 0) + 1;
@@ -18338,6 +18818,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       if (state.roster.length >= BASE_MAX_DOGS) {
         state.everFullPack = true;
+      }
+      if (state.roster.length >= EXPANDED_MAX_DOGS) {
+        state.everExpandedPack = true;
       }
 
       updateUI();
@@ -19396,6 +19879,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       expandStatusEl.classList.toggle('is-ready', prestigePreview.eligibility.hasExpansion);
       expandStatusEl.classList.toggle('is-incomplete', !prestigePreview.eligibility.hasExpansion);
     }
+    const happinessStatusEl = document.getElementById('prestigeHappinessStatus');
+    if (happinessStatusEl) {
+      const hasMaxMood = prestigePreview.eligibility.hasMaxHappiness;
+      const capNow = Math.round(getPackHappinessCap());
+      const moodNow = Math.round(state.packHappiness || 0);
+      happinessStatusEl.textContent = hasMaxMood
+        ? 'Ready'
+        : (capNow < 100 ? `Cap ${capNow}% / 100%` : `${moodNow}% / 100%`);
+      happinessStatusEl.classList.toggle('is-ready', hasMaxMood);
+      happinessStatusEl.classList.toggle('is-incomplete', !hasMaxMood);
+    }
     const runPayoutLabelEl = document.getElementById('prestigeRunPayoutLabel');
     if (runPayoutLabelEl) {
       runPayoutLabelEl.textContent = `This Run: +${runTotalPct}%`;
@@ -19677,17 +20171,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (e && e.breed) ownedBreedsSet.add(normalizeBreedKey(e.breed));
     });
     const ownedBreedKeys = Array.from(ownedBreedsSet);
+    const starterBreedKey = state.starterBreed ? normalizeBreedKey(state.starterBreed) : 'aussie';
     const hasFieldBreed =
       Boolean(state.everRecruitedFieldBreed) ||
-      ownedBreedKeys.some(k => k !== 'aussie' && BREED_BY_KEY[k]?.tier === 'working');
+      ownedBreedKeys.some(k => k !== starterBreedKey && BREED_BY_KEY[k]?.tier === 'working');
     const hasNobleBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'athletic');
     const hasLegendBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'giant');
     const hasKomondor = ownedBreedsSet.has('komondor');
     const hasMaxRollPup = state.roster.some(e => e && isMaxRollGrade(e.rollGrade));
     const unlockedTilesCount = Object.values(state.unlockedTiles || {}).filter(Boolean).length;
     const unlockedManorColorsCount = Object.values(state.unlockedManorColors || {}).filter(Boolean).length;
+    const hasCampfire = state.placedDecorations.some(d => d.type === 'campfire');
+    const hasGazebo = state.placedDecorations.some(d => d.type === 'gazebo');
     const hasGoldenHydrant =
       state.placedDecorations.some(d => d.type === 'goldenHydrant') || (state.decorInventory?.goldenHydrant || 0) > 0;
+    const hasWaterTilePainted = Object.values(state.tileMap || {}).some(t => t === 'water');
+    const hasWaterPond = Boolean(state.everBuiltWaterPond) || (Boolean(state.unlockedTiles?.water) && hasWaterTilePainted);
+    const hasCustomParkName = Boolean(state.everNamedPark) || getActiveParkName().toLowerCase() !== 'pupperpark';
 
     const weathersSeenSet = new Set<WeatherId>(
       Array.isArray(state.weathersSeen)
@@ -19696,13 +20196,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     );
     const currentWeatherNow = getCurrentWeather().id;
     weathersSeenSet.add(currentWeatherNow);
+    const everCampfireInSnow = Boolean(state.everCampfireInSnow) || (currentWeatherNow === 'snow' && hasCampfire);
     const auroraNightsCount = Array.isArray(state.auroraNightsVisited)
       ? state.auroraNightsVisited.length
       : (weathersSeenSet.has('aurora') ? 1 : 0);
     const prestigeBonusPct = Math.round(getCurrentPrestigeBonus() * 100);
     const uniqueTreatsCount = Array.isArray(state.uniqueTreatsGiven) ? state.uniqueTreatsGiven.length : 0;
 
-    return {
+    const baseSnap: GoalSnapshot = {
       lifetimeBones: Math.max(0, Number(state.lifetimeBones) || 0),
       lifetimeMagicBones: Math.max(0, Number(state.lifetimeMagicBones) || 0),
       bones: Math.max(0, Number(state.bones) || 0),
@@ -19711,10 +20212,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalTaps: Math.max(0, Number(state.totalTapsCount) || 0),
       rosterCount: state.roster.length,
       everFullPack: Boolean(state.everFullPack) || state.roster.length >= BASE_MAX_DOGS,
+      everExpandedPack: Boolean(state.everExpandedPack) || state.roster.length >= EXPANDED_MAX_DOGS,
       maxDogLevel,
       totalPackLevels,
       shinyCountNow,
       totalShiniesFound: Math.max(shinyCountNow, Number(state.totalShiniesFound) || 0),
+      hasShinyStarter: Boolean(state.starterWasShiny),
+      hasRecruitedShiny: Boolean(state.everRecruitedShiny),
       hasFieldBreed,
       hasNobleBreed,
       hasLegendBreed,
@@ -19737,13 +20241,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       totalFreshToyBoosts: Math.max(0, Number(state.totalFreshToyBoosts) || 0),
       everJoyful: Boolean(state.everJoyful) || (Number(state.packHappiness) || 0) >= 70,
       everEcstatic: Boolean(state.everEcstatic) || ((Number(state.packHappiness) || 0) >= 90 && isEcstaticUnlocked()),
+      hasCustomParkName,
       placedDecorCount: state.placedDecorations.length,
       decorFloorBonus: getDecorFloorBonus(),
       maxHappinessCap: getPackHappinessCap(),
       hasManor: state.placedDecorations.some(d => d.type === 'doghouseManor') || (state.decorInventory?.doghouseManor || 0) > 0,
       hasSlide: state.placedDecorations.some(d => d.type === 'slide'),
+      hasCampfire,
+      hasGazebo,
       hasGoldenHydrant,
       parkExpanded: Boolean(state.parkExpanded),
+      hasWaterPond,
+      everSwamInPond: Boolean(state.everSwamInPond),
+      everSkatedOnIce: Boolean(state.everSkatedOnIce),
       unlockedTilesCount,
       unlockedManorColorsCount,
       uniqueRelicsCount: relicCounts.size,
@@ -19770,8 +20280,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       seenAurora: weathersSeenSet.has('aurora'),
       auroraNightsVisitedCount: Math.max(weathersSeenSet.has('aurora') ? 1 : 0, auroraNightsCount),
       totalRainDigs: Math.max(0, Number(state.totalRainDigs) || 0),
-      auroraShiniesFound: Math.max(0, Number(state.auroraShiniesFound) || 0)
+      totalSnowDigs: Math.max(0, Number(state.totalSnowDigs) || 0),
+      everCampfireInSnow,
+      auroraShiniesFound: Math.max(0, Number(state.auroraShiniesFound) || 0),
+      otherAchievementsCompletedCount: 0
     };
+
+    const claimedAch = state.claimedAchievements || {};
+    let otherAchievementsCompletedCount = 0;
+    ACHIEVEMENTS.forEach(ach => {
+      if (ach.id === ALL_ACHIEVEMENTS_ID) return;
+      if (claimedAch[ach.id] || ach.getValue(baseSnap) >= ach.target) {
+        otherAchievementsCompletedCount += 1;
+      }
+    });
+    baseSnap.otherAchievementsCompletedCount = otherAchievementsCompletedCount;
+    return baseSnap;
   }
 
   function getUnclaimedGoalsSummary(): { dailyReady: number; bonusReady: boolean; achReady: number; total: number } {
@@ -20152,6 +20676,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (popFloorEl) popFloorEl.style.left = `${info.floor}%`;
     if (popFloorLabelEl) popFloorLabelEl.textContent = `Cozy floor: ${floorPct}%`;
 
+    const rosterParkTitleEl = document.getElementById('rosterParkTitle');
+    if (rosterParkTitleEl) {
+      const parkLabel = getActiveParkName();
+      rosterParkTitleEl.textContent = parkLabel === 'PupperPark' ? 'Pack Happiness' : `${parkLabel} • Happiness`;
+    }
+    const statParkNameEl = document.getElementById('statParkName');
+    if (statParkNameEl) {
+      statParkNameEl.textContent = getActiveParkName();
+    }
+    if (settingsParkNameInput && document.activeElement !== settingsParkNameInput) {
+      settingsParkNameInput.value = getActiveParkName();
+    }
+
     const rosterTierEl = document.getElementById('rosterMoodTier');
     const rosterEffectsEl = document.getElementById('rosterMoodEffects');
     const rosterFillEl = document.getElementById('rosterMoodFill');
@@ -20385,6 +20922,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       closeWeatherPopover();
       return true;
     }
+    if (isModalCurrentlyOpen('introModal')) {
+      if (currentIntroStep === 3) {
+        showIntroStep(2);
+      } else if (currentIntroStep === 2) {
+        showIntroStep(1);
+      } else {
+        commitIntroSelectionAndOpenGuide(true);
+      }
+      return true;
+    }
     if (isModalCurrentlyOpen('helpModal')) {
       closeHelpModal();
       return true;
@@ -20489,6 +21036,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   loadGame();
+  if (!state.hasSeenIntro) {
+    openIntroModal();
+  }
 
   lastTime = performance.now();
   let lastRosterUiRefresh = 0;

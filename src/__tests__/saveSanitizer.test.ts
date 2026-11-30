@@ -173,10 +173,13 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       totalTaps: 0,
       rosterCount: 1,
       everFullPack: false,
+      everExpandedPack: false,
       maxDogLevel: 1,
       totalPackLevels: 1,
-      shinyCountNow: 0,
-      totalShiniesFound: 0,
+      shinyCountNow: 1,
+      totalShiniesFound: 1,
+      hasShinyStarter: true,
+      hasRecruitedShiny: false,
       hasFieldBreed: false,
       hasNobleBreed: false,
       hasLegendBreed: false,
@@ -196,14 +199,20 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       totalFreshToyBoosts: 0,
       everJoyful: false,
       everEcstatic: false,
+      hasCustomParkName: true,
       placedDecorCount: 0,
       decorFloorBonus: 0,
-      maxHappinessCap: 80,
+      maxHappinessCap: 70,
       hasManor: false,
       hasSlide: false,
+      hasCampfire: true,
+      hasGazebo: true,
       hasGoldenHydrant: false,
       parkExpanded: false,
-      unlockedTilesCount: 0,
+      hasWaterPond: true,
+      everSwamInPond: true,
+      everSkatedOnIce: false,
+      unlockedTilesCount: 5,
       unlockedManorColorsCount: 0,
       uniqueRelicsCount: 0,
       completedSetsCount: 0,
@@ -229,7 +238,10 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       seenAurora: true,
       auroraNightsVisitedCount: 2,
       totalRainDigs: 250,
-      auroraShiniesFound: 1
+      totalSnowDigs: 120,
+      everCampfireInSnow: true,
+      auroraShiniesFound: 1,
+      otherAchievementsCompletedCount: ACHIEVEMENTS.length - 1
     };
 
     // Prestige assertions
@@ -243,10 +255,15 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_prestige_carry_shiny_1').getValue(baseSnap)).toBeGreaterThanOrEqual(1);
     expect(byId('ach_prestige_carry_shiny_4').getValue(baseSnap)).toBeLessThan(4);
 
-    // Weather assertions (Heavy Rain satisfies both Puddle Paws and Storm Watcher)
-    expect(byId('ach_weather_rain').getValue(baseSnap)).toBe(1);
+    // Weather assertions (Puddle Paws = Gentle Rain only; Storm Watcher = Heavy Rain only; no overlap)
+    expect(byId('ach_weather_rain').getValue(baseSnap)).toBe(0);
+    expect(byId('ach_weather_rain').getValue({ ...baseSnap, seenRain: true, seenHeavyRain: false })).toBe(1);
     expect(byId('ach_weather_storm').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_weather_storm').getValue({ ...baseSnap, seenRain: true, seenHeavyRain: false })).toBe(0);
     expect(byId('ach_weather_snow').getValue(baseSnap)).toBe(0);
+    expect(byId('ach_weather_snow_digs_100').getValue(baseSnap)).toBe(120);
+    expect(byId('ach_weather_snow_campfire').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_weather_ice_skater').getValue(baseSnap)).toBe(0);
     expect(byId('ach_weather_aurora').getValue(baseSnap)).toBe(1);
     expect(byId('ach_weather_aurora_3').getValue(baseSnap)).toBe(2);
     expect(byId('ach_weather_types_4').getValue(baseSnap)).toBeGreaterThanOrEqual(4);
@@ -254,6 +271,19 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_weather_rain_digs_100').getValue(baseSnap)).toBe(250);
     expect(byId('ach_weather_rain_digs_500').getValue(baseSnap)).toBeLessThan(500);
     expect(byId('ach_weather_aurora_shiny').getValue(baseSnap)).toBe(1);
+
+    // Shiny starter vs recruited shiny (no overlap), completionist & recent feature achievements
+    expect(byId('ach_shiny_starter').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_shiny_1').getValue(baseSnap)).toBe(0);
+    expect(byId('ach_shiny_1').getValue({ ...baseSnap, hasRecruitedShiny: true })).toBe(1);
+    expect(byId('ach_all_achievements').target).toBe(ACHIEVEMENTS.length - 1);
+    expect(byId('ach_all_achievements').getValue(baseSnap)).toBe(ACHIEVEMENTS.length - 1);
+    expect(byId('ach_park_named').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_decor_campfire').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_decor_gazebo').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_tile_water').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_pond_swimmer').getValue(baseSnap)).toBe(1);
+    expect(byId('ach_tiles_5').getValue(baseSnap)).toBe(5);
 
     // Treat assertions
     expect(byId('ach_treats_500').getValue(baseSnap)).toBeGreaterThanOrEqual(500);

@@ -3,12 +3,12 @@
  * preview summary, and deterministic state transition.
  *
  * Rules:
- * - Unlock milestone: Own Grand Doghouse Manor AND Park Expansion (8x8).
+ * - Unlock milestone: Own Grand Doghouse Manor, Park Expansion (8x8), AND reach Max Pack Happiness (100%).
  * - Hybrid Permanent Bonus per Prestige:
  *   - Base: +5% (+0.05x) to Bone Payout, Magic Bone Rewards, and Shiny Odds (up to 3x cap) +25M Bone Cap.
  *   - Park Legacy Milestones (+2% each, up to +10% extra -> +15% max per run):
  *     1. Max all 3 Toys
- *     2. Place 10+ Park Decorations
+ *     2. Place 20+ Park Decorations
  *     3. Reach 250+ Combined Pack Levels
  *     4. Earn 15M+ Bones in this park
  *     5. Hit your current Bone Cap
@@ -32,7 +32,8 @@ import {
   normalizePrestigeLevel
 } from './economy';
 
-export const PRESTIGE_LEGACY_DECOR_TARGET = 10;
+export const PRESTIGE_LEGACY_DECOR_TARGET = 20;
+export const PRESTIGE_MAX_HAPPINESS_TARGET = 100;
 export const PRESTIGE_LEGACY_PACK_LEVEL_TARGET = 250;
 export const PRESTIGE_LEGACY_RUN_BONES_TARGET = 15_000_000;
 export const PRESTIGE_MAX_DIG_POWER = 15;
@@ -68,6 +69,8 @@ export interface PrestigeCheckState {
   bones?: number;
   runBonesEarned?: number;
   runBoneCapReached?: boolean;
+  packHappiness?: number;
+  runMaxHappinessReached?: boolean;
   digPower?: number;
   idleMultiplier?: number;
   speedMultiplier?: number;
@@ -76,6 +79,7 @@ export interface PrestigeCheckState {
 export interface PrestigeEligibility {
   hasManor: boolean;
   hasExpansion: boolean;
+  hasMaxHappiness: boolean;
   canPrestige: boolean;
 }
 
@@ -138,14 +142,18 @@ export function ownsGrandDoghouseManor(state: Pick<PrestigeCheckState, 'placedDe
   return placed || inInventory;
 }
 
-/** Determine whether a park meets both Prestige milestones (Grand Manor + 8x8 Expansion). */
+/** Determine whether a park meets all Prestige milestones (Grand Manor + 8x8 Expansion + 100% Max Happiness). */
 export function canPrestigePark(state: PrestigeCheckState): PrestigeEligibility {
   const hasManor = ownsGrandDoghouseManor(state);
   const hasExpansion = Boolean(state.parkExpanded);
+  const hasMaxHappiness =
+    Boolean(state.runMaxHappinessReached) ||
+    (Number(state.packHappiness) || 0) >= PRESTIGE_MAX_HAPPINESS_TARGET - 0.5;
   return {
     hasManor,
     hasExpansion,
-    canPrestige: hasManor && hasExpansion
+    hasMaxHappiness,
+    canPrestige: hasManor && hasExpansion && hasMaxHappiness
   };
 }
 
@@ -380,11 +388,12 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   maxShiniesCarriedPrestige: number;
   runBonesEarned: number;
   runBoneCapReached: boolean;
+  runMaxHappinessReached: boolean;
 } {
   const { prevState, nowMs, todayDateKey } = deps;
   const eligibility = canPrestigePark(prevState);
   if (!eligibility.canPrestige) {
-    throw new Error('Park Prestige requires both Grand Doghouse Manor and Park Expansion (8x8).');
+    throw new Error('Park Prestige requires Grand Doghouse Manor, Park Expansion (8x8), and Max Pack Happiness (100%).');
   }
 
   const nextPrestigeLevel = normalizePrestigeLevel(prevState.prestigeLevel) + 1;
@@ -450,6 +459,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     magicBones: 0,
     runBonesEarned: 0,
     runBoneCapReached: false,
+    runMaxHappinessReached: false,
     boneCapReachedNotified: false,
 
     // Active pack (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)

@@ -488,7 +488,7 @@
           <div id="packMoodCard" class="mood-summary-card">
             <div class="mood-summary-head">
               <div>
-                <h3 class="mood-summary-title">Pack Happiness</h3>
+                <h3 id="rosterParkTitle" class="mood-summary-title">Pack Happiness</h3>
                 <div id="rosterMoodEffects" class="mood-summary-sub">Base cozy mood | Floor 35%</div>
               </div>
               <div id="rosterMoodTier" class="mood-summary-value"><span data-pp-icon="moodCozy"></span> Cozy | 35%</div>
@@ -1036,6 +1036,10 @@
                   <span class="prestige-req-name">Park Expansion (8×8)</span>
                   <strong id="prestigeExpandStatus" class="prestige-req-state is-incomplete">Incomplete</strong>
                 </div>
+                <div class="prestige-req-row is-full-span">
+                  <span class="prestige-req-name">Max Pack Happiness (100%)</span>
+                  <strong id="prestigeHappinessStatus" class="prestige-req-state is-incomplete">Incomplete</strong>
+                </div>
               </div>
               <div class="prestige-legacy-section" aria-label="Optional Park Legacy bonus milestones">
                 <div class="prestige-legacy-head">
@@ -1250,6 +1254,7 @@
         <!-- Stats Tab -->
         <div class="tab-content" id="tab-stats">
           <div class="stats-grid">
+            <div class="stat-box stat-box-wide"><span>Park Name</span> <strong id="statParkName">PupperPark</strong></div>
             <div class="stat-box"><span>Est. Bones / min</span> <strong id="statBonesPerMin"><span class="pp-inline-pair"><span>~0</span><span data-pp-icon="bone"></span></span></strong></div>
             <div class="stat-box"><span>Est. Magic / hr</span> <strong id="statMagicPerHour"><span class="pp-inline-pair"><span>~0</span><span data-pp-icon="magicBone"></span></span></strong></div>
             <div class="stat-box"><span>Dig Power</span> <strong id="statDigPower">1</strong></div>
@@ -1271,6 +1276,17 @@
 
         <!-- Settings Tab -->
         <div class="tab-content" id="tab-settings">
+          <div class="shop-card shop-card-vertical">
+            <div class="shop-info">
+              <h3>Park Name</h3>
+              <p>Give your floating island sanctuary a custom name anytime.</p>
+            </div>
+            <div class="park-name-edit-row">
+              <input type="text" id="settingsParkNameInput" class="park-name-input" maxlength="24" placeholder="PupperPark" autocomplete="off" aria-label="Park Name" />
+              <button type="button" id="btnSaveParkName" class="action-btn park-name-save-btn">Save</button>
+            </div>
+          </div>
+
           <div class="shop-card">
             <div class="shop-info">
               <h3>Sound Effects</h3>
@@ -1375,6 +1391,73 @@
               <span class="btn-name">Reset All Progress</span>
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome / Intro & Startup Sequence Modal (First-Time Launch & Reset) -->
+  <div id="introModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="introModalTitle">
+    <div class="modal-window intro-modal-window">
+      <!-- Step 1: Name Your Park -->
+      <div id="introStepName" class="intro-step">
+        <div class="reroll-modal-header">
+          <h2 id="introModalTitle" class="pp-modal-heading"><span data-pp-icon="pup"></span> Name Your Park</h2>
+          <span class="intro-step-tag">Step 1 of 3</span>
+        </div>
+        <p class="intro-lead">
+          Welcome! Before you meet your pack, give your new floating island sanctuary a name.
+        </p>
+        <div class="intro-name-box">
+          <label for="introParkNameInput" class="intro-name-label">Park Name</label>
+          <input type="text" id="introParkNameInput" class="park-name-input" maxlength="24" placeholder="e.g. Sunny Paws Park" autocomplete="off" />
+          <span class="intro-name-hint">Leave blank for PupperPark — you can rename it anytime in Settings.</span>
+        </div>
+        <button type="button" id="btnIntroNameNext" class="action-btn intro-cta-btn">Next →</button>
+      </div>
+
+      <!-- Step 2: Welcome Info -->
+      <div id="introStepWelcome" class="intro-step" style="display: none;">
+        <div class="reroll-modal-header">
+          <h2 class="pp-modal-heading"><span data-pp-icon="pup"></span> <span id="introWelcomeHeading">Welcome to PupperPark!</span></h2>
+          <span class="intro-step-tag">Step 2 of 3</span>
+        </div>
+        <p class="intro-lead">
+          Your cozy floating island sanctuary is ready! Raise a lovable pack of pups, dig up Bones &amp; rare Magic Bones, and design your dream park — even while you're away.
+        </p>
+        <div class="intro-highlights">
+          <div class="intro-card">
+            <div class="intro-card-head"><span data-pp-icon="bone"></span><strong>Dig, Collect &amp; Grow Your Pack</strong></div>
+            <p>Your pups roam, play, and dig for Bones &amp; Magic Bones automatically. Recruit 40 breeds, level them up, hunt rare Shinies, and uncover mystical Treasures.</p>
+          </div>
+          <div class="intro-card">
+            <div class="intro-card-head"><span data-pp-icon="spark"></span><strong>Design Your Cozy Island</strong></div>
+            <p>Place trees, fountains, slides, campfires, gazebos &amp; custom ground tiles — including Water ponds where pups swim (and skate across the ice during snow!).</p>
+          </div>
+          <div class="intro-card">
+            <div class="intro-card-head"><span data-pp-icon="moodJoyful"></span><strong>Keep Your Pack Happy &amp; Thriving</strong></div>
+            <p>Pet pups, toss treats &amp; toys, and enjoy shifting hourly weather. Higher Pack Happiness multiplies every dig, and your pack keeps earning while you're away.</p>
+          </div>
+        </div>
+        <div class="intro-step-actions">
+          <button type="button" id="btnIntroWelcomeBack" class="intro-back-btn">← Back</button>
+          <button type="button" id="btnIntroNextStep" class="action-btn intro-cta-btn">Choose Your Starter Pup →</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Auto-Rolled Starter Pup Selection -->
+      <div id="introStepStarter" class="intro-step" style="display: none;">
+        <div class="reroll-modal-header">
+          <h2 class="pp-modal-heading"><span data-pp-icon="pup"></span> Pick Your Starter Pup</h2>
+          <span class="intro-step-tag">Step 3 of 3</span>
+        </div>
+        <p id="introStarterSubtitle" class="intro-lead">
+          Three pups from the Companions &amp; Field categories trotted up to your park! Pick your first companion to begin.
+        </p>
+        <div id="introStarterGrid" class="intro-starter-grid" role="radiogroup" aria-label="Choose your starter pup"></div>
+        <div class="intro-step-actions">
+          <button type="button" id="btnIntroBackStep" class="intro-back-btn">← Back</button>
+          <button type="button" id="btnConfirmStarter" class="action-btn intro-cta-btn" disabled>Select a Pup to Begin</button>
         </div>
       </div>
     </div>

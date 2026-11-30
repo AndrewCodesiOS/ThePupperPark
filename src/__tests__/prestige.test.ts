@@ -65,7 +65,8 @@ function makeEndgameState(roster: PrestigeRosterDog[], overrides: Record<string,
     freshBallUntil: 9999999999999,
     kongTimer: 45,
     kongStacks: 2,
-    packHappiness: 95,
+    packHappiness: 100,
+    runMaxHappinessReached: true,
     costs: { aussie: 9999, corgi: 50000 },
     dogs: { aussie: 1 },
     shinyDogs: [],
@@ -107,17 +108,24 @@ function runPrestige(prevState: ReturnType<typeof makeEndgameState>) {
 }
 
 describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', () => {
-  it('requires BOTH Grand Doghouse Manor and Park Expansion (8x8) to prestige', () => {
+  it('requires Grand Doghouse Manor, Park Expansion (8x8), AND Max Pack Happiness (100%) to prestige', () => {
     const base = makeEndgameState([makeDog()]);
 
     expect(canPrestigePark({ ...base, parkExpanded: false }).canPrestige).toBe(false);
     expect(canPrestigePark({ ...base, decorInventory: { doghouseManor: 0 }, placedDecorations: [] }).canPrestige).toBe(false);
+    expect(canPrestigePark({ ...base, packHappiness: 95, runMaxHappinessReached: false }).canPrestige).toBe(false);
+
+    // Reaching 100% once in the run keeps Prestige unlocked even if mood dips later
+    expect(
+      canPrestigePark({ ...base, packHappiness: 92, runMaxHappinessReached: true }).canPrestige
+    ).toBe(true);
 
     expect(
-      canPrestigePark({ ...base, decorInventory: { doghouseManor: 1 }, placedDecorations: [], parkExpanded: true }).canPrestige
+      canPrestigePark({ ...base, decorInventory: { doghouseManor: 1 }, placedDecorations: [], parkExpanded: true, packHappiness: 100, runMaxHappinessReached: false }).canPrestige
     ).toBe(true);
 
     expect(() => runPrestige(makeEndgameState([makeDog()], { parkExpanded: false }))).toThrow();
+    expect(() => runPrestige(makeEndgameState([makeDog()], { packHappiness: 88, runMaxHappinessReached: false }))).toThrow();
   });
 
   it('awards +5% base with 0/5 Legacy milestones, +11% with 3/5, and +15% with all 5/5', () => {
@@ -148,11 +156,11 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
         digPower: 15,
         idleMultiplier: 0.30,
         speedMultiplier: 1.80,
-        placedDecorations: Array.from({ length: 10 }, (_, idx) => ({
+        placedDecorations: Array.from({ length: 20 }, (_, idx) => ({
           id: `d_${idx}`,
           type: idx === 0 ? 'doghouseManor' : 'flowers',
-          gx: idx % 7,
-          gy: Math.floor(idx / 7)
+          gx: idx % 8,
+          gy: Math.floor(idx / 8)
         })),
         runBonesEarned: 52_000_000,
         runBoneCapReached: true
@@ -174,11 +182,11 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
         digPower: 15,
         idleMultiplier: 0.30,
         speedMultiplier: 1.80,
-        placedDecorations: Array.from({ length: 10 }, (_, idx) => ({
+        placedDecorations: Array.from({ length: 20 }, (_, idx) => ({
           id: `d_${idx}`,
           type: idx === 0 ? 'doghouseManor' : 'flowers',
-          gx: idx % 7,
-          gy: Math.floor(idx / 7)
+          gx: idx % 8,
+          gy: Math.floor(idx / 8)
         })),
         runBonesEarned: 50_000_000,
         runBoneCapReached: true
@@ -192,6 +200,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(afterRun1.maxShiniesCarriedPrestige).toBe(1);
     expect(afterRun1.runBonesEarned).toBe(0);
     expect(afterRun1.runBoneCapReached).toBe(false);
+    expect(afterRun1.runMaxHappinessReached).toBe(false);
 
     // Run 2: quick rush with only 1 Legacy milestone (15M+ bones) -> +7% -> total 0.22
     const run2End = makeEndgameState(
