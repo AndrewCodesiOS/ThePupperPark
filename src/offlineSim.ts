@@ -66,6 +66,7 @@ export interface OfflineTimelineResult {
 const EPS_MS = 1;
 const EPS_MOOD = 1e-6;
 const ECSTATIC_ROUND_THRESHOLD = 89.5; // Math.round(v) >= 90 triggers Ecstatic tier
+const MAX_HAPPINESS_ROUND_THRESHOLD = 99.5; // Math.round(v) >= 100 triggers Max Happiness tier
 
 function clampMood(val: number, floor: number, cap: number): number {
   const safeCap = Math.max(0, cap);
@@ -199,6 +200,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
       const upPerSec = Math.min(0.45, activeTreatCount * treatTricklePerSec);
       const upThresholds: number[] = [50, 70];
       if (input.ecstaticUnlocked) upThresholds.push(ECSTATIC_ROUND_THRESHOLD);
+      if (input.moodCap >= 100) upThresholds.push(MAX_HAPPINESS_ROUND_THRESHOLD);
       upThresholds.push(input.moodCap);
 
       while (tCursor < segEnd - EPS_MS) {
@@ -233,26 +235,36 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
       const below90Span = Math.max(0, 90 - cozyFloor);
       const below90CoolPerSec = (below90Span / awayFullDecaySec) * moodDecayMult;
 
-      // Phase 1: Above 90 (Ecstatic zone)
-      if (curMood > 90 + EPS_MOOD && curMood > cozyFloor + EPS_MOOD && tCursor < segEnd - EPS_MS) {
-        const target = Math.max(90, cozyFloor);
+      // Phase 1: Above 90 (Ecstatic zone, split cleanly at 99.5% Max Happiness boundary)
+      const ecstaticFloorTarget = Math.max(90, cozyFloor);
+      const ecstaticThresholds: number[] = [ecstaticFloorTarget];
+      if (input.moodCap >= 100 && MAX_HAPPINESS_ROUND_THRESHOLD > ecstaticFloorTarget + EPS_MOOD) {
+        ecstaticThresholds.push(MAX_HAPPINESS_ROUND_THRESHOLD);
+      }
+      while (curMood > ecstaticFloorTarget + EPS_MOOD && tCursor < segEnd - EPS_MS) {
         const remSec = (segEnd - tCursor) / 1000;
         if (ecstaticCoolPerSec <= 0) {
           pushSlice(tCursor, segEnd, curMood, curMood);
           tCursor = segEnd;
-        } else {
-          const secToTarget = (curMood - target) / ecstaticCoolPerSec;
-          if (secToTarget >= remSec) {
-            const endM = Math.max(target, curMood - ecstaticCoolPerSec * remSec);
-            pushSlice(tCursor, segEnd, curMood, endM);
-            curMood = endM;
-            tCursor = segEnd;
-          } else {
-            const tNext = tCursor + secToTarget * 1000;
-            pushSlice(tCursor, tNext, curMood, target);
-            curMood = target;
-            tCursor = tNext;
+          break;
+        }
+        let nextTarget = ecstaticFloorTarget;
+        for (const th of ecstaticThresholds) {
+          if (th < curMood - EPS_MOOD && th > nextTarget) {
+            nextTarget = th;
           }
+        }
+        const secToTarget = (curMood - nextTarget) / ecstaticCoolPerSec;
+        if (secToTarget >= remSec) {
+          const endM = Math.max(nextTarget, curMood - ecstaticCoolPerSec * remSec);
+          pushSlice(tCursor, segEnd, curMood, endM);
+          curMood = endM;
+          tCursor = segEnd;
+        } else {
+          const tNext = tCursor + secToTarget * 1000;
+          pushSlice(tCursor, tNext, curMood, nextTarget);
+          curMood = nextTarget;
+          tCursor = tNext;
         }
       }
 

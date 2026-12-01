@@ -6,9 +6,19 @@ import {
   BREED_LIST,
   BreedTier,
   BreedTraitSpec,
+  getBreedPackWeatherAuras,
   getBreedWeatherAffinities,
   getMatchingWeatherAffinity
 } from './breeds';
+import {
+  PACK_AURA_CAPS,
+  type PackAuraContext,
+  type PackTraitBonuses,
+  buildPackSynergyReport,
+  computePackCozyFloorBonus,
+  computePackTraitBonuses,
+  formatWeatherLabel
+} from './packAuras';
 import {
   WeatherId,
   computeInitialSnowCover,
@@ -1044,59 +1054,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return (BREED_BY_KEY[key] || BREED_BY_KEY.aussie).trait;
   }
 
-  interface PackTraitBonuses {
-    cozyFloorAdd: number;
-    moodDecayMult: number;
-    offlineBonus: number;
-    offlineMagicBonus: number;
-    packBoneAura: number;
-    packPaceAura: number;
-    packXpAura: number;
-    packMagicAura: number;
-    packGrowthAura: number;
-    packTreasureAura: number;
+  function getCurrentPackAuraContext(overrides?: Partial<PackAuraContext>): PackAuraContext {
+    const weatherId = overrides?.weatherId ?? getCurrentWeather().id;
+    const anyTreatActive =
+      typeof overrides?.anyTreatActive === 'boolean'
+        ? overrides.anyTreatActive
+        : getActiveTreatTypeCount() > 0;
+    const moodInfo =
+      overrides?.moodTier && typeof overrides?.isMaxHappiness === 'boolean'
+        ? null
+        : getPackHappinessInfo();
+    const moodTier = overrides?.moodTier ?? moodInfo?.tier ?? 'cozy';
+    const isMaxHappiness =
+      typeof overrides?.isMaxHappiness === 'boolean'
+        ? overrides.isMaxHappiness
+        : getPackHappinessCap() >= 100 && (moodInfo?.roundedPct ?? 0) >= 100;
+    return {
+      weatherId,
+      anyTreatActive,
+      moodTier,
+      isMaxHappiness,
+      currentOfflineRate: overrides?.currentOfflineRate
+    };
   }
 
-  function getPackTraitBonuses(): PackTraitBonuses {
-    let cozyFloorAdd = 0;
-    let moodDecayMult = 1;
-    let offlineBonus = 0;
-    let offlineMagicBonus = 0;
-    let packBoneAura = 0;
-    let packPaceAura = 0;
-    let packXpAura = 0;
-    let packMagicAura = 0;
-    let packGrowthAura = 0;
-    let packTreasureAura = 0;
-
-    if (Array.isArray(state.roster)) {
-      for (const entry of state.roster) {
-        const trait = getBreedTrait(entry.breed);
-        if (trait.cozyFloorAdd) cozyFloorAdd += trait.cozyFloorAdd;
-        if (trait.moodDecayMult) moodDecayMult *= trait.moodDecayMult;
-        if (trait.offlineBonus) offlineBonus += trait.offlineBonus;
-        if (trait.offlineMagicBonus) offlineMagicBonus += trait.offlineMagicBonus;
-        if (trait.packBoneAura) packBoneAura += trait.packBoneAura;
-        if (trait.packPaceAura) packPaceAura += trait.packPaceAura;
-        if (trait.packXpAura) packXpAura += trait.packXpAura;
-        if (trait.packMagicAura) packMagicAura += trait.packMagicAura;
-        if (trait.packGrowthAura) packGrowthAura += trait.packGrowthAura;
-        if (trait.packTreasureAura) packTreasureAura += trait.packTreasureAura;
-      }
-    }
-
-    return {
-      cozyFloorAdd,
-      moodDecayMult: Math.max(0.40, moodDecayMult),
-      offlineBonus: Math.min(MAX_TOTAL_OFFLINE_RATE, offlineBonus),
-      offlineMagicBonus: Math.min(MAX_OFFLINE_MAGIC_BONUS, Math.round(offlineMagicBonus * 1000) / 1000),
-      packBoneAura: Math.min(0.80, packBoneAura),
-      packPaceAura: Math.min(0.35, packPaceAura),
-      packXpAura: Math.min(0.60, packXpAura),
-      packMagicAura: Math.min(0.10, packMagicAura),
-      packGrowthAura: Math.min(0.60, packGrowthAura),
-      packTreasureAura: Math.min(1.80, packTreasureAura)
-    };
+  function getPackTraitBonuses(overrides?: Partial<PackAuraContext>): PackTraitBonuses {
+    return computePackTraitBonuses(state.roster || [], getCurrentPackAuraContext(overrides));
   }
 
   function formatTraitPct(val: number): string {
@@ -1150,7 +1133,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       personalParts.push(`+${formatTraitPct(trait.treatDigSpeedBonus)}% faster digs during Treats`);
     }
     if (trait.happyMoodBoneBonus && trait.happyMoodBoneBonus > 0) {
-      personalParts.push(`+${formatTraitPct(trait.happyMoodBoneBonus)}% Bone Yield in Joyful/Ecstatic Mood`);
+      personalParts.push(`+${formatTraitPct(trait.happyMoodBoneBonus)}% Bone Yield in Joyful or better Mood`);
     }
     if (trait.drinkBoostDurationMult && trait.drinkBoostDurationMult > 1) {
       const dur = Math.round(18 * trait.drinkBoostDurationMult);
@@ -1166,19 +1149,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (wa.boneBonus) wParts.push(`+${formatTraitPct(wa.boneBonus)}% Bone Yield`);
       if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic`);
       if (wa.xpBonus) wParts.push(`+${formatTraitPct(wa.xpBonus)}% XP`);
-      const wLabel = wa.weather === 'sunny'
-        ? 'Sunny'
-        : wa.weather === 'windy'
-          ? 'Windy'
-          : wa.weather === 'rain'
-            ? 'Rain'
-            : wa.weather === 'heavyRain'
-              ? 'Heavy Rain'
-              : wa.weather === 'snow'
-                ? 'Snow'
-                : 'Twilight';
       if (wParts.length > 0) {
-        personalParts.push(`${wParts.join(' & ')} in ${wLabel}`);
+        personalParts.push(`${wParts.join(' & ')} in ${formatWeatherLabel(wa.weather)}`);
       }
     });
     if (trait.whistlePaceBonus && trait.whistlePaceBonus > 0) {
@@ -1203,14 +1175,44 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (trait.packBoneAura && trait.packBoneAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packBoneAura)}% Bone Yield`);
     }
+    if (trait.packTreatBoneAura && trait.packTreatBoneAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packTreatBoneAura)}% Bone Yield during Treats`);
+    }
+    if (trait.packEcstaticBoneAura || trait.packMaxHappinessBoneAura) {
+      const ecstStr = trait.packEcstaticBoneAura ? `+${formatTraitPct(trait.packEcstaticBoneAura)}%` : '';
+      const maxStr = trait.packMaxHappinessBoneAura ? `+${formatTraitPct(trait.packMaxHappinessBoneAura)}%` : '';
+      if (ecstStr && maxStr && maxStr !== ecstStr) {
+        packParts.push(`${ecstStr} Bone Yield in Ecstatic (${maxStr} at 100% Mood)`);
+      } else if (ecstStr || maxStr) {
+        packParts.push(`${ecstStr || maxStr} Bone Yield in Ecstatic Mood`);
+      }
+    }
     if (trait.packPaceAura && trait.packPaceAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packPaceAura)}% Walk & Dig Pace`);
+    }
+    if (trait.packTreatPaceAura && trait.packTreatPaceAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packTreatPaceAura)}% Pace during Treats`);
+    }
+    if (trait.packDigSpeedAura && trait.packDigSpeedAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packDigSpeedAura)}% Dig Speed`);
     }
     if (trait.packXpAura && trait.packXpAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packXpAura)}% Pup XP`);
     }
+    if (trait.packRottweilerXpStep && trait.packRottweilerXpStep > 0) {
+      packParts.push(`+${formatTraitPct(trait.packRottweilerXpStep)}% × Rottweilers Bonus XP (up to +${formatTraitPct(PACK_AURA_CAPS.packRottweilerXpAura)}%)`);
+    }
+    if (trait.packPetXpAura && trait.packPetXpAura > 0) {
+      packParts.push(`+${formatTraitPct(trait.packPetXpAura)}% Petting XP`);
+    }
     if (trait.packMagicAura && trait.packMagicAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packMagicAura)}% Magic chance`);
+    }
+    if (trait.packExtraMagicChance && trait.packExtraMagicChance > 0) {
+      packParts.push(`+${formatTraitPct(trait.packExtraMagicChance)}% Extra Magic Bone on regular digs`);
+    }
+    if (trait.packLuckyDigChance && trait.packLuckyDigMult && trait.packLuckyDigMult > 1) {
+      packParts.push(`+${formatTraitPct(trait.packLuckyDigChance)}% chance for ${formatTraitMult(trait.packLuckyDigMult)}x Lucky Dig`);
     }
     if (trait.packGrowthAura && trait.packGrowthAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packGrowthAura)}% Pack Growth`);
@@ -1218,6 +1220,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (trait.packTreasureAura && trait.packTreasureAura > 0) {
       packParts.push(`+${formatTraitPct(trait.packTreasureAura)}% Treasure odds`);
     }
+    const packWeatherAuras = getBreedPackWeatherAuras(trait);
+    packWeatherAuras.forEach(wa => {
+      const wParts: string[] = [];
+      if (wa.boneBonus) wParts.push(`+${formatTraitPct(wa.boneBonus)}% Bone Yield`);
+      if (wa.paceBonus) wParts.push(`+${formatTraitPct(wa.paceBonus)}% Pace`);
+      if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic`);
+      if (wa.xpBonus) wParts.push(`+${formatTraitPct(wa.xpBonus)}% Pup XP`);
+      if (wa.extraMagicChance) wParts.push(`+${formatTraitPct(wa.extraMagicChance)}% Extra Magic Bone`);
+      if (wParts.length > 0) {
+        packParts.push(`${wParts.join(' & ')} in ${formatWeatherLabel(wa.weather)}`);
+      }
+    });
     if (trait.cozyFloorAdd && trait.cozyFloorAdd > 0) {
       packParts.push(`+${trait.cozyFloorAdd} Cozy Floor`);
     }
@@ -2387,7 +2401,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const toyInfo = getToyFloorBreakdown(now);
     const decorFloor = getDecorFloorBonus();
     const treasureFloor = getPerkMultipliers().cozyFloorAdd;
-    const packTraitFloor = getPackTraitBonuses().cozyFloorAdd;
+    const packTraitFloor = computePackCozyFloorBonus(state.roster || []);
     const permanentFloor = Math.min(
       HAPPINESS_MAX_FLOOR,
       HAPPINESS_BASE_FLOOR + toyInfo.floorBonus + decorFloor + treasureFloor + packTraitFloor
@@ -2538,7 +2552,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? 1 + (TREAT_CONFIG.treatXp.xpBonus || 1.0)
       : 1;
     const packTraits = getPackTraitBonuses();
-    return treatMult * getDecorBonuses().xpMult * getCurrentWeather().xpMult * getPackHappinessInfo().xpMult * getPerkMultipliers().xpMult * (1 + packTraits.packXpAura);
+    return (
+      treatMult *
+      getDecorBonuses().xpMult *
+      getCurrentWeather().xpMult *
+      getPackHappinessInfo().xpMult *
+      getPerkMultipliers().xpMult *
+      (1 + packTraits.packXpAura) *
+      (1 + packTraits.packRottweilerXpAura)
+    );
   }
 
   function getActiveCupMult(overrideActive?: boolean): number {
@@ -3274,8 +3296,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getDigMultiplier(overrides?: {
+    cupActive?: boolean;
     feastActive?: boolean;
     baconActive?: boolean;
+    kongActive?: boolean;
+    xpTreatActive?: boolean;
+    anyTreatActive?: boolean;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
     moodOverride?: number;
@@ -3285,9 +3311,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const { boneMult, workBonus } = getPerkMultipliers();
     const treatDigMult = getActiveFeastAndBaconMult(overrides?.feastActive, overrides?.baconActive);
     const decorMult = getDecorBonuses().payoutMult;
-    const moodBoneMult = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride).boneMult;
-    const packTraits = getPackTraitBonuses();
-    const weatherBoneMult = (overrides?.weatherOverride || getCurrentWeather()).boneMult;
+    const moodInfo = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride);
+    const moodBoneMult = moodInfo.boneMult;
+    const weather = overrides?.weatherOverride || getCurrentWeather();
+    const anyTreatActive =
+      typeof overrides?.anyTreatActive === 'boolean'
+        ? overrides.anyTreatActive
+        : (typeof overrides?.cupActive === 'boolean' ? overrides.cupActive : state.pupCupTimer > 0) ||
+          (typeof overrides?.feastActive === 'boolean' ? overrides.feastActive : state.feastTimer > 0) ||
+          (typeof overrides?.baconActive === 'boolean' ? overrides.baconActive : state.baconTimer > 0) ||
+          (typeof overrides?.kongActive === 'boolean' ? overrides.kongActive : state.kongTimer > 0) ||
+          (typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0);
+    const packTraits = getPackTraitBonuses({
+      weatherId: weather.id,
+      anyTreatActive,
+      moodTier: moodInfo.tier,
+      isMaxHappiness: getPackHappinessCap() >= 100 && moodInfo.roundedPct >= 100
+    });
+    const weatherBoneMult = weather.boneMult;
     const effectiveSpeed = typeof overrides?.speedMultOverride === 'number'
       ? overrides.speedMultOverride
       : getEffectiveSpeedMultiplier();
@@ -3335,9 +3376,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     const weather = overrides?.weatherOverride || getCurrentWeather();
     const cupMult = getActiveCupMult(overrides?.cupActive);
+    const kongActive = typeof overrides?.kongActive === 'boolean' ? overrides.kongActive : state.kongTimer > 0;
+    const xpTreatActive = typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0;
+    const anyTreatActive =
+      (typeof overrides?.cupActive === 'boolean' ? overrides.cupActive : state.pupCupTimer > 0) ||
+      (typeof overrides?.feastActive === 'boolean' ? overrides.feastActive : state.feastTimer > 0) ||
+      (typeof overrides?.baconActive === 'boolean' ? overrides.baconActive : state.baconTimer > 0) ||
+      kongActive ||
+      xpTreatActive;
     const packDigMult = getDigMultiplier({
+      cupActive: overrides?.cupActive,
       feastActive: overrides?.feastActive,
       baconActive: overrides?.baconActive,
+      kongActive,
+      xpTreatActive,
+      anyTreatActive,
       speedMultOverride: overrides?.speedMultOverride,
       weatherOverride: weather,
       moodOverride: overrides?.moodOverride,
@@ -3347,26 +3400,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? overrides.digPowerOverride
       : getEffectiveDigPower();
     const baconPaceMult = getActiveBaconPaceMult(overrides?.baconActive);
-    const kongActive = typeof overrides?.kongActive === 'boolean' ? overrides.kongActive : state.kongTimer > 0;
-    const xpTreatActive = typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0;
-    const anyTreatActive =
-      (typeof overrides?.cupActive === 'boolean' ? overrides.cupActive : state.pupCupTimer > 0) ||
-      (typeof overrides?.feastActive === 'boolean' ? overrides.feastActive : state.feastTimer > 0) ||
-      (typeof overrides?.baconActive === 'boolean' ? overrides.baconActive : state.baconTimer > 0) ||
-      kongActive ||
-      xpTreatActive;
     const { workBonus, magicBonus, paceMult: treasurePaceMult, xpMult: treasureXpMult, treasureOddsMult } = getPerkMultipliers();
     const decorBonuses = getDecorBonuses();
     const decorMagic = decorBonuses.magicAdd;
     const moodInfo = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride);
     const isHighMood = moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic';
-    const packTraits = getPackTraitBonuses();
+    const isMaxHappiness = getPackHappinessCap() >= 100 && moodInfo.roundedPct >= 100;
+    const packTraits = getPackTraitBonuses({
+      weatherId: weather.id,
+      anyTreatActive,
+      moodTier: moodInfo.tier,
+      isMaxHappiness
+    });
     const xpTreatMult = (xpTreatActive ? 1 + (TREAT_CONFIG.treatXp.xpBonus || 1.0) : 1) *
       decorBonuses.xpMult *
       weather.xpMult *
       moodInfo.xpMult *
       treasureXpMult *
-      (1 + packTraits.packXpAura);
+      (1 + packTraits.packXpAura) *
+      (1 + packTraits.packRottweilerXpAura);
     const expandedWalkMult = state.parkExpanded ? 1 + PARK_EXPANSION_WALK_BONUS : 1;
 
     const baseVisualPace =
@@ -3387,10 +3439,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const waterSources = 1 + (state.placedDecorations || []).filter(d => d.type === 'fountain').length;
     const drinkAvail = Math.min(1, waterSources / Math.max(1, packCount * 0.22));
     const pDrink = 0.10 * drinkAvail;
-    const waterIsFrozen = overrides?.weatherOverride
-      ? weather.id === 'snow'
-      : isWaterFrozen();
-    const openWaterCount = waterIsFrozen ? 0 : getOpenWaterTiles().length;
+    // Both liquid ponds (Swim) and frozen ponds (Ice Skate) share the same trigger chance, cooldown, duration, XP, and +35% Bone Yield boost
+    const openWaterCount = getOpenWaterTiles().length;
     const hasWaterTiles = openWaterCount > 0;
     const swimAvail = hasWaterTiles ? Math.min(1, openWaterCount / Math.max(1, packCount * 0.18)) : 0;
     const pSwim = SWIM_TRIGGER_CHANCE * swimAvail;
@@ -3418,7 +3468,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const weatherMatch = getMatchingWeatherAffinity(trait, weather.id);
 
       const walkMult = Math.max(0.5, stats.walkMult || 1.1) * expandedWalkMult * weather.walkSpeedMult;
-      const digRateMult = 1 + (trait.digSpeedBonus || 0) + (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0);
+      const digRateMult =
+        1 +
+        (trait.digSpeedBonus || 0) +
+        (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0) +
+        packTraits.packDigSpeedAura;
       const baseDogVisualPace = baseVisualPace * (1 + (weatherMatch?.paceBonus || 0));
       const rawNapChance = 0.14 * (trait.napChanceMult ?? 1);
       const napChance = rawNapChance <= 0 ? 0 : Math.max(0.02, Math.min(0.32, rawNapChance));
@@ -3550,15 +3604,28 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       const baseRawBones = effectiveDigPower * stats.boneYield * levelMult * cupMult * packDigMult * personalBoneMult;
       const normalDigBones = Math.max(1, Math.round(baseRawBones * 10) / 10);
+      const personalLuckyChance =
+        trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 ? trait.luckyDigChance : 0;
+      const personalLuckyBones = personalLuckyChance > 0
+        ? Math.max(1, Math.round(baseRawBones * (trait.luckyDigMult || 1) * 10) / 10)
+        : normalDigBones;
+      const packLuckyTriggeredChance =
+        packTraits.packLuckyDigChance > 0 && packTraits.packLuckyDigMult > 1
+          ? (1 - personalLuckyChance) * packTraits.packLuckyDigChance
+          : 0;
+      const packLuckyBones = packLuckyTriggeredChance > 0
+        ? Math.max(1, Math.round(baseRawBones * packTraits.packLuckyDigMult * 10) / 10)
+        : normalDigBones;
+      const normalDigShare = Math.max(0, 1 - personalLuckyChance - packLuckyTriggeredChance);
       const bonesPerRegularDig =
-        trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1
-          ? (1 - trait.luckyDigChance) * normalDigBones +
-            trait.luckyDigChance * Math.max(1, Math.round(baseRawBones * trait.luckyDigMult * 10) / 10)
-          : normalDigBones;
+        normalDigShare * normalDigBones +
+        personalLuckyChance * personalLuckyBones +
+        packLuckyTriggeredChance * packLuckyBones;
 
       const prestigeMagicMult = getPrestigeMagicMult(getCurrentPrestigeBonus());
       const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
-      const extraMagicRate = (trait.extraMagicChance || 0) * prestigeMagicMult;
+      const totalExtraMagicChance = Math.min(1, (trait.extraMagicChance || 0) + packTraits.packExtraMagicChance);
+      const extraMagicRate = totalExtraMagicChance * prestigeMagicMult;
       totalRegularDigsPerMin += digsPerMin * regularShare;
       let dogBonesPerMin = 0;
       if (kongActive) {
@@ -8131,6 +8198,186 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   });
 
+  function formatReportVal(val: number, unit: 'pct' | 'flat' | 'decay' | 'lucky'): string {
+    if (unit === 'flat') return `+${Math.round(val)}`;
+    if (unit === 'decay') return `-${formatTraitPct(val)}%`;
+    if (unit === 'lucky') return `${formatTraitPct(val)}%`;
+    return `+${formatTraitPct(val)}%`;
+  }
+
+  function renderPackAuraReportModal(): void {
+    const subEl = document.getElementById('packAuraModalSub');
+    const bodyEl = document.getElementById('packAuraModalBody');
+    if (!bodyEl) return;
+
+    const weather = getCurrentWeather();
+    const moodInfo = getPackHappinessInfo();
+    const isMaxHappiness = getPackHappinessCap() >= 100 && moodInfo.roundedPct >= 100;
+    const anyTreatActive = getActiveTreatTypeCount() > 0;
+    const currentOfflineRate = getTotalOfflineRate();
+    const ctx: PackAuraContext = {
+      weatherId: weather.id,
+      anyTreatActive,
+      moodTier: moodInfo.tier,
+      isMaxHappiness,
+      currentOfflineRate
+    };
+    const report = buildPackSynergyReport(state.roster || [], ctx);
+
+    if (subEl) {
+      const moodLabel = isMaxHappiness ? '100% Max Happiness' : `${moodInfo.name} (${moodInfo.roundedPct}%)`;
+      const treatLabel = anyTreatActive ? 'Treats Active' : 'No Treats';
+      subEl.textContent = `${state.roster.length} Pup${state.roster.length === 1 ? '' : 's'} • ${formatWeatherLabel(weather.id)} • ${moodLabel} • ${treatLabel}`;
+    }
+
+    const gradeClass =
+      report.grade.startsWith('S')
+        ? 'grade-s'
+        : report.grade.startsWith('A')
+          ? 'grade-a'
+          : report.grade.startsWith('B')
+            ? 'grade-b'
+            : 'grade-c';
+
+    const capSummaryText =
+      report.overcapCount > 0
+        ? `${report.overcapCount} stat${report.overcapCount === 1 ? '' : 's'} over cap (+${report.totalOvercapPctPoints}% wasted)`
+        : 'Zero wasted overcap';
+
+    const pillarHtml = (label: string, score: number) => `
+      <div class="pack-pillar-card">
+        <div class="pack-pillar-row"><span>${label}</span><strong>${score}</strong></div>
+        <div class="pack-pillar-track"><div class="pack-pillar-fill" style="width:${Math.max(4, Math.min(100, score))}%;"></div></div>
+      </div>
+    `;
+
+    const capCardsHtml = report.rows.length > 0
+      ? report.rows
+          .map(row => {
+            const isOver = row.overcapValue > 0.005;
+            const fillPct = row.cap && row.cap > 0 ? Math.min(100, Math.round((row.activeValue / row.cap) * 100)) : 100;
+            const activeStr = formatReportVal(row.activeValue, row.unit);
+            const capStr = row.cap !== null ? formatReportVal(row.cap, row.unit) : 'No Cap';
+            const contribStr = row.contributors
+              .map(c => {
+                const vStr = formatReportVal(c.totalValue, row.unit);
+                const cond = c.conditionLabel ? ` [${c.conditionLabel}]` : '';
+                return `${c.count}× ${c.breedName} (${vStr}${cond})`;
+              })
+              .join(' · ');
+            const overWarnHtml = isOver
+              ? `<div class="pack-cap-warn">Over cap by +${formatTraitPct(row.overcapValue)}% (${formatReportVal(row.rawValue, row.unit)} stacked)</div>`
+              : '';
+            const cardCls = isOver ? 'is-overcap' : row.atCap ? 'is-capped' : '';
+            const extraHtml = row.extraLabel ? `<span class="pack-cap-extra">(${row.extraLabel})</span>` : '';
+            return `
+              <div class="pack-cap-card ${cardCls}">
+                <div class="pack-cap-row-top">
+                  <span class="pack-cap-name">${row.label}${extraHtml}</span>
+                  <span class="pack-cap-nums">${activeStr} / ${capStr}${row.atCap ? ' MAX' : ''}</span>
+                </div>
+                <div class="pack-cap-bar-track"><div class="pack-cap-bar-fill" style="width:${fillPct}%;"></div></div>
+                <div class="pack-cap-contribs">${contribStr}</div>
+                ${overWarnHtml}
+              </div>
+            `;
+          })
+          .join('')
+      : '<div class="pack-aura-empty">No Pack Auras active yet — recruit pups with Pack Aura traits to build team synergies!</div>';
+
+    const condCardsHtml = report.conditionals.length > 0
+      ? `
+        <div class="pack-report-section">
+          <div class="pack-report-section-title">Conditional Auras (Weather, Treats &amp; Mood)</div>
+          <div class="pack-cond-list">
+            ${report.conditionals
+              .map(c => `
+                <div class="pack-cond-card ${c.isActive ? 'is-active' : ''}">
+                  <div class="pack-cond-top">
+                    <span class="pack-cond-breed">${c.count}× ${c.breedName}</span>
+                    <span class="pack-cond-state ${c.isActive ? 'is-active' : 'is-standby'}">${c.isActive ? 'Active Now' : 'Standby'}</span>
+                  </div>
+                  <div class="pack-cond-detail"><strong>${c.triggerLabel}:</strong> ${c.effectLabel}</div>
+                  ${c.note ? `<div class="pack-cond-note">${c.note}</div>` : ''}
+                </div>
+              `)
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const tipsHtml = report.tips.length > 0
+      ? `
+        <div class="pack-report-section">
+          <div class="pack-report-section-title">Pack Optimization Notes</div>
+          <div class="pack-tips-list">
+            ${report.tips.map(tip => `<div class="pack-tip-item">${tip}</div>`).join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const html = `
+      <div class="pack-report-hero">
+        <div class="pack-grade-badge ${gradeClass}">
+          <span class="pack-grade-letter">${report.grade}</span>
+          <span class="pack-grade-score">${report.totalScore}/100</span>
+        </div>
+        <div class="pack-hero-meta">
+          <div class="pack-hero-top">
+            <span class="pack-hero-archetype">${report.archetype}</span>
+            <span class="pack-hero-status ${report.overcapCount > 0 ? 'is-warn' : ''}">${capSummaryText}</span>
+          </div>
+          <div class="pack-pillars-grid">
+            ${pillarHtml('Coverage', report.pillars.coverage)}
+            ${pillarHtml('Efficiency', report.pillars.efficiency)}
+            ${pillarHtml('Synergy', report.pillars.synergy)}
+            ${pillarHtml('Pack Power', report.pillars.power)}
+          </div>
+        </div>
+      </div>
+
+      <div class="pack-report-section">
+        <div class="pack-report-section-title">Active Stacking Auras &amp; Caps</div>
+        <div class="pack-cap-list">${capCardsHtml}</div>
+      </div>
+
+      ${condCardsHtml}
+      ${tipsHtml}
+    `;
+
+    setHtmlIfChanged(bodyEl, html);
+  }
+
+  function openPackAuraModal(): void {
+    const modal = document.getElementById('packAuraModal');
+    if (!modal) return;
+    initAudio();
+    renderPackAuraReportModal();
+    modal.style.display = 'flex';
+  }
+
+  function closePackAuraModal(): void {
+    const modal = document.getElementById('packAuraModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  document.getElementById('btnPackAuraInfo')?.addEventListener('click', openPackAuraModal);
+  document.getElementById('btnClosePackAuraModal')?.addEventListener('click', () => {
+    initAudio();
+    closePackAuraModal();
+  });
+  document.getElementById('btnDonePackAuraModal')?.addEventListener('click', () => {
+    initAudio();
+    closePackAuraModal();
+  });
+  document.getElementById('packAuraModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) {
+      closePackAuraModal();
+    }
+  });
+
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
     performReset(0, 0, true);
   });
@@ -9892,6 +10139,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return false;
   }
 
+  function segmentCrossesAnyWater(x0: number, y0: number, x1: number, y1: number, pad = 0): boolean {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(3, Math.ceil(dist * (pad > 0 ? 6 : 4)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x0 + (x1 - x0) * t;
+      const sy = y0 + (y1 - y0) * t;
+      if (pad > 0 ? isNearAnyWaterTile(sx, sy, pad) : isWaterTile(sx, sy)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function findNavPath(
     startGx: number,
     startGy: number,
@@ -9899,12 +10160,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     goalGy: number
   ): Array<{ gx: number; gy: number }> | null {
     ensureNavCache();
+    const waterFrozen = isWaterFrozen();
     const startOrGoalWater = isLiquidWaterTile(startGx, startGy) || isLiquidWaterTile(goalGx, goalGy);
+    const startOrGoalAnyWater = isWaterTile(startGx, startGy) || isWaterTile(goalGx, goalGy);
     const waterMargin = 0.24;
-    // Fast path: direct line-of-sight unobstructed (and maintains clean shoreline clearance around liquid ponds)
+    // Fast path: direct line-of-sight unobstructed (maintains shoreline clearance around liquid ponds, and routes through A* when crossing frozen ponds so dry paths are gently preferred)
     if (
       !segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, 0.05) &&
-      (startOrGoalWater || !segmentCrossesWater(startGx, startGy, goalGx, goalGy, waterMargin))
+      (waterFrozen
+        ? (startOrGoalAnyWater || !segmentCrossesAnyWater(startGx, startGy, goalGx, goalGy, 0))
+        : (startOrGoalWater || !segmentCrossesWater(startGx, startGy, goalGx, goalGy, waterMargin)))
     ) {
       return [{ gx: goalGx, gy: goalGy }];
     }
@@ -9989,12 +10254,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         }
 
-        // Soft terrain cost: steer cleanly wide around liquid ponds & corners on dry paths (frozen ice is freely slideable!)
+        // Soft terrain cost: steer cleanly wide around liquid ponds, and gently prefer dry snowy paths over frozen ice unless crossing is meaningfully shorter
         const nWorld = navCellToWorld(nx, ny);
         let costMult = 1;
         if (isLiquidWaterTile(nWorld.gx, nWorld.gy)) {
           costMult = 12.0;
-        } else if (!startOrGoalWater && !isWaterFrozen()) {
+        } else if (isFrozenWaterTile(nWorld.gx, nWorld.gy)) {
+          costMult = 1.65;
+        } else if (!startOrGoalWater && !waterFrozen) {
           if (isDiag) {
             const o1 = navCellToWorld(nx, cy);
             const o2 = navCellToWorld(cx, ny);
@@ -10051,9 +10318,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       let furthest = i;
       for (let j = rawWaypoints.length - 1; j > i; j--) {
         const wp = rawWaypoints[j];
+        const clearWaterForPull = waterFrozen
+          ? (isWaterTile(anchorX, anchorY) || isWaterTile(wp.gx, wp.gy) || !segmentCrossesAnyWater(anchorX, anchorY, wp.gx, wp.gy, 0))
+          : (isLiquidWaterTile(anchorX, anchorY) || isLiquidWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin));
         if (
           !segmentBlockedByObstacles(anchorX, anchorY, wp.gx, wp.gy, 0.05) &&
-          (isLiquidWaterTile(anchorX, anchorY) || isLiquidWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin))
+          clearWaterForPull
         ) {
           furthest = j;
           break;
@@ -10462,7 +10732,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     gy: number;
     targetGx: number;
     targetGy: number;
-    state: 'IDLE' | 'WALK' | 'DIG' | 'SLEEP' | 'SIT' | 'LAY' | 'DRINK' | 'EAT' | 'SLIDE_CLIMB' | 'SLIDE_DOWN' | 'SWIM';
+    state: 'IDLE' | 'WALK' | 'DIG' | 'SLEEP' | 'SIT' | 'LAY' | 'DRINK' | 'EAT' | 'SLIDE_CLIMB' | 'SLIDE_DOWN' | 'SWIM' | 'SKATE';
     timer: number;
     facingRight: boolean;
     sleepFacingRight: boolean;
@@ -10516,6 +10786,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     stuckCount: number;
     lastProgressGx: number;
     lastProgressGy: number;
+    lastTargetDist: number;
+    walkTargetElapsed: number;
     smoothSteerX: number;
     smoothSteerY: number;
     squeezeTimer: number;
@@ -10581,6 +10853,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.stuckCount = 0;
       this.lastProgressGx = safeStart.gx;
       this.lastProgressGy = safeStart.gy;
+      this.lastTargetDist = 0;
+      this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
@@ -10611,13 +10885,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.stuckCount = 0;
       this.lastProgressGx = this.gx;
       this.lastProgressGy = this.gy;
+      this.lastTargetDist = 0;
+      this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
     }
 
     setWalkTarget(gx: number, gy: number): void {
-      // Never retain a stale swim arrival callback when redirecting a dog to dry ground
+      // Never retain a stale swim/skate arrival callback when redirecting a dog to dry ground
       if (!isWaterTile(gx, gy)) {
         this.swimTarget = null;
         this.onReachSwim = null;
@@ -10630,6 +10906,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.stuckCount = 0;
       this.lastProgressGx = this.gx;
       this.lastProgressGy = this.gy;
+      this.lastTargetDist = Math.hypot(gx - this.gx, gy - this.gy);
+      this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
@@ -10975,7 +11253,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.swimTarget = null;
       this.onReachSwim = null;
       this.swimFromPaint = false;
-      if (this.state === 'SWIM') {
+      if (this.state === 'SWIM' || this.state === 'SKATE') {
         this.state = 'IDLE';
         this.timer = 0.4 + Math.random() * 0.6;
       }
@@ -11087,6 +11365,94 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       if (!this.tryClaimNextTreat()) {
         // Trot happily back onto dry land to dig boosted bones!
+        this.pickNewTarget();
+      }
+      updateUI();
+    }
+
+    startSkating(): void {
+      if (!this.swimTarget || !isFrozenWaterTile(this.gx, this.gy)) {
+        this.cancelSwim();
+        return;
+      }
+      const key = `${this.swimTarget.tileGx},${this.swimTarget.tileGy}`;
+      if (state.tileMap[key] !== 'water' || isPointBlockedByObstacle(this.swimTarget.centerGx, this.swimTarget.centerGy, 0.08)) {
+        this.cancelSwim();
+        return;
+      }
+      this.swimFromPaint = false;
+      this.state = 'SKATE';
+      this.timer = SWIM_DURATION_MIN_SEC + Math.random() * (SWIM_DURATION_MAX_SEC - SWIM_DURATION_MIN_SEC);
+      this.swimLapAngle = Math.random() * Math.PI * 2;
+      this.swimLapDir = Math.random() < 0.5 ? 1 : -1;
+      if (!state.everSkatedOnIce) {
+        state.everSkatedOnIce = true;
+        refreshGoalBadges();
+      }
+      const pos = gridToScreen(this.gx, this.gy);
+      const scale = getScale();
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+        particles.push({
+          x: pos.x + Math.cos(ang) * 8 * scale,
+          y: pos.y + 1 * scale,
+          vx: Math.cos(ang) * (20 + Math.random() * 16),
+          vy: -16 - Math.random() * 16,
+          life: 0.42,
+          maxLife: 0.42,
+          color: i % 2 === 0 ? '#ffffff' : '#bfefff',
+          size: (2.0 + Math.random() * 1.0) * scale
+        });
+      }
+    }
+
+    finishSkate(): void {
+      this.swimTarget = null;
+      this.onReachSwim = null;
+      this.swimFromPaint = false;
+      this.swimCooldown = SWIM_COOLDOWN_MIN_SEC + Math.random() * (SWIM_COOLDOWN_MAX_SEC - SWIM_COOLDOWN_MIN_SEC);
+      this.swimBoostTimer = SWIM_BOOST_DURATION_SEC;
+      this.petBounce = 0.36;
+
+      const pos = gridToScreen(this.gx, this.gy);
+      const scale = getScale();
+      const trait = getBreedTrait(this.breed);
+      awardPlayMood(0.45, trait.playMoodBonus || 0);
+
+      for (let i = 0; i < 7; i++) {
+        particles.push({
+          x: pos.x + (Math.random() - 0.5) * 18 * scale,
+          y: pos.y - 10 * scale,
+          vx: (Math.random() - 0.5) * 52,
+          vy: -30 - Math.random() * 26,
+          life: 0.62,
+          maxLife: 0.62,
+          color: i % 3 === 0 ? '#ffeaa7' : (i % 2 === 0 ? '#bfefff' : '#ffffff'),
+          size: (2.4 + Math.random() * 1.1) * scale
+        });
+      }
+
+      const entry = this.getRosterEntry();
+      if (entry && entry.level < MAX_DOG_LEVEL) {
+        const stats = getEffectiveBreedStats(entry, this.breed);
+        const xpGain = Math.max(4, Math.round(BASE_SWIM_XP * (trait.playXpMult ?? 1) * stats.quickLearner * getActiveXpBoostMult()));
+        const leveledUp = grantDogXp(entry, xpGain);
+        addFloatingText(
+          pos.x,
+          pos.y - 34 * scale,
+          leveledUp ? 'Level Up! Ice Glide!' : 'Ice Glide! +35% Bones',
+          leveledUp ? '#ffeaa7' : '#bfefff'
+        );
+        if (leveledUp) {
+          sfx.levelUp(getScreenPan(pos.x));
+        }
+        requestSave();
+      } else {
+        addFloatingText(pos.x, pos.y - 34 * scale, 'Ice Glide! +35% Bones', '#bfefff');
+      }
+
+      if (!this.tryClaimNextTreat()) {
+        // Glide happily back onto dry land to dig boosted bones!
         this.pickNewTarget();
       }
       updateUI();
@@ -11249,7 +11615,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         recordDailyProgress('pets', 1);
         if (entry && entry.level < MAX_DOG_LEVEL) {
           const stats = getEffectiveBreedStats(entry, this.breed);
-          const xpGain = Math.max(2, Math.round(BASE_PET_XP * stats.quickLearner * getActiveXpBoostMult() * (trait.petXpMult ?? 1)));
+          const packPetXpMult = 1 + getPackTraitBonuses().packPetXpAura;
+          const xpGain = Math.max(
+            2,
+            Math.round(BASE_PET_XP * stats.quickLearner * getActiveXpBoostMult() * (trait.petXpMult ?? 1) * packPetXpMult)
+          );
           const leveledUp = grantDogXp(entry, xpGain);
           const petMsg = leveledUp
             ? 'Level Up!'
@@ -11319,12 +11689,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           }
         }
       }
-      if (this.swimCooldown <= 0 && !this.onReachToy && !isWaterFrozen()) {
+      if (this.swimCooldown <= 0 && !this.onReachToy) {
         const swimSpot = getAvailableSwimSpot(this);
+        const frozenNow = isWaterFrozen();
         if (
           swimSpot &&
           Math.random() < SWIM_TRIGGER_CHANCE &&
-          isLiquidWaterTile(swimSpot.centerGx, swimSpot.centerGy) &&
+          (frozenNow
+            ? isFrozenWaterTile(swimSpot.centerGx, swimSpot.centerGy)
+            : isLiquidWaterTile(swimSpot.centerGx, swimSpot.centerGy)) &&
           findNavPath(this.gx, this.gy, swimSpot.centerGx, swimSpot.centerGy) !== null
         ) {
           this.slideTarget = null;
@@ -11333,7 +11706,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           this.onReachWater = null;
           this.setWalkTarget(swimSpot.centerGx, swimSpot.centerGy);
           this.swimTarget = swimSpot;
-          this.onReachSwim = () => this.startSwimming();
+          this.onReachSwim = frozenNow ? () => this.startSkating() : () => this.startSwimming();
           this.state = 'WALK';
           return;
         }
@@ -11505,7 +11878,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.everSwamInPond = true;
         refreshGoalBadges();
       }
-      if (onFrozenIceNow && this.state === 'WALK' && !state.everSkatedOnIce) {
+      if (onFrozenIceNow && (this.state === 'WALK' || this.state === 'SKATE') && !state.everSkatedOnIce) {
         state.everSkatedOnIce = true;
         refreshGoalBadges();
       }
@@ -11514,7 +11887,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.animPhase += dt * (
         this.state === 'SWIM' || inWaterNow
           ? 11.2
-          : onFrozenIceNow && this.state === 'WALK'
+          : onFrozenIceNow && (this.state === 'WALK' || this.state === 'SKATE')
             ? 5.6 * Math.min(1.4, visualPace)
             : this.state === 'WALK' || this.state === 'SLIDE_CLIMB'
               ? 9 * Math.min(1.45, visualPace)
@@ -11535,7 +11908,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             ? 3.2 * moodInfo.wagMult
             : this.state === 'SIT' && !inWaterNow
               ? 4.4 * moodInfo.wagMult
-              : this.state === 'SLIDE_DOWN' || this.state === 'SWIM' || inWaterNow || (onFrozenIceNow && this.state === 'WALK')
+              : this.state === 'SLIDE_DOWN' || this.state === 'SWIM' || inWaterNow || (onFrozenIceNow && (this.state === 'WALK' || this.state === 'SKATE'))
                 ? 10.5 * moodInfo.wagMult
                 : this.state === 'EAT'
                   ? 8.4 * moodInfo.wagMult
@@ -11560,8 +11933,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         });
       }
 
-      // Subtle refreshed aqua-gold water shimmer droplets while Swim Boost (+35% Bones) is active
-      if (this.swimBoostTimer > 0 && this.state !== 'SWIM' && this.state !== 'SLEEP' && Math.random() < dt * 1.4) {
+      // Subtle refreshed aqua-gold water shimmer droplets while Swim / Ice Glide Boost (+35% Bones) is active
+      if (this.swimBoostTimer > 0 && this.state !== 'SWIM' && this.state !== 'SKATE' && this.state !== 'SLEEP' && Math.random() < dt * 1.4) {
         const p = gridToScreen(this.gx, this.gy);
         const s = getScale();
         particles.push({
@@ -11648,6 +12021,85 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         this.timer -= dt;
         if (this.timer <= 0) {
           this.finishSwim();
+        }
+        return;
+      }
+
+      if (this.state === 'SKATE') {
+        if (!this.swimTarget || !isFrozenWaterTile(this.gx, this.gy)) {
+          this.cancelSwim();
+          return;
+        }
+        const tx = this.swimTarget.tileGx;
+        const ty = this.swimTarget.tileGy;
+        if (state.tileMap[`${tx},${ty}`] !== 'water' || isPointBlockedByObstacle(tx + 0.5, ty + 0.5, 0.08)) {
+          this.cancelSwim();
+          return;
+        }
+
+        // Expand skating rink smoothly into connected unobstructed adjacent frozen pond tiles for playful figure-8 glides
+        const iceCanGo = (nx: number, ny: number): boolean =>
+          isFrozenWaterTile(nx + 0.5, ny + 0.5) && !isPointBlockedByObstacle(nx + 0.5, ny + 0.5, 0.08);
+        const minGx = tx + (iceCanGo(tx - 1, ty) ? -0.22 : 0.26);
+        const maxGx = tx + (iceCanGo(tx + 1, ty) ? 1.22 : 0.74);
+        const minGy = ty + (iceCanGo(tx, ty - 1) ? -0.22 : 0.26);
+        const maxGy = ty + (iceCanGo(tx, ty + 1) ? 1.22 : 0.74);
+
+        const lapCenterX = (minGx + maxGx) * 0.5;
+        const lapCenterY = (minGy + maxGy) * 0.5;
+        const radiusX = Math.max(0.18, (maxGx - minGx) * 0.44);
+        const radiusY = Math.max(0.18, (maxGy - minGy) * 0.44);
+
+        const prevGx = this.gx;
+        const prevGy = this.gy;
+        this.swimLapAngle += dt * 1.75 * this.swimLapDir;
+        const goalGx = lapCenterX + Math.cos(this.swimLapAngle) * radiusX;
+        const goalGy = lapCenterY + Math.sin(this.swimLapAngle * 1.35) * radiusY;
+        const blend = Math.min(1, dt * 4.4);
+        const candGx = this.gx + (goalGx - this.gx) * blend;
+        const candGy = this.gy + (goalGy - this.gy) * blend;
+        if (isFrozenWaterTile(candGx, candGy) && !isPointBlockedByObstacle(candGx, candGy, 0.04)) {
+          this.gx = candGx;
+          this.gy = candGy;
+        }
+
+        const stepGx = this.gx - prevGx;
+        const stepGy = this.gy - prevGy;
+        const stepLen = Math.hypot(stepGx, stepGy);
+        if (stepLen > 0.0005) {
+          this.moveDirGx = stepGx / stepLen;
+          this.moveDirGy = stepGy / stepLen;
+          const sx = getGridVectorScreenX(stepGx, stepGy);
+          if (Math.abs(sx) > 0.002 && this.faceFlipCooldown <= 0) {
+            const wantRight = sx >= 0;
+            if (wantRight !== this.facingRight) {
+              this.facingRight = wantRight;
+              this.faceFlipCooldown = 0.22;
+            }
+          }
+        }
+        if (this.faceFlipCooldown > 0) this.faceFlipCooldown = Math.max(0, this.faceFlipCooldown - dt);
+
+        // Crisp frosty skate spray & crystalline ice sparkles trailing behind paws
+        if (Math.random() < dt * 12) {
+          const p = gridToScreen(this.gx, this.gy);
+          const s = getScale();
+          const backSide = this.facingRight ? -1 : 1;
+          particles.push({
+            x: p.x + (backSide * (6 + Math.random() * 7) + (Math.random() - 0.5) * 6) * s,
+            y: p.y + (1 + Math.random() * 2) * s,
+            vx: backSide * (14 + Math.random() * 16) + (Math.random() - 0.5) * 10,
+            vy: -10 - Math.random() * 12,
+            life: 0.34,
+            maxLife: 0.34,
+            color: Math.random() < 0.6 ? '#ffffff' : '#bfefff',
+            size: (1.5 + Math.random() * 1.0) * s
+          });
+        }
+
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.finishSkate();
         }
         return;
       }
@@ -11892,7 +12344,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (this.tryClaimNextTreat()) {
           return;
         }
-        if (inWaterNow && this.timer > 0.35) {
+        if ((inWaterNow || onFrozenIceNow) && this.timer > 0.35) {
           this.timer = 0.35;
         }
         this.timer -= dt * visualPace;
@@ -11970,7 +12422,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           if (this.onReachSwim) {
             const cb = this.onReachSwim;
             this.onReachSwim = null;
-            if (isLiquidWaterTile(this.gx, this.gy)) {
+            if (isLiquidWaterTile(this.gx, this.gy) || isFrozenWaterTile(this.gx, this.gy)) {
               cb();
               return;
             }
@@ -12010,7 +12462,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           this.state = 'DIG';
           this.digCount += 1;
           const anyTreatActive = getActiveTreatTypeCount() > 0;
-          const digRateMult = 1 + (trait.digSpeedBonus || 0) + (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0);
+          const digRateMult =
+            1 +
+            (trait.digSpeedBonus || 0) +
+            (anyTreatActive ? (trait.treatDigSpeedBonus || 0) : 0) +
+            packTraits.packDigSpeedAura;
           if (trait.quickBurrowEvery && this.digCount % trait.quickBurrowEvery === 0) {
             this.timer = 0.25;
             const burrowPos = gridToScreen(this.gx, this.gy);
@@ -12232,12 +12688,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             rawSteerY = moveY;
           }
 
-          // Smooth steering blend (softer glide momentum on frozen ice, crisp response on dry ground)
+          const effectiveMoveSpeed = inWaterNow
+            ? walkSpeed * 0.72
+            : onFrozenIceNow
+              ? walkSpeed * 1.24
+              : walkSpeed;
+
+          // Smooth steering blend (gentle glide momentum on frozen ice scaled to speed & waypoint proximity so dogs never orbit)
           if (Math.hypot(this.smoothSteerX, this.smoothSteerY) < 0.05) {
             this.smoothSteerX = rawSteerX;
             this.smoothSteerY = rawSteerY;
           } else {
-            const steerBlend = Math.min(1, dt * (onFrozenIceNow ? 3.8 : 13));
+            const iceSteerRate = Math.max(7.5, effectiveMoveSpeed * 3.4) + (sDist < 0.75 ? 6.5 : 0);
+            const drySteerRate = Math.max(13, effectiveMoveSpeed * 4.5);
+            const steerBlend = Math.min(1, dt * (onFrozenIceNow ? iceSteerRate : drySteerRate));
             this.smoothSteerX += (rawSteerX - this.smoothSteerX) * steerBlend;
             this.smoothSteerY += (rawSteerY - this.smoothSteerY) * steerBlend;
             const smLen = Math.hypot(this.smoothSteerX, this.smoothSteerY);
@@ -12253,11 +12717,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const steerX = this.smoothSteerX;
           const steerY = this.smoothSteerY;
 
-          const effectiveMoveSpeed = inWaterNow
-            ? walkSpeed * 0.72
-            : onFrozenIceNow
-              ? walkSpeed * 1.38
-              : walkSpeed;
           const step = Math.min(Math.max(sDist, 0.05), effectiveMoveSpeed * dt);
           const prevGx = this.gx;
           const prevGy = this.gy;
@@ -12422,18 +12881,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             }
           }
 
-          // Anti-stuck recovery: first enable tight-space squeeze + replan, then pick a fresh spot if truly blocked
+          // Anti-stuck & anti-orbit recovery: detect stalled motion or circling around a target without closing in
+          this.walkTargetElapsed += dt;
           this.stuckTimer += dt;
           if (this.stuckTimer >= 0.55) {
             const progress = Math.hypot(this.gx - this.lastProgressGx, this.gy - this.lastProgressGy);
+            const curTargetDist = Math.hypot(this.targetGx - this.gx, this.targetGy - this.gy);
+            const onFinalLeg = this.navWaypoints.length <= 1;
+            const orbiting =
+              (onFinalLeg && this.walkTargetElapsed > 1.4 && curTargetDist > this.lastTargetDist - 0.06 && curTargetDist > 0.22) ||
+              this.walkTargetElapsed > 14.0;
             this.lastProgressGx = this.gx;
             this.lastProgressGy = this.gy;
             this.stuckTimer = 0;
 
-            if (progress < 0.08) {
+            if (progress < 0.08 || orbiting) {
               this.stuckCount += 1;
-              if (this.stuckCount === 1) {
+              if (this.stuckCount === 1 && this.walkTargetElapsed <= 14.0) {
                 this.squeezeTimer = 1.05;
+                this.lastTargetDist = curTargetDist;
                 if (!this.computeNavPath(true)) {
                   this.cancelSlide();
                   this.cancelDrink();
@@ -12452,6 +12918,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               }
             } else {
               this.stuckCount = 0;
+              this.lastTargetDist = onFinalLeg ? Math.min(this.lastTargetDist, curTargetDist) : curTargetDist;
             }
           }
         }
@@ -12490,6 +12957,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const moodInfo = getPackHappinessInfo();
       const anyTreatActive = getActiveTreatTypeCount() > 0;
       const cupMult = getActiveCupMult();
+      const packTraits = getPackTraitBonuses();
 
       const packDigMult = getDigMultiplier();
       const levelMult = getDogLevelBonusMult(entry);
@@ -12519,13 +12987,30 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           const maxStacks = Math.round(trait.digStreakMax / trait.digStreakStep);
           this.digStreak = Math.min(maxStacks, this.digStreak + 1);
         }
-        if (trait.luckyDigChance && trait.luckyDigMult && Math.random() < trait.luckyDigChance) {
-          personalBoneMult *= trait.luckyDigMult;
-          const multLabel = Number.isInteger(trait.luckyDigMult)
-            ? `${trait.luckyDigMult}x`
-            : `${trait.luckyDigMult.toFixed(1)}x`;
+        let luckyMultTriggered = 0;
+        let isPackLucky = false;
+        if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 && Math.random() < trait.luckyDigChance) {
+          luckyMultTriggered = trait.luckyDigMult;
+        } else if (
+          packTraits.packLuckyDigChance > 0 &&
+          packTraits.packLuckyDigMult > 1 &&
+          Math.random() < packTraits.packLuckyDigChance
+        ) {
+          luckyMultTriggered = packTraits.packLuckyDigMult;
+          isPackLucky = true;
+        }
+        if (luckyMultTriggered > 1) {
+          personalBoneMult *= luckyMultTriggered;
+          const multLabel = Number.isInteger(luckyMultTriggered)
+            ? `${luckyMultTriggered}x`
+            : `${luckyMultTriggered.toFixed(1)}x`;
           sfx.luckyDig(getScreenPan(pos.x));
-          addFloatingText(pos.x, pos.y - 34 * scale, `${multLabel} Lucky Dig!`, '#ffeaa7');
+          addFloatingText(
+            pos.x,
+            pos.y - 34 * scale,
+            isPackLucky ? `${multLabel} Pack Lucky!` : `${multLabel} Lucky Dig!`,
+            '#ffeaa7'
+          );
           for (let i = 0; i < 6; i++) {
             particles.push({
               x: pos.x + (Math.random() - 0.5) * 16 * scale,
@@ -12602,7 +13087,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         });
       }
 
-      if (!this.isMagicDig && trait.extraMagicChance && Math.random() < trait.extraMagicChance) {
+      const combinedExtraMagicChance = Math.min(1, (trait.extraMagicChance || 0) + packTraits.packExtraMagicChance);
+      if (!this.isMagicDig && combinedExtraMagicChance > 0 && Math.random() < combinedExtraMagicChance) {
         const extraMagicAmt = scaleMagicDrop(1, getCurrentPrestigeBonus());
         droppedBones.push({
           x: pos.x + 8,
@@ -12643,7 +13129,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const isDipping = isDrinking || isEating;
       const isOnSlide = this.state === 'SLIDE_CLIMB' || this.state === 'SLIDE_DOWN';
       const isSwimming = !isOnSlide && isLiquidWaterTile(this.gx, this.gy);
-      const isIceSliding = !isOnSlide && this.state === 'WALK' && isFrozenWaterTile(this.gx, this.gy);
+      const isIceSliding = !isOnSlide && (this.state === 'WALK' || this.state === 'SKATE') && isFrozenWaterTile(this.gx, this.gy);
       const effectiveFacingRight = (isGroundedRest || isSitting) ? this.sleepFacingRight : this.facingRight;
 
       c.save();
@@ -20145,28 +20631,47 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         );
       };
       if (packTraits.packBoneAura > 0) {
-        addAuraItem('Bone Yield', boneInlineHtml(`+${formatPctStat(packTraits.packBoneAura)}%`), packTraits.packBoneAura >= 0.80);
+        addAuraItem('Bone Yield', boneInlineHtml(`+${formatPctStat(packTraits.packBoneAura)}%`), packTraits.packBoneAura >= PACK_AURA_CAPS.packBoneAura);
       }
       if (packTraits.packPaceAura > 0) {
-        addAuraItem('Walk & Dig Pace', `+${formatPctStat(packTraits.packPaceAura)}%`, packTraits.packPaceAura >= 0.35);
+        addAuraItem('Walk & Dig Pace', `+${formatPctStat(packTraits.packPaceAura)}%`, packTraits.packPaceAura >= PACK_AURA_CAPS.packPaceAura);
+      }
+      if (packTraits.packDigSpeedAura > 0) {
+        addAuraItem('Dig Speed', `+${formatPctStat(packTraits.packDigSpeedAura)}%`, packTraits.packDigSpeedAura >= PACK_AURA_CAPS.packDigSpeedAura);
       }
       if (packTraits.packXpAura > 0) {
-        addAuraItem('Pup XP', `+${formatPctStat(packTraits.packXpAura)}%`, packTraits.packXpAura >= 0.60);
+        addAuraItem('Pup XP', `+${formatPctStat(packTraits.packXpAura)}%`, packTraits.packXpAura >= PACK_AURA_CAPS.packXpAura);
+      }
+      if (packTraits.packRottweilerXpAura > 0) {
+        addAuraItem('Rottweiler XP', `+${formatPctStat(packTraits.packRottweilerXpAura)}%`, packTraits.packRottweilerXpAura >= PACK_AURA_CAPS.packRottweilerXpAura);
       }
       if (packTraits.packMagicAura > 0) {
-        addAuraItem('Magic Chance', magicInlineHtml(`+${formatPctStat(packTraits.packMagicAura)}%`), packTraits.packMagicAura >= 0.10);
+        addAuraItem('Magic Chance', magicInlineHtml(`+${formatPctStat(packTraits.packMagicAura)}%`), packTraits.packMagicAura >= PACK_AURA_CAPS.packMagicAura);
+      }
+      if (packTraits.packExtraMagicChance > 0) {
+        addAuraItem('Extra Magic', magicInlineHtml(`+${formatPctStat(packTraits.packExtraMagicChance)}%`), packTraits.packExtraMagicChance >= PACK_AURA_CAPS.packExtraMagicChance);
+      }
+      if (packTraits.packLuckyDigChance > 0) {
+        addAuraItem(
+          `Lucky Dig (${formatTraitMult(packTraits.packLuckyDigMult)}x)`,
+          `${formatPctStat(packTraits.packLuckyDigChance)}%`,
+          packTraits.packLuckyDigChance >= PACK_AURA_CAPS.packLuckyDigChance
+        );
       }
       if (packTraits.packGrowthAura > 0) {
-        addAuraItem('Pack Growth', `+${formatPctStat(packTraits.packGrowthAura)}%`, packTraits.packGrowthAura >= 0.60);
+        addAuraItem('Pack Growth', `+${formatPctStat(packTraits.packGrowthAura)}%`, packTraits.packGrowthAura >= PACK_AURA_CAPS.packGrowthAura);
       }
       if (packTraits.packTreasureAura > 0) {
-        addAuraItem('Treasure Odds', `+${formatPctStat(packTraits.packTreasureAura)}%`, packTraits.packTreasureAura >= 1.80);
+        addAuraItem('Treasure Odds', `+${formatPctStat(packTraits.packTreasureAura)}%`, packTraits.packTreasureAura >= PACK_AURA_CAPS.packTreasureAura);
+      }
+      if (packTraits.packPetXpAura > 0) {
+        addAuraItem('Petting XP', `+${formatPctStat(packTraits.packPetXpAura)}%`, packTraits.packPetXpAura >= PACK_AURA_CAPS.packPetXpAura);
       }
       if (packTraits.cozyFloorAdd > 0) {
         addAuraItem('Cozy Mood Floor', `+${packTraits.cozyFloorAdd}`);
       }
       if (packTraits.moodDecayMult < 1) {
-        addAuraItem('Mood Decay', `-${formatPctStat(1 - packTraits.moodDecayMult)}%`, packTraits.moodDecayMult <= 0.40);
+        addAuraItem('Mood Decay', `-${formatPctStat(1 - packTraits.moodDecayMult)}%`, packTraits.moodDecayMult <= PACK_AURA_CAPS.moodDecayFloorMult);
       }
       if (packTraits.offlineBonus > 0) {
         addAuraItem('Offline Earnings', `+${formatPctStat(packTraits.offlineBonus)}%`, getTotalOfflineRate() >= MAX_TOTAL_OFFLINE_RATE);
@@ -20178,6 +20683,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         packAurasEl,
         auraItems.length > 0 ? auraItems.join('') : '<span class="pack-aura-empty">None active</span>'
       );
+    }
+    if (isModalCurrentlyOpen('packAuraModal')) {
+      renderPackAuraReportModal();
     }
     const statPrestigeLevelEl = document.getElementById('statPrestigeLevel');
     if (statPrestigeLevelEl) {
@@ -21046,6 +21554,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       closeRerollModal();
       return true;
     }
+    if (isModalCurrentlyOpen('packAuraModal')) {
+      closePackAuraModal();
+      return true;
+    }
     if (isModalCurrentlyOpen('prestigeModal')) {
       closePrestigeModal();
       return true;
@@ -21545,6 +22057,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         d.state !== 'SLIDE_CLIMB' &&
         d.state !== 'SLIDE_DOWN' &&
         d.state !== 'SWIM' &&
+        d.state !== 'SKATE' &&
         d.state !== 'DRINK' &&
         d.state !== 'EAT' &&
         d.state !== 'SLEEP' &&
@@ -22768,20 +23281,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const nowWaterFrozen = isWaterFrozen();
       if (nowWaterFrozen !== wasWaterFrozen) {
         if (nowWaterFrozen) {
-          // Pond froze over: transition any swimming pups smoothly onto skating ice & clear toy water dip
+          // Pond froze over: transition any swimming pups smoothly off swim & redirect walkers heading to pond into skating
           dogs.forEach(d => {
-            if (d.state === 'SWIM' || d.swimTarget) {
+            if (d.state === 'SWIM') {
               d.cancelSwim();
               d.pickNewTarget();
+            } else if (d.swimTarget && d.state === 'WALK') {
+              d.onReachSwim = () => d.startSkating();
             }
           });
           tennisBall.wasInWater = false;
           frisbee.wasInWater = false;
           duck.wasInWater = false;
         } else {
-          // Pond thawed back into liquid water: any pup resting on water smoothly starts swimming
+          // Pond thawed back into liquid water: any pup skating or resting on water smoothly starts swimming
           dogs.forEach(d => {
-            if (isLiquidWaterTile(d.gx, d.gy) && (d.state === 'IDLE' || d.state === 'SLEEP' || d.state === 'SIT' || d.state === 'LAY' || d.state === 'DIG')) {
+            if (d.state === 'SKATE') {
+              d.cancelSwim();
+              if (isLiquidWaterTile(d.gx, d.gy)) {
+                d.enterWaterFromPaint(Math.floor(d.gx), Math.floor(d.gy));
+              } else {
+                d.pickNewTarget();
+              }
+            } else if (d.swimTarget && d.state === 'WALK') {
+              d.onReachSwim = () => d.startSwimming();
+            } else if (isLiquidWaterTile(d.gx, d.gy) && (d.state === 'IDLE' || d.state === 'SLEEP' || d.state === 'SIT' || d.state === 'LAY' || d.state === 'DIG')) {
               d.enterWaterFromPaint(Math.floor(d.gx), Math.floor(d.gy));
             }
           });

@@ -19,6 +19,15 @@ export interface BreedWeatherAffinity {
   xpBonus?: number;
 }
 
+export interface BreedPackWeatherAura {
+  weather: BreedWeatherId;
+  paceBonus?: number;
+  boneBonus?: number;
+  magicAdd?: number;
+  xpBonus?: number;
+  extraMagicChance?: number;
+}
+
 export interface BreedTraitSpec {
   name: string;
   summary: string;
@@ -45,6 +54,18 @@ export interface BreedTraitSpec {
   packMagicAura?: number;
   packGrowthAura?: number;
   packTreasureAura?: number;
+  packDigSpeedAura?: number;
+  packLuckyDigChance?: number;
+  packLuckyDigMult?: number;
+  packExtraMagicChance?: number;
+  packPetXpAura?: number;
+  packTreatBoneAura?: number;
+  packTreatPaceAura?: number;
+  packEcstaticBoneAura?: number;
+  packMaxHappinessBoneAura?: number;
+  packRottweilerXpStep?: number;
+  packWeatherAura?: BreedPackWeatherAura;
+  extraPackWeatherAura?: BreedPackWeatherAura;
   personalTreasureMult?: number;
   treatBoneBonus?: number;
   treatDigSpeedBonus?: number;
@@ -59,6 +80,17 @@ export interface BreedTraitSpec {
   drinkBoostDurationMult?: number;
 }
 
+export function weatherMatchesAffinity(
+  targetWeather: BreedWeatherId,
+  activeWeatherId: BreedWeatherId
+): boolean {
+  return (
+    targetWeather === activeWeatherId ||
+    (targetWeather === 'rain' && activeWeatherId === 'heavyRain') ||
+    (targetWeather === 'twilight' && activeWeatherId === 'aurora')
+  );
+}
+
 export function getBreedWeatherAffinities(trait: BreedTraitSpec): BreedWeatherAffinity[] {
   const list: BreedWeatherAffinity[] = [];
   if (trait.weatherAffinity) list.push(trait.weatherAffinity);
@@ -70,16 +102,31 @@ export function getMatchingWeatherAffinity(
   trait: BreedTraitSpec,
   weatherId: BreedWeatherId
 ): BreedWeatherAffinity | null {
-  const matches = (wa: BreedWeatherAffinity): boolean =>
-    wa.weather === weatherId ||
-    (wa.weather === 'rain' && weatherId === 'heavyRain') ||
-    (wa.weather === 'twilight' && weatherId === 'aurora');
-
-  if (trait.weatherAffinity && matches(trait.weatherAffinity)) {
+  if (trait.weatherAffinity && weatherMatchesAffinity(trait.weatherAffinity.weather, weatherId)) {
     return trait.weatherAffinity;
   }
-  if (trait.extraWeatherAffinity && matches(trait.extraWeatherAffinity)) {
+  if (trait.extraWeatherAffinity && weatherMatchesAffinity(trait.extraWeatherAffinity.weather, weatherId)) {
     return trait.extraWeatherAffinity;
+  }
+  return null;
+}
+
+export function getBreedPackWeatherAuras(trait: BreedTraitSpec): BreedPackWeatherAura[] {
+  const list: BreedPackWeatherAura[] = [];
+  if (trait.packWeatherAura) list.push(trait.packWeatherAura);
+  if (trait.extraPackWeatherAura) list.push(trait.extraPackWeatherAura);
+  return list;
+}
+
+export function getMatchingPackWeatherAura(
+  trait: BreedTraitSpec,
+  weatherId: BreedWeatherId
+): BreedPackWeatherAura | null {
+  if (trait.packWeatherAura && weatherMatchesAffinity(trait.packWeatherAura.weather, weatherId)) {
+    return trait.packWeatherAura;
+  }
+  if (trait.extraPackWeatherAura && weatherMatchesAffinity(trait.extraPackWeatherAura.weather, weatherId)) {
+    return trait.extraPackWeatherAura;
   }
   return null;
 }
@@ -190,7 +237,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Yorkie',
     tier: 'small',
     rank: 3,
-    role: 'Feisty little digger with crisp speed and 2x treasure odds.',
+    role: 'Feisty little digger with crisp speed, 2x treasure odds, and bold lucky strikes.',
     cost: 220,
     costMult: 1.21,
     priceCap: 14000,
@@ -206,9 +253,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'treasure'],
     trait: {
       name: 'Pocket Prospector',
-      summary: '15% chance for a 1.5x Lucky Dig.',
-      luckyDigChance: 0.15,
-      luckyDigMult: 1.5
+      summary: '25% chance for a 2x Lucky Dig.',
+      luckyDigChance: 0.25,
+      luckyDigMult: 2.0
     }
   },
   {
@@ -217,7 +264,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Corgi',
     tier: 'small',
     rank: 4,
-    role: 'Cheerful low-riding herder that thrives on whistle rallies.',
+    role: 'Cheerful low-riding herder that rallies the pack under sunny skies.',
     cost: 420,
     costMult: 1.22,
     priceCap: 22000,
@@ -233,9 +280,13 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'walk', 'dig', 'xp'],
     trait: {
       name: 'Royal Rally',
-      summary: 'Whistle gather boosts this pup\'s walk & dig pace +25% for 12s.',
+      summary: 'Whistle gather boosts this pup\'s walk & dig pace +25% for 12s. Pack Aura: +10% walk & dig pace in Sunny weather.',
       whistlePaceBonus: 0.25,
-      whistleDuration: 12
+      whistleDuration: 12,
+      packWeatherAura: {
+        weather: 'sunny',
+        paceBonus: 0.10
+      }
     }
   },
   {
@@ -271,7 +322,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Frenchie',
     tier: 'small',
     rank: 6,
-    role: 'Sturdy snack-loving companion with hefty bone yield for its size.',
+    role: 'Sturdy snack-loving companion that supercharges bone yield during treat time.',
     cost: 750,
     costMult: 1.22,
     priceCap: 32000,
@@ -287,8 +338,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Snack Lover',
-      summary: '+28% Bone Yield whenever any Treat is active.',
-      treatBoneBonus: 0.28
+      summary: '+28% personal Bone Yield & Pack Aura: +14% Bone Yield for all pups during Treats.',
+      treatBoneBonus: 0.28,
+      packTreatBoneAura: 0.14
     }
   },
   {
@@ -297,7 +349,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Dachshund',
     tier: 'small',
     rank: 7,
-    role: 'Dedicated burrower with 3x treasure odds and rhythmic dig bursts.',
+    role: 'Dedicated burrower with 3x treasure odds, rapid bursts, and pack-wide lucky digs.',
     cost: 1200,
     costMult: 1.23,
     priceCap: 46000,
@@ -313,8 +365,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'dig', 'magic', 'treasure'],
     trait: {
       name: 'Quick Burrow',
-      summary: 'Every 4th dig finishes almost instantly (0.25s dig time).',
-      quickBurrowEvery: 4
+      summary: 'Every 4th dig finishes in 0.25s. Pack Aura: +10% chance for a 1.5x Lucky Dig for all pups.',
+      quickBurrowEvery: 4,
+      packLuckyDigChance: 0.10,
+      packLuckyDigMult: 1.5
     }
   },
   {
@@ -323,7 +377,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Shih Tzu',
     tier: 'small',
     rank: 8,
-    role: 'Affectionate lap pup that turns belly rubs into big XP and morale.',
+    role: 'Affectionate lap pup that turns belly rubs into big XP for the whole pack.',
     cost: 1800,
     costMult: 1.24,
     priceCap: 62000,
@@ -339,9 +393,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'xp', 'magic', 'treasure'],
     trait: {
       name: 'Pampered Glow',
-      summary: 'Petting this pup grants +8 Pack Mood (instead of +3) & 2x pet XP.',
+      summary: 'Petting this pup grants +8 Pack Mood & 2x Pet XP. Pack Aura: +25% Petting XP for all pups.',
       petMoodBonus: 8,
-      petXpMult: 2.0
+      petXpMult: 2.0,
+      packPetXpAura: 0.25
     }
   },
   {
@@ -350,7 +405,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Spaniel',
     tier: 'small',
     rank: 9,
-    role: 'Silky-eared sunshine chaser with swift, joyful strides.',
+    role: 'Silky-eared sunshine chaser with swift strides and keen 4x treasure instincts.',
     cost: 2300,
     costMult: 1.24,
     priceCap: 80000,
@@ -360,10 +415,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.17,
     xpMult: 1.22,
     magicBonus: 0.026,
-    treasureChance: 0.000315,
+    treasureChance: 0.00072,
     barkPitch: 495,
     sizeClass: 'standard',
-    highlights: ['boneYield', 'walk', 'dig', 'xp'],
+    highlights: ['boneYield', 'walk', 'dig', 'treasure'],
     trait: {
       name: 'Sunny Fetcher',
       summary: '+22% walk & dig pace & +14% Bone Yield during Sunny weather.',
@@ -380,7 +435,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Beagle',
     tier: 'small',
     rank: 10,
-    role: 'Sharp-nosed scent hound specialized in tracking buried relics.',
+    role: 'Sharp-nosed scent hound specialized in tracking buried relics for the whole pack.',
     cost: 2800,
     costMult: 1.25,
     priceCap: 100000,
@@ -396,8 +451,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Scent Trail',
-      summary: '+25% personal Treasure odds.',
-      personalTreasureMult: 1.25
+      summary: '+25% personal Treasure odds. Pack Aura: +15% Treasure odds for all pups.',
+      personalTreasureMult: 1.25,
+      packTreasureAura: 0.15
     }
   },
 
@@ -410,7 +466,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Basset',
     tier: 'working',
     rank: 11,
-    role: 'Unbothered low-slung hound with heavy yield and strong away earnings.',
+    role: 'Unbothered low-slung hound with 3x treasure odds, heavy yield, and away earnings.',
     cost: 4200,
     costMult: 1.25,
     priceCap: 135000,
@@ -420,7 +476,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.24,
     xpMult: 1.10,
     magicBonus: 0.028,
-    treasureChance: 0.00045,
+    treasureChance: 0.00054,
     barkPitch: 325,
     sizeClass: 'standard',
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
@@ -436,7 +492,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Collie',
     tier: 'working',
     rank: 12,
-    role: 'Relentless herder that keeps the whole pack moving faster.',
+    role: 'Relentless herder that keeps the whole pack moving faster and flies in sunshine.',
     cost: 6200,
     costMult: 1.26,
     priceCap: 175000,
@@ -452,8 +508,12 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'packGrowth'],
     trait: {
       name: 'Herding Tempo',
-      summary: 'Pack Aura: +8% walk & dig pace for all pups.',
-      packPaceAura: 0.08
+      summary: '+16% personal walk & dig pace in Sunny weather. Pack Aura: +8% walk & dig pace for all pups.',
+      packPaceAura: 0.08,
+      weatherAffinity: {
+        weather: 'sunny',
+        paceBonus: 0.16
+      }
     }
   },
   {
@@ -462,7 +522,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Pitbull',
     tier: 'working',
     rank: 13,
-    role: 'Muscular active-play powerhouse that surges whenever you tap the grass.',
+    role: 'Muscular powerhouse that accelerates pack digging and surges on grass taps.',
     cost: 8500,
     costMult: 1.27,
     priceCap: 220000,
@@ -478,9 +538,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'walk', 'dig'],
     trait: {
       name: 'Tap Hype',
-      summary: 'Manual park taps boost this pup\'s walk & dig pace +30% for 8s.',
+      summary: 'Manual park taps boost this pup\'s pace +30% for 8s. Pack Aura: +25% faster digs for all pups.',
       tapHypePaceBonus: 0.30,
-      tapHypeDuration: 8
+      tapHypeDuration: 8,
+      packDigSpeedAura: 0.25
     }
   },
   {
@@ -505,9 +566,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'dig', 'xp'],
     trait: {
       name: 'Trail Leader',
-      summary: 'Pack Aura: +6% Pup XP & +4% Bone Yield for all pups.',
-      packXpAura: 0.06,
-      packBoneAura: 0.04
+      summary: 'Pack Aura: +10% Pup XP & +9% Bone Yield for all pups.',
+      packXpAura: 0.10,
+      packBoneAura: 0.09
     }
   },
   {
@@ -516,7 +577,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Dalmatian',
     tier: 'working',
     rank: 15,
-    role: 'Spotted marathon sprinter built to fly across breezy pastures.',
+    role: 'Spotted marathon sprinter that sets a blistering pace for the entire pack.',
     cost: 15000,
     costMult: 1.28,
     priceCap: 340000,
@@ -532,8 +593,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'xp', 'magic'],
     trait: {
       name: 'Wind Runner',
-      summary: '50% less likely to nap, plus +28% walk & dig pace & +15% Bone Yield in Windy weather.',
+      summary: '50% less likely to nap, +28% pace & +15% Bone Yield in Windy weather. Pack Aura: +14% walk & dig pace for all pups.',
       napChanceMult: 0.50,
+      packPaceAura: 0.14,
       weatherAffinity: {
         weather: 'windy',
         paceBonus: 0.28,
@@ -547,7 +609,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Redbone Coonhound',
     tier: 'working',
     rank: 16,
-    role: 'Sleek mahogany scent-tracker with tireless trail speed and keen relic instincts.',
+    role: 'Sleek mahogany scent-tracker with 5x treasure odds and pack-wide digging speed.',
     cost: 17200,
     costMult: 1.28,
     priceCap: 380000,
@@ -557,16 +619,17 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.26,
     xpMult: 1.22,
     magicBonus: 0.036,
-    treasureChance: 0.00072,
+    treasureChance: 0.00090,
     barkPitch: 315,
     sizeClass: 'standard',
     highlights: ['treasure', 'walk', 'dig', 'boneYield'],
     trait: {
       name: 'Baying Trail',
-      summary: '+35% personal Treasure odds & Whistle gather boosts walk & dig pace +30% for 14s.',
+      summary: '+35% personal Treasure odds & Whistle boosts pace +30% for 14s. Pack Aura: +25% faster digs for all pups.',
       personalTreasureMult: 1.35,
       whistlePaceBonus: 0.30,
-      whistleDuration: 14
+      whistleDuration: 14,
+      packDigSpeedAura: 0.25
     }
   },
   {
@@ -575,7 +638,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Boxer',
     tier: 'working',
     rank: 17,
-    role: 'Bouncy athletic goofball that turns slides and toys into huge morale.',
+    role: 'Bouncy athletic coach that turns play into morale and accelerates pack XP.',
     cost: 19500,
     costMult: 1.29,
     priceCap: 420000,
@@ -591,9 +654,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'walk', 'dig', 'xp'],
     trait: {
       name: 'Playful Bounce',
-      summary: '2.5x XP & +2 bonus Pack Mood from Dog Slide rides and Toy chases.',
+      summary: '2.5x XP & +2 Pack Mood from Slide & Toys. Pack Aura: +18% Pup XP for all pups.',
       playXpMult: 2.5,
-      playMoodBonus: 2
+      playMoodBonus: 2,
+      packXpAura: 0.18
     }
   },
   {
@@ -602,7 +666,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Cattle Dog',
     tier: 'working',
     rank: 18,
-    role: 'Tireless speckled heeler that skips naps to dig non-stop.',
+    role: 'Tireless speckled heeler with 3x treasure odds that skips naps and drives pack output.',
     cost: 25000,
     costMult: 1.29,
     priceCap: 520000,
@@ -612,15 +676,16 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.30,
     xpMult: 1.20,
     magicBonus: 0.038,
-    treasureChance: 0.000405,
+    treasureChance: 0.00054,
     barkPitch: 455,
     sizeClass: 'standard',
     highlights: ['boneYield', 'packGrowth', 'walk', 'dig'],
     trait: {
       name: 'Outback Grit',
-      summary: 'Never naps during work cycles & +12% faster digs.',
+      summary: 'Never naps & +12% faster digs. Pack Aura: +15% Bone Yield for all pups.',
       napChanceMult: 0,
-      digSpeedBonus: 0.12
+      digSpeedBonus: 0.12,
+      packBoneAura: 0.15
     }
   },
   {
@@ -629,7 +694,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Husky',
     tier: 'working',
     rank: 19,
-    role: 'Endurance snow runner that shines brightest under twilight skies.',
+    role: 'Endurance snow runner that empowers the entire pack in snowfall and shines at twilight.',
     cost: 31000,
     costMult: 1.30,
     priceCap: 620000,
@@ -645,7 +710,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'xp', 'magic', 'boneYield'],
     trait: {
       name: 'Aurora Runner',
-      summary: '+5% Offline earnings, +3% Magic & +20% Pup XP in Twilight, plus +25% walk & dig pace, +3% Magic & +20% Pup XP in Snow.',
+      summary: '+5% Offline earnings, Twilight & Snow personal boosts, plus Pack Aura in Snow: +10% Pace, +2% Magic & +10% Pup XP.',
       offlineBonus: 0.05,
       weatherAffinity: {
         weather: 'twilight',
@@ -657,6 +722,12 @@ export const BREED_LIST: readonly BreedDefinition[] = [
         paceBonus: 0.25,
         magicAdd: 0.03,
         xpBonus: 0.20
+      },
+      packWeatherAura: {
+        weather: 'snow',
+        paceBonus: 0.10,
+        magicAdd: 0.02,
+        xpBonus: 0.10
       }
     }
   },
@@ -666,7 +737,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Poodle',
     tier: 'working',
     rank: 20,
-    role: 'Clever arcane specialist prized for rapid XP and extra magic drops.',
+    role: 'Clever arcane specialist with 4x treasure odds and pack-wide bonus magic drops.',
     cost: 38000,
     costMult: 1.30,
     priceCap: 740000,
@@ -676,19 +747,20 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.30,
     xpMult: 1.30,
     magicBonus: 0.058,
-    treasureChance: 0.000495,
+    treasureChance: 0.00072,
     barkPitch: 465,
     sizeClass: 'standard',
     highlights: ['xp', 'magic', 'treasure', 'dig'],
     trait: {
       name: 'Arcane Scholar',
-      summary: '22% chance for +1 extra Magic Bone on regular digs.',
-      extraMagicChance: 0.22
+      summary: '22% personal chance & Pack Aura: +5% chance for +1 extra Magic Bone on regular digs.',
+      extraMagicChance: 0.22,
+      packExtraMagicChance: 0.05
     }
   },
 
   // =========================================================================
-  // TIER 3 — NOBLE & ATHLETIC (9 breeds)
+  // TIER 3 — NOBLE & ATHLETIC (10 breeds)
   // =========================================================================
   {
     key: 'shiba',
@@ -696,7 +768,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Shiba',
     tier: 'athletic',
     rank: 21,
-    role: 'Independent fortune hunter with 8x treasure odds and high magic luck.',
+    role: 'Independent fortune hunter with 9x treasure odds and high magic luck.',
     cost: 52000,
     costMult: 1.31,
     priceCap: 900000,
@@ -706,7 +778,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.28,
     xpMult: 1.18,
     magicBonus: 0.060,
-    treasureChance: 0.00144,
+    treasureChance: 0.00162,
     barkPitch: 580,
     sizeClass: 'standard',
     highlights: ['magic', 'treasure', 'boneYield', 'packGrowth'],
@@ -724,7 +796,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Chow Chow',
     tier: 'athletic',
     rank: 22,
-    role: 'Regal lion-maned guardian that rewards a Joyful or Ecstatic park.',
+    role: 'Regal lion-maned guardian that rewards high morale and surges at 100% Max Happiness.',
     cost: 72000,
     costMult: 1.31,
     priceCap: 1100000,
@@ -740,9 +812,11 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Imperial Poise',
-      summary: '+4 Cozy Floor & +28% Bone Yield while Park Mood is Joyful or Ecstatic.',
+      summary: '+28% personal Bone Yield in Joyful or better Mood. Pack Aura: +4 Cozy Floor & +14% Bone Yield in Ecstatic Mood (+22% at 100% Max Happiness).',
       cozyFloorAdd: 4,
-      happyMoodBoneBonus: 0.28
+      happyMoodBoneBonus: 0.28,
+      packEcstaticBoneAura: 0.14,
+      packMaxHappinessBoneAura: 0.22
     }
   },
   {
@@ -751,7 +825,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Samoyed',
     tier: 'athletic',
     rank: 23,
-    role: 'Beaming fluff cloud that preserves high Park Mood for the entire pack.',
+    role: 'Beaming fluff cloud that preserves Park Mood and boosts snowy pack hauls.',
     cost: 95000,
     costMult: 1.31,
     priceCap: 1300000,
@@ -767,7 +841,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Cloud Smile',
-      summary: 'Pack Aura: +5 Cozy Floor, 28% slower Mood decay & petting grants +8 Pack Mood, plus +22% Bone Yield & +15% Pup XP in Snow.',
+      summary: 'Pack Aura: +5 Cozy Floor, 28% slower Mood decay, +11% Bone Yield in Snow; personal +8 Pet Mood, +22% Bone Yield & +15% XP in Snow.',
       cozyFloorAdd: 5,
       moodDecayMult: 0.72,
       petMoodBonus: 8,
@@ -775,6 +849,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
         weather: 'snow',
         boneBonus: 0.22,
         xpBonus: 0.15
+      },
+      packWeatherAura: {
+        weather: 'snow',
+        boneBonus: 0.11
       }
     }
   },
@@ -784,7 +862,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Golden',
     tier: 'athletic',
     rank: 24,
-    role: 'Warm-hearted anchor that lifts Bone Yield across every pup in the park.',
+    role: 'Warm-hearted anchor with 3x treasure odds, booming 3x lucky digs, and pack yield.',
     cost: 125000,
     costMult: 1.32,
     priceCap: 1550000,
@@ -794,13 +872,15 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.38,
     xpMult: 1.20,
     magicBonus: 0.050,
-    treasureChance: 0.00036,
+    treasureChance: 0.00054,
     barkPitch: 390,
     sizeClass: 'standard',
-    highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
+    highlights: ['boneYield', 'packGrowth', 'xp', 'treasure'],
     trait: {
       name: 'Golden Heart',
-      summary: 'Pack Aura: +9% Bone Yield for all pups.',
+      summary: '25% chance for a 3x Lucky Dig. Pack Aura: +9% Bone Yield for all pups.',
+      luckyDigChance: 0.25,
+      luckyDigMult: 3.0,
       packBoneAura: 0.09
     }
   },
@@ -810,7 +890,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Labrador',
     tier: 'athletic',
     rank: 25,
-    role: 'Water-loving retriever with extended hydration bursts and rain yield.',
+    role: 'Water-loving retriever with 3x treasure odds that energizes the entire pack in Rain.',
     cost: 165000,
     costMult: 1.32,
     priceCap: 1850000,
@@ -820,18 +900,22 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.40,
     xpMult: 1.22,
     magicBonus: 0.054,
-    treasureChance: 0.000405,
+    treasureChance: 0.00054,
     barkPitch: 370,
     sizeClass: 'standard',
     highlights: ['boneYield', 'packGrowth', 'walk', 'dig'],
     trait: {
       name: 'Water Splash',
-      summary: '+8% faster digs, water boosts last 2x longer (36s), & +22% Bone Yield in Rain.',
+      summary: '+8% faster digs, 2x water boost duration (36s), & +22% Bone Yield in Rain. Pack Aura: +20% walk & dig pace in Rain.',
       digSpeedBonus: 0.08,
       drinkBoostDurationMult: 2.0,
       weatherAffinity: {
         weather: 'rain',
         boneBonus: 0.22
+      },
+      packWeatherAura: {
+        weather: 'rain',
+        paceBonus: 0.20
       }
     }
   },
@@ -841,7 +925,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Afghan Hound',
     tier: 'athletic',
     rank: 26,
-    role: 'Glamorous silk-draped sighthound that glides through twilight and draws magic shimmer.',
+    role: 'Glamorous silk-draped sighthound with 5x treasure odds and twilight pack magic bursts.',
     cost: 188000,
     costMult: 1.32,
     priceCap: 2000000,
@@ -851,18 +935,22 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.40,
     xpMult: 1.28,
     magicBonus: 0.062,
-    treasureChance: 0.000585,
+    treasureChance: 0.00090,
     barkPitch: 395,
     sizeClass: 'standard',
     highlights: ['walk', 'magic', 'xp', 'treasure'],
     trait: {
       name: 'Silken Glide',
-      summary: '+22% walk & dig pace & +4.5% Magic chance in Twilight, plus 25% chance for +1 extra Magic Bone on regular digs.',
+      summary: '+22% pace & +4.5% Magic in Twilight, 25% personal extra Magic Bone. Pack Aura: +12% chance for +1 extra Magic Bone on regular digs in Twilight.',
       extraMagicChance: 0.25,
       weatherAffinity: {
         weather: 'twilight',
         paceBonus: 0.22,
         magicAdd: 0.045
+      },
+      packWeatherAura: {
+        weather: 'twilight',
+        extraMagicChance: 0.12
       }
     }
   },
@@ -872,7 +960,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Malinois',
     tier: 'athletic',
     rank: 27,
-    role: 'High-drive working dynamo with blazing pace and zero downtime.',
+    role: 'High-drive working dynamo with zero downtime that accelerates the pack during Treats.',
     cost: 210000,
     costMult: 1.33,
     priceCap: 2150000,
@@ -888,9 +976,10 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'dig', 'boneYield', 'packGrowth'],
     trait: {
       name: 'Relentless Drive',
-      summary: 'Never naps & +25% faster digs while any Treat is active.',
+      summary: 'Never naps & +25% faster digs during Treats. Pack Aura: +10% walk & dig pace during Treats.',
       napChanceMult: 0,
-      treatDigSpeedBonus: 0.25
+      treatDigSpeedBonus: 0.25,
+      packTreatPaceAura: 0.10
     }
   },
   {
@@ -899,7 +988,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Shepherd',
     tier: 'athletic',
     rank: 28,
-    role: 'Disciplined field leader that supercharges the whole pack\'s Pack Growth.',
+    role: 'Disciplined field leader with crisp 2x lucky digs and strong Pack Growth aura.',
     cost: 250000,
     costMult: 1.33,
     priceCap: 2450000,
@@ -915,7 +1004,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Pack Commander',
-      summary: 'Pack Aura: +10% Pack Growth for all pups.',
+      summary: '25% chance for a 2x Lucky Dig. Pack Aura: +10% Pack Growth for all pups.',
+      luckyDigChance: 0.25,
+      luckyDigMult: 2.0,
       packGrowthAura: 0.10
     }
   },
@@ -925,7 +1016,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Doberman',
     tier: 'athletic',
     rank: 29,
-    role: 'Sleek, focused sprinter whose Bone Yield escalates on consecutive digs.',
+    role: 'Sleek, focused sprinter whose streak escalates while lifting pack bone yield.',
     cost: 290000,
     costMult: 1.33,
     priceCap: 2750000,
@@ -941,19 +1032,19 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'walk', 'dig'],
     trait: {
       name: 'Focus Streak',
-      summary: 'Consecutive digs without napping add +6% Bone Yield per stack (up to +30%).',
+      summary: '+6% Bone Yield per consecutive dig (up to +30%). Pack Aura: +10% Bone Yield for all pups.',
       digStreakStep: 0.06,
-      digStreakMax: 0.30
+      digStreakMax: 0.30,
+      packBoneAura: 0.10
     }
   },
-
   {
     key: 'borzoi',
     name: 'Borzoi',
     shortLabel: 'Borzoi',
     tier: 'athletic',
     rank: 30,
-    role: 'Aristocratic sighthound with unmatched stride speed and mystic grace.',
+    role: 'Aristocratic sighthound with unmatched stride speed, 6x treasure odds, and mystic grace.',
     cost: 360000,
     costMult: 1.34,
     priceCap: 3100000,
@@ -963,7 +1054,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.48,
     xpMult: 1.25,
     magicBonus: 0.064,
-    treasureChance: 0.00063,
+    treasureChance: 0.00108,
     barkPitch: 315,
     sizeClass: 'giant',
     highlights: ['walk', 'magic', 'treasure', 'boneYield'],
@@ -988,7 +1079,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Akita',
     tier: 'giant',
     rank: 31,
-    role: 'Noble spitz powerhouse whose Bone Yield scales faster with every level.',
+    role: 'Noble spitz powerhouse that scales with level and leads the pack swiftly through Snow.',
     cost: 450000,
     costMult: 1.34,
     priceCap: 3400000,
@@ -998,18 +1089,22 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.56,
     xpMult: 1.34,
     magicBonus: 0.062,
-    treasureChance: 0.00054,
+    treasureChance: 0.00072,
     barkPitch: 295,
     sizeClass: 'standard',
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Loyal Guardian',
-      summary: 'Gains +1.6% Bone Yield per Dog Level (instead of +1%), plus +25% Bone Yield & +15% walk & dig pace in Snow.',
+      summary: '+1.6% Bone Yield per Dog Level, +25% Bone Yield & +15% Pace in Snow. Pack Aura: +10% walk & dig pace in Snow.',
       levelBonusRate: 0.016,
       weatherAffinity: {
         weather: 'snow',
         boneBonus: 0.25,
         paceBonus: 0.15
+      },
+      packWeatherAura: {
+        weather: 'snow',
+        paceBonus: 0.10
       }
     }
   },
@@ -1019,7 +1114,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Rottweiler',
     tier: 'giant',
     rank: 32,
-    role: 'Heavy-hitting guardian built for booming Lucky Digs and brief rests.',
+    role: 'Heavy-hitting guardian built for booming Lucky Digs and escalating pack XP synergy.',
     cost: 580000,
     costMult: 1.34,
     priceCap: 3700000,
@@ -1029,16 +1124,17 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.58,
     xpMult: 1.20,
     magicBonus: 0.060,
-    treasureChance: 0.00054,
+    treasureChance: 0.00072,
     barkPitch: 275,
     sizeClass: 'standard',
-    highlights: ['boneYield', 'packGrowth', 'dig', 'magic'],
+    highlights: ['boneYield', 'packGrowth', 'dig', 'xp'],
     trait: {
       name: 'Iron Stamina',
-      summary: '24% chance for a 2.5x Lucky Dig & 50% shorter naps.',
+      summary: '24% chance for a 2.5x Lucky Dig & 50% shorter naps. Pack Aura: +5% × Rottweiler count Bonus XP (1→+5%, 2→+20%, 3→+45%, cap +60%).',
       luckyDigChance: 0.24,
       luckyDigMult: 2.5,
-      napDurationMult: 0.50
+      napDurationMult: 0.50,
+      packRottweilerXpStep: 0.05
     }
   },
   {
@@ -1047,7 +1143,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Bernese',
     tier: 'giant',
     rank: 33,
-    role: 'Plush alpine giant combining high magic odds, 4.5x treasure, and warmth.',
+    role: 'Plush alpine giant combining 5.5x treasure, high magic odds, and snowy pack magic.',
     cost: 760000,
     costMult: 1.35,
     priceCap: 4000000,
@@ -1057,18 +1153,22 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.62,
     xpMult: 1.28,
     magicBonus: 0.074,
-    treasureChance: 0.00081,
+    treasureChance: 0.00099,
     barkPitch: 290,
     sizeClass: 'giant',
     highlights: ['boneYield', 'xp', 'magic', 'treasure'],
     trait: {
       name: 'Alpine Fortune',
-      summary: '30% chance for +1 extra Magic Bone on regular digs & +4 Cozy Floor, plus +25% Bone Yield & +4% Magic chance in Snow.',
+      summary: '30% extra Magic Bone on regular digs, +25% Bone Yield & +4% Magic in Snow. Pack Aura: +4 Cozy Floor & +4% Magic chance in Snow.',
       extraMagicChance: 0.30,
       cozyFloorAdd: 4,
       weatherAffinity: {
         weather: 'snow',
         boneBonus: 0.25,
+        magicAdd: 0.04
+      },
+      packWeatherAura: {
+        weather: 'snow',
         magicAdd: 0.04
       }
     }
@@ -1079,7 +1179,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Great Pyrenees',
     tier: 'giant',
     rank: 34,
-    role: 'Serene snow-white mountain guardian that watches over the pack by day and twilight.',
+    role: 'Serene snow-white mountain guardian that empowers the pack across Twilight and Snow.',
     cost: 860000,
     costMult: 1.35,
     priceCap: 4100000,
@@ -1089,13 +1189,13 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.64,
     xpMult: 1.26,
     magicBonus: 0.072,
-    treasureChance: 0.000675,
+    treasureChance: 0.00081,
     barkPitch: 248,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'magic', 'xp'],
     trait: {
       name: 'Mountain Watch',
-      summary: 'Pack Aura: +5 Cozy Floor & 20% slower Mood decay, +30% Bone Yield & +4% Magic in Twilight & Snow, plus +14% Offline earnings.',
+      summary: 'Pack Aura: +5 Cozy Floor, 20% slower Mood decay, +14% Offline earnings, & +12% Bone Yield + +3% Magic in Twilight & Snow.',
       cozyFloorAdd: 5,
       moodDecayMult: 0.80,
       offlineBonus: 0.14,
@@ -1108,6 +1208,16 @@ export const BREED_LIST: readonly BreedDefinition[] = [
         weather: 'snow',
         boneBonus: 0.30,
         magicAdd: 0.04
+      },
+      packWeatherAura: {
+        weather: 'twilight',
+        boneBonus: 0.12,
+        magicAdd: 0.03
+      },
+      extraPackWeatherAura: {
+        weather: 'snow',
+        boneBonus: 0.12,
+        magicAdd: 0.03
       }
     }
   },
@@ -1117,7 +1227,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Newfoundland',
     tier: 'giant',
     rank: 35,
-    role: 'Gentle bear-like water giant that dominates Rain showers and away time.',
+    role: 'Gentle bear-like water giant that powers up the entire pack during Rain showers.',
     cost: 980000,
     costMult: 1.35,
     priceCap: 4200000,
@@ -1127,19 +1237,24 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.65,
     xpMult: 1.24,
     magicBonus: 0.072,
-    treasureChance: 0.000675,
+    treasureChance: 0.00081,
     barkPitch: 250,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Tidebringer',
-      summary: '+35% Bone Yield & +5% Magic chance in Rain, plus +12% Offline earnings & +15% Bonus Offline Magic.',
+      summary: '+35% Bone Yield & +5% Magic in Rain. Pack Aura: +15% Bone Yield & +3% Magic in Rain, +12% Offline earnings & +15% Bonus Offline Magic.',
       offlineBonus: 0.12,
       offlineMagicBonus: 0.15,
       weatherAffinity: {
         weather: 'rain',
         boneBonus: 0.35,
         magicAdd: 0.05
+      },
+      packWeatherAura: {
+        weather: 'rain',
+        boneBonus: 0.15,
+        magicAdd: 0.03
       }
     }
   },
@@ -1149,7 +1264,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'St. Bernard',
     tier: 'giant',
     rank: 36,
-    role: 'Warm alpine rescuer that anchors park mood, pack yield, and away gains.',
+    role: 'Warm alpine rescuer that anchors park mood, pack yield, snow XP, and away gains.',
     cost: 1250000,
     costMult: 1.35,
     priceCap: 4350000,
@@ -1159,20 +1274,24 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.68,
     xpMult: 1.26,
     magicBonus: 0.070,
-    treasureChance: 0.00072,
+    treasureChance: 0.00090,
     barkPitch: 245,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Alpine Rescue',
-      summary: 'Pack Aura: +6 Cozy Floor, +8% Bone Yield for all pups & +18% Offline earnings, plus +32% Bone Yield & +20% Pup XP in Snow.',
+      summary: 'Pack Aura: +6 Cozy Floor, +16% Bone Yield, +18% Offline earnings & +15% Pup XP in Snow; personal +32% Bone Yield & +20% XP in Snow.',
       cozyFloorAdd: 6,
-      packBoneAura: 0.08,
+      packBoneAura: 0.16,
       offlineBonus: 0.18,
       weatherAffinity: {
         weather: 'snow',
         boneBonus: 0.32,
         xpBonus: 0.20
+      },
+      packWeatherAura: {
+        weather: 'snow',
+        xpBonus: 0.15
       }
     }
   },
@@ -1182,7 +1301,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Great Dane',
     tier: 'giant',
     rank: 37,
-    role: 'Towering powerhouse with huge strides and colossal bone yield.',
+    role: 'Towering powerhouse with huge strides, booming lucky digs, and colossal pack yield.',
     cost: 1500000,
     costMult: 1.36,
     priceCap: 4450000,
@@ -1192,16 +1311,16 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.72,
     xpMult: 1.26,
     magicBonus: 0.070,
-    treasureChance: 0.00072,
+    treasureChance: 0.00090,
     barkPitch: 235,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'walk', 'magic'],
     trait: {
       name: 'Colossal Haul',
-      summary: 'Pack Aura: +8% Bone Yield for all pups & 16% chance for a 2.2x Lucky Dig.',
-      packBoneAura: 0.08,
-      luckyDigChance: 0.16,
-      luckyDigMult: 2.2
+      summary: '24% chance for a 2.5x Lucky Dig. Pack Aura: +18% Bone Yield for all pups.',
+      packBoneAura: 0.18,
+      luckyDigChance: 0.24,
+      luckyDigMult: 2.5
     }
   },
   {
@@ -1220,17 +1339,17 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.74,
     xpMult: 1.28,
     magicBonus: 0.074,
-    treasureChance: 0.000765,
+    treasureChance: 0.00099,
     barkPitch: 215,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Ursine Might',
-      summary: 'Pack Aura: +7% Pack Growth & +6% Bone Yield for all pups, 16% chance for a 2.2x Lucky Dig, +1.2% Bone Yield per Dog Level, plus +30% Bone Yield & +18% walk & dig pace in Snow.',
-      packGrowthAura: 0.07,
-      packBoneAura: 0.06,
-      luckyDigChance: 0.16,
-      luckyDigMult: 2.2,
+      summary: 'Pack Aura: +12% Pack Growth & +16% Bone Yield for all pups, 24% chance for a 2.5x Lucky Dig, +1.2% Bone Yield per Dog Level, plus Snow boosts.',
+      packGrowthAura: 0.12,
+      packBoneAura: 0.16,
+      luckyDigChance: 0.24,
+      luckyDigMult: 2.5,
       levelBonusRate: 0.012,
       weatherAffinity: {
         weather: 'snow',
@@ -1245,7 +1364,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Wolfhound',
     tier: 'giant',
     rank: 39,
-    role: 'Tallest shaggy legend in the park, empowering pack magic and relics.',
+    role: 'Tallest shaggy legend in the park with 7x treasure odds, empowering pack magic and relics.',
     cost: 1800000,
     costMult: 1.36,
     priceCap: 4500000,
@@ -1255,15 +1374,15 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.76,
     xpMult: 1.30,
     magicBonus: 0.080,
-    treasureChance: 0.00099,
+    treasureChance: 0.00126,
     barkPitch: 220,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Ancient Legend',
-      summary: 'Pack Aura: +30% Treasure odds, +2% Magic chance & +15% Bonus Offline Magic for all pups, plus 35% chance for +1 extra Magic Bone on regular digs.',
-      packTreasureAura: 0.30,
-      packMagicAura: 0.02,
+      summary: 'Pack Aura: +45% Treasure odds, +3.5% Magic chance & +15% Bonus Offline Magic for all pups, plus 35% chance for +1 extra Magic Bone on regular digs.',
+      packTreasureAura: 0.45,
+      packMagicAura: 0.035,
       extraMagicChance: 0.35,
       offlineMagicBonus: 0.15
     }
@@ -1274,7 +1393,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Komondor',
     tier: 'giant',
     rank: 40,
-    role: 'Iconic corded-coat apex guardian uniting pack wealth, magic, relics, and serene morale.',
+    role: 'Iconic corded-coat apex guardian uniting pack wealth, magic, 7.5x relics, and serene morale.',
     cost: 2200000,
     costMult: 1.36,
     priceCap: 4600000,
@@ -1284,21 +1403,21 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     scalingMult: 1.92,
     xpMult: 1.32,
     magicBonus: 0.085,
-    treasureChance: 0.001035,
+    treasureChance: 0.00135,
     barkPitch: 210,
     sizeClass: 'giant',
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Corded Crown',
-      summary: 'Pack Aura: +12% Bone Yield, +2.5% Magic, +35% Treasure, +6 Cozy Floor, 22% slower Mood decay, +10% Offline earnings & +25% Bonus Offline Magic; 22% chance for 2.5x Lucky Dig & 40% chance for +1 extra Magic Bone on regular digs.',
-      packBoneAura: 0.12,
-      packMagicAura: 0.025,
-      packTreasureAura: 0.35,
+      summary: 'Pack Aura: +22% Bone Yield, +4% Magic, +50% Treasure, +6 Cozy Floor, 22% slower Mood decay, +10% Offline earnings & +25% Bonus Offline Magic; 28% chance for 3x Lucky Dig & 40% chance for +1 extra Magic Bone on regular digs.',
+      packBoneAura: 0.22,
+      packMagicAura: 0.04,
+      packTreasureAura: 0.50,
       cozyFloorAdd: 6,
       moodDecayMult: 0.78,
       offlineBonus: 0.10,
-      luckyDigChance: 0.22,
-      luckyDigMult: 2.5,
+      luckyDigChance: 0.28,
+      luckyDigMult: 3.0,
       extraMagicChance: 0.40,
       offlineMagicBonus: 0.25
     }
