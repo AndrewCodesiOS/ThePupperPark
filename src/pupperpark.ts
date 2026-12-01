@@ -5211,10 +5211,24 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   const pwaSnapshotCoverEl = document.getElementById('pwaSnapshotCover');
   let pwaResumeTimer: number | null = null;
+  let pwaRevealRafId: number | null = null;
+  let pwaRevealDeadline = 0;
+  let pwaRevealStableFrames = 0;
+  let pwaRevealLastKey = '';
+
+  function cancelPendingPwaReveal(): void {
+    if (pwaRevealRafId !== null) {
+      window.cancelAnimationFrame(pwaRevealRafId);
+      pwaRevealRafId = null;
+    }
+    pwaRevealStableFrames = 0;
+    pwaRevealLastKey = '';
+  }
 
   function showPwaSnapshotCover(): void {
     if (!isStandalonePwa || !pwaSnapshotCoverEl) return;
     if (isSplashOverlayOpaque()) return;
+    cancelPendingPwaReveal();
     if (pwaResumeTimer !== null) {
       window.clearTimeout(pwaResumeTimer);
       pwaResumeTimer = null;
@@ -5228,7 +5242,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     void pwaSnapshotCoverEl.offsetHeight;
   }
 
-  function hidePwaSnapshotCover(): void {
+  function finishHidePwaSnapshotCover(): void {
+    cancelPendingPwaReveal();
     const root = document.documentElement;
     if (!root.classList.contains('pwa-backgrounded') && !root.classList.contains('pwa-resuming')) {
       return;
@@ -5246,6 +5261,58 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }, 180);
   }
 
+  function hidePwaSnapshotCover(): void {
+    const root = document.documentElement;
+    if (!root.classList.contains('pwa-backgrounded') && !root.classList.contains('pwa-resuming')) {
+      return;
+    }
+    if (!root.classList.contains('pwa-backgrounded')) {
+      finishHidePwaSnapshotCover();
+      return;
+    }
+    // Hold the dark snapshot cover across the first few animation frames on resume until
+    // iOS/WebKit finishes settling its viewport & canvas box (eliminates transient stretched frames).
+    cancelPendingPwaReveal();
+    pwaRevealDeadline = performance.now() + 420;
+    const waitUntilViewportSettled = (): void => {
+      pwaRevealRafId = null;
+      if (document.hidden || !root.classList.contains('pwa-backgrounded')) {
+        return;
+      }
+      resetPhantomScroll();
+      resize(true);
+      const rect = canvas.getBoundingClientRect();
+      const cw = Math.round(rect.width || 0);
+      const ch = Math.round(rect.height || 0);
+      const winW = Math.round(window.innerWidth || 0);
+      const winH = Math.round(window.innerHeight || 0);
+      const vvScale = window.visualViewport ? window.visualViewport.scale : 1;
+      const vvW = window.visualViewport ? Math.round(window.visualViewport.width) : winW;
+      const key = `${cw}x${ch}|${winW}x${winH}|${vvW}`;
+      const layoutSynced =
+        cw > 0 &&
+        ch > 0 &&
+        Math.abs(cw - viewportW) <= 2 &&
+        Math.abs(ch - viewportH) <= 2 &&
+        Math.abs(cw - winW) <= 4 &&
+        Math.abs(vvScale - 1) <= 0.03;
+
+      if (layoutSynced && key === pwaRevealLastKey) {
+        pwaRevealStableFrames += 1;
+      } else {
+        pwaRevealStableFrames = 0;
+        pwaRevealLastKey = key;
+      }
+
+      if (pwaRevealStableFrames >= 2 || performance.now() >= pwaRevealDeadline) {
+        finishHidePwaSnapshotCover();
+        return;
+      }
+      pwaRevealRafId = window.requestAnimationFrame(waitUntilViewportSettled);
+    };
+    pwaRevealRafId = window.requestAnimationFrame(waitUntilViewportSettled);
+  }
+
   document.addEventListener('visibilitychange', () => {
     const now = Date.now();
     if (document.hidden) {
@@ -5254,6 +5321,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       handleLeaveGame(now);
     } else {
       handleReturnToGame(now);
+      resetPhantomScroll();
+      resize(true);
       hidePwaSnapshotCover();
       scheduleViewportSettle();
     }
@@ -5264,6 +5333,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (e.persisted) {
         handleReturnToGame(Date.now());
       }
+      resetPhantomScroll();
+      resize(true);
       hidePwaSnapshotCover();
       scheduleViewportSettle();
     }
@@ -5271,6 +5342,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   window.addEventListener('focus', () => {
     if (!document.hidden) {
+      resetPhantomScroll();
+      resize(true);
       hidePwaSnapshotCover();
       scheduleViewportSettle();
     }
@@ -8618,16 +8691,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       document.documentElement.style.setProperty('--app-height', desiredAppHeight);
     }
 
-    // Ensure the 2D canvas drawing buffer always covers its actual rendered CSS box
-    // (e.g. when min-height: 100dvh / 100lvh extends taller than window.innerHeight on iOS PWA / Capacitor).
-    const canvasBoxH = Math.ceil(canvas.getBoundingClientRect().height || 0);
-    if (canvasBoxH > height && canvasBoxH - height <= 140) {
+    // Always match the 2D canvas drawing buffer to its actual rendered CSS box (both width & height)
+    // so transient WebKit resume/fold/orientation sizing can never stretch or scrunch the canvas.
+    const canvasRect = canvas.getBoundingClientRect();
+    const canvasBoxW = Math.round(canvasRect.width || 0);
+    const canvasBoxH = Math.ceil(canvasRect.height || 0);
+    if (canvasBoxW >= 240 && Math.abs(canvasBoxW - width) >= 1) {
+      width = canvasBoxW;
+    }
+    if (canvasBoxH >= 240 && canvasBoxH !== height) {
       height = canvasBoxH;
-      visibleHeight = Math.max(visibleHeight, canvasBoxH);
-      desiredAppHeight = `${height}px`;
-      if (lastAppliedAppHeight !== desiredAppHeight) {
-        lastAppliedAppHeight = desiredAppHeight;
-        document.documentElement.style.setProperty('--app-height', desiredAppHeight);
+      visibleHeight = Math.min(height, Math.max(240, Math.round(Math.max(visibleHeight, canvasBoxH))));
+      if (canvasBoxH > parseInt(desiredAppHeight, 10) && canvasBoxH - parseInt(desiredAppHeight, 10) <= 140) {
+        desiredAppHeight = `${height}px`;
+        if (lastAppliedAppHeight !== desiredAppHeight) {
+          lastAppliedAppHeight = desiredAppHeight;
+          document.documentElement.style.setProperty('--app-height', desiredAppHeight);
+        }
       }
     }
 
@@ -8639,7 +8719,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       width === lastViewportW &&
       height === lastViewportH &&
       visibleHeight === lastVisibleH &&
-      dpr === lastDpr
+      dpr === lastDpr &&
+      canvas.width === Math.round(width * dpr) &&
+      canvas.height === Math.round(height * dpr)
     ) {
       return;
     }
@@ -8730,6 +8812,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', scheduleResize);
     window.visualViewport.addEventListener('scroll', scheduleResize);
+  }
+  if (typeof ResizeObserver === 'function') {
+    const canvasResizeObserver = new ResizeObserver(() => {
+      resize();
+    });
+    canvasResizeObserver.observe(canvas);
   }
   resize(true);
   scheduleViewportSettle();
@@ -23410,6 +23498,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const starVis = Math.max(0, Math.min(1, Math.max(baseSky.starMix, twilightWeight * 0.72, auroraWeight * 0.96) * (1 - 0.85 * rainWeight) * (1 - 0.94 * heavyRainWeight) * (1 - 0.55 * snowWeight)));
       const moonVis = Math.max(0, Math.min(1, Math.max(baseSky.moonMix, twilightWeight * 0.78, auroraWeight * 0.85) * (1 - 0.72 * rainWeight) * (1 - 0.88 * heavyRainWeight) * (1 - 0.32 * snowWeight)));
       const sunVis = Math.max(0, Math.min(1, baseSky.sunMix * (1 - 0.72 * rainWeight) * (1 - 0.90 * heavyRainWeight) * (1 - 0.55 * twilightWeight) * (1 - 0.45 * snowWeight) * (1 - 0.95 * auroraWeight)));
+
+      // Guarantee zero aspect-ratio distortion even if WebKit resizes the canvas CSS box between resize events
+      const liveCanvasW = canvas.clientWidth;
+      const liveCanvasH = canvas.clientHeight;
+      if (
+        liveCanvasW >= 240 &&
+        liveCanvasH >= 240 &&
+        (Math.abs(liveCanvasW - viewportW) > 1 || Math.abs(liveCanvasH - viewportH) > 1)
+      ) {
+        resize(true);
+      }
 
       ctx.clearRect(0, 0, viewportW, viewportH);
 

@@ -62,7 +62,8 @@ body {
   min-height: 100dvh;
   margin: 0;
   padding: 0;
-  overflow: visible;
+  overflow-x: hidden;
+  overflow-y: visible;
   overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-user-select: none;
