@@ -1044,7 +1044,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'weatherRain',
     title: 'Make a Splash',
-    desc: 'Unlock Sparkling Water tiles and paint a pond in your park.',
+    desc: 'Unlock Water tiles and paint a pond in your park.',
     target: 1,
     rewardMagic: 40,
     getValue: s => (s.hasWaterPond ? 1 : 0)

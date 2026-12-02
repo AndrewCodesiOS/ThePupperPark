@@ -64,6 +64,7 @@ export interface PrestigeCheckState {
   placedDecorations: Array<{ type: string }>;
   decorInventory: Record<string, number>;
   roster: PrestigeRosterDog[];
+  dogBox?: PrestigeRosterDog[];
   prestigeLevel?: number;
   prestigeBonusTotal?: number;
   bones?: number;
@@ -269,8 +270,9 @@ export function getPrestigePreview(state: PrestigeCheckState): PrestigePreview {
   const hasManorPlaced = Array.isArray(state.placedDecorations)
     && state.placedDecorations.some(d => d && d.type === 'doghouseManor');
 
-  const shinyDogsToKeep = (Array.isArray(state.roster) ? state.roster : [])
-    .filter(d => Boolean(d && d.isShiny))
+  const rosterShinies = (Array.isArray(state.roster) ? state.roster : []).filter(d => Boolean(d && d.isShiny));
+  const boxShinies = (Array.isArray(state.dogBox) ? state.dogBox : []).filter(d => Boolean(d && d.isShiny));
+  const shinyDogsToKeep = [...rosterShinies, ...boxShinies]
     .map(d => ({
       id: d.id,
       name: d.name,
@@ -363,6 +365,7 @@ export interface BuildPrestigedStateDeps<TState extends Record<string, unknown>,
   rebuildNamePool: (usedLowerNames: Set<string>) => string[];
   prevState: TState & PrestigeCheckState & {
     roster: TRoster[];
+    dogBox?: TRoster[];
     totalPrestiges?: number;
     prestigeLevel?: number;
     prestigeBonusTotal?: number;
@@ -380,6 +383,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   deps: BuildPrestigedStateDeps<TState, TRoster>
 ): TState & PrestigeCheckState & {
   roster: TRoster[];
+  dogBox: TRoster[];
   prestigeLevel: number;
   totalPrestiges: number;
   prestigeBonusTotal: number;
@@ -402,16 +406,30 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   const runBonus = calculateRunPrestigeBonus(prevState);
   const nextPrestigeBonusTotal = normalizePrestigeBonus(prevBonusTotal + runBonus.totalRunBonus);
 
-  const carriedShinies = (Array.isArray(prevState.roster) ? prevState.roster : [])
+  const carriedRosterShinies = (Array.isArray(prevState.roster) ? prevState.roster : [])
+    .filter(d => Boolean(d && d.isShiny))
+    .map(d => resetCarriedShinyDog(d) as TRoster);
+  const carriedBoxShinies = (Array.isArray(prevState.dogBox) ? prevState.dogBox : [])
     .filter(d => Boolean(d && d.isShiny))
     .map(d => resetCarriedShinyDog(d) as TRoster);
 
-  const nextRoster: TRoster[] = carriedShinies.length > 0
-    ? carriedShinies
-    : [deps.createStarterPup()];
+  let nextRoster: TRoster[];
+  let nextDogBox: TRoster[];
+  if (carriedRosterShinies.length > 0) {
+    nextRoster = carriedRosterShinies;
+    nextDogBox = carriedBoxShinies.slice(0, 50);
+  } else if (carriedBoxShinies.length > 0) {
+    nextRoster = [carriedBoxShinies[0]];
+    nextDogBox = carriedBoxShinies.slice(1, 51);
+  } else {
+    nextRoster = [deps.createStarterPup()];
+    nextDogBox = [];
+  }
+
+  const carriedShiniesCount = carriedRosterShinies.length + carriedBoxShinies.length;
 
   const usedNames = new Set(
-    nextRoster
+    [...nextRoster, ...nextDogBox]
       .map(d => (typeof d.name === 'string' ? d.name.trim().toLowerCase() : ''))
       .filter(Boolean)
   );
@@ -441,7 +459,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   const prevMaxShiniesCarried = Math.max(0, Math.floor(Number(prevState.maxShiniesCarriedPrestige) || 0));
   const nextTotalPrestigeLegacyMilestones = prevTotalLegacy + runBonus.completedCount;
   const nextBestPrestigeLegacyMilestones = Math.max(prevBestLegacy, runBonus.completedCount);
-  const nextMaxShiniesCarriedPrestige = Math.max(prevMaxShiniesCarried, carriedShinies.length);
+  const nextMaxShiniesCarriedPrestige = Math.max(prevMaxShiniesCarried, carriedShiniesCount);
 
   // Return new state object preserving all permanent unlocks & lifetime records while resetting run state
   return {
@@ -462,8 +480,9 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     runMaxHappinessReached: false,
     boneCapReachedNotified: false,
 
-    // Active pack (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)
+    // Active pack & Dog Box (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)
     roster: nextRoster,
+    dogBox: nextDogBox,
     dogs: nextDogs,
     shinyDogs: nextShinyDogs,
     namePool: deps.rebuildNamePool(usedNames),

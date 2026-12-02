@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { BASE_TREASURE_CHANCE, BREED_BY_KEY } from '../breeds';
+import {
+  BASE_TREASURE_CHANCE,
+  BREED_BY_KEY,
+  BREED_LIST,
+  getBreedPackWeatherAuras,
+  type BreedTier,
+  type BreedWeatherId
+} from '../breeds';
 import {
   PACK_AURA_CAPS,
   buildPackSynergyReport,
@@ -79,8 +86,9 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
 
     const rain = computePackTraitBonuses(roster, makeCtx({ weatherId: 'heavyRain' }));
     expect(rain.packPaceAura).toBeCloseTo(0.20, 4); // Labrador matches heavyRain
-    expect(rain.packBoneAura).toBeCloseTo(0.31, 4); // St. Bernard (0.16) + Newfoundland Rain (0.15)
+    expect(rain.packBoneAura).toBeCloseTo(0.45, 4); // St. Bernard base (0.16) + Newfoundland Rain (0.15) + St. Bernard Rain (0.14)
     expect(rain.packMagicAura).toBeCloseTo(0.03, 4); // Newfoundland Rain
+    expect(rain.packXpAura).toBeCloseTo(0.10, 4); // St. Bernard Rain
 
     const snow = computePackTraitBonuses(roster, makeCtx({ weatherId: 'snow' }));
     expect(snow.packPaceAura).toBeCloseTo(0.20, 4); // Husky (0.10) + Akita (0.10)
@@ -91,26 +99,31 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     const aurora = computePackTraitBonuses(roster, makeCtx({ weatherId: 'aurora' }));
     expect(aurora.packExtraMagicChance).toBeCloseTo(0.12, 4); // Afghan matches aurora
     expect(aurora.packBoneAura).toBeCloseTo(0.28, 4); // St. Bernard (0.16) + Pyrenees (0.12)
-    expect(aurora.packMagicAura).toBeCloseTo(0.03, 4); // Pyrenees Twilight
+    expect(aurora.packMagicAura).toBeCloseTo(0.045, 4); // Pyrenees Twilight (0.03) + Husky Twilight (0.015)
+    expect(aurora.packPaceAura).toBeCloseTo(0.18, 4); // Husky Twilight (0.08) + Akita Twilight (0.10)
+    expect(aurora.packXpAura).toBeCloseTo(0.20, 4); // Husky Twilight (0.08) + Akita Twilight (0.12)
   });
 
   it('activates treat-gated and mood-gated Pack Auras (Frenchie, Malinois, Chow Chow Ecstatic vs 100%)', () => {
     const roster = [{ breed: 'frenchBulldog' }, { breed: 'malinois' }, { breed: 'chowChow' }];
 
-    const base = computePackTraitBonuses(roster, makeCtx({ anyTreatActive: false, moodTier: 'joyful' }));
+    const base = computePackTraitBonuses(
+      roster,
+      makeCtx({ weatherId: 'rain', anyTreatActive: false, moodTier: 'joyful' })
+    );
     expect(base.packBoneAura).toBe(0);
     expect(base.packPaceAura).toBe(0);
 
     const treatsAndEcstatic = computePackTraitBonuses(
       roster,
-      makeCtx({ anyTreatActive: true, moodTier: 'ecstatic', isMaxHappiness: false })
+      makeCtx({ weatherId: 'rain', anyTreatActive: true, moodTier: 'ecstatic', isMaxHappiness: false })
     );
     expect(treatsAndEcstatic.packBoneAura).toBeCloseTo(0.28, 4); // Frenchie 14% + Chow Ecstatic 14%
     expect(treatsAndEcstatic.packPaceAura).toBeCloseTo(0.10, 4); // Malinois 10%
 
     const maxMood = computePackTraitBonuses(
       roster,
-      makeCtx({ anyTreatActive: false, moodTier: 'ecstatic', isMaxHappiness: true })
+      makeCtx({ weatherId: 'rain', anyTreatActive: false, moodTier: 'ecstatic', isMaxHappiness: true })
     );
     expect(maxMood.packBoneAura).toBeCloseTo(0.22, 4); // Chow Chow 100% Max Happiness upgrade
   });
@@ -188,11 +201,98 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(paceRow?.overcapValue).toBeCloseTo(0.10, 4);
     expect(report.overcapCount).toBe(1);
 
-    const chowCond = report.conditionals.find(c => c.breedKey === 'chowChow');
+    const chowCond = report.conditionals.find(
+      c => c.breedKey === 'chowChow' && c.triggerLabel.includes('Ecstatic')
+    );
     const labCond = report.conditionals.find(c => c.breedKey === 'labrador');
     expect(chowCond?.isActive).toBe(true);
     expect(labCond?.isActive).toBe(false);
     expect(report.tips.some(t => t.includes('over its cap'))).toBe(true);
+  });
+
+  it('ensures all 40 breeds carry Pack Aura weather bonuses with 10-per-weather tier balance and dual-weather Snow breeds', () => {
+    expect(BREED_LIST.length).toBe(40);
+    const yearRoundWeathers: BreedWeatherId[] = ['sunny', 'windy', 'rain', 'twilight'];
+    const allTiers: BreedTier[] = ['small', 'working', 'athletic', 'giant'];
+
+    const counts: Record<string, number> = { sunny: 0, windy: 0, rain: 0, twilight: 0, snow: 0 };
+    const tiersByWeather: Record<string, Set<BreedTier>> = {
+      sunny: new Set(),
+      windy: new Set(),
+      rain: new Set(),
+      twilight: new Set()
+    };
+
+    for (const breed of BREED_LIST) {
+      const auras = getBreedPackWeatherAuras(breed.trait);
+      expect(auras.length).toBeGreaterThanOrEqual(1);
+
+      const weathers = auras.map(a => a.weather);
+      const hasSnow = weathers.includes('snow');
+      const yearRoundMatches = weathers.filter(w => yearRoundWeathers.includes(w));
+
+      // Every breed has exactly one year-round weather aura, including Snow specialists
+      expect(yearRoundMatches.length).toBe(1);
+      if (hasSnow) {
+        expect(auras.length).toBe(2);
+      }
+
+      for (const w of weathers) {
+        counts[w] = (counts[w] || 0) + 1;
+        if (tiersByWeather[w]) {
+          tiersByWeather[w].add(breed.tier);
+        }
+      }
+    }
+
+    expect(counts.sunny).toBe(10);
+    expect(counts.windy).toBe(10);
+    expect(counts.rain).toBe(10);
+    expect(counts.twilight).toBe(10);
+    expect(counts.snow).toBe(9);
+
+    for (const w of yearRoundWeathers) {
+      for (const t of allTiers) {
+        expect(tiersByWeather[w].has(t)).toBe(true);
+      }
+    }
+  });
+
+  it('aggregates Dig Speed, Pack Growth, Treasure, and Lucky Dig weather bonuses inside unified Pack Aura and respects caps', () => {
+    const sunnySquad = [
+      { breed: 'golden' }, // +9% base bone; Sunny: +12% bone, +8% lucky dig (2x)
+      { breed: 'malinois' }, // Sunny: +12% pace, +14% dig speed
+      { breed: 'greatDane' }, // +18% base bone; Sunny: +16% bone, +10% growth
+      { breed: 'cockerSpaniel' } // Sunny: +15% treasure, +6% bone
+    ];
+    const sunny = computePackTraitBonuses(sunnySquad, makeCtx({ weatherId: 'sunny' }));
+    expect(sunny.packBoneAura).toBeCloseTo(0.09 + 0.12 + 0.18 + 0.16 + 0.06, 4);
+    expect(sunny.packPaceAura).toBeCloseTo(0.12, 4);
+    expect(sunny.packDigSpeedAura).toBeCloseTo(0.14, 4);
+    expect(sunny.packGrowthAura).toBeCloseTo(0.10, 4);
+    expect(sunny.packTreasureAura).toBeCloseTo(0.15, 4);
+    expect(sunny.packLuckyDigChance).toBeCloseTo(0.08, 4);
+    expect(sunny.packLuckyDigMult).toBe(2.0);
+
+    const report = buildPackSynergyReport(sunnySquad, makeCtx({ weatherId: 'sunny' }));
+    expect(report.rows.find(r => r.id === 'digSpeed')?.activeValue).toBeCloseTo(0.14, 4);
+    expect(report.rows.find(r => r.id === 'growth')?.activeValue).toBeCloseTo(0.10, 4);
+    expect(report.rows.find(r => r.id === 'treasure')?.activeValue).toBeCloseTo(0.15, 4);
+    expect(report.rows.find(r => r.id === 'luckyDig')?.activeValue).toBeCloseTo(0.08, 4);
+
+    // Rain squad in Heavy Rain + cap check
+    const rainSquad = [
+      { breed: 'dachshund' }, // base +10% lucky 1.5x; Rain: +14% digSpeed, +6% lucky 1.5x
+      { breed: 'shepherd' }, // base +10% growth; Rain: +12% growth, +10% xp
+      { breed: 'irishWolfhound' } // base +45% treasure, +3.5% magic; Rain: +30% treasure, +2.5% magic, +6% extraMagic
+    ];
+    const heavyRain = computePackTraitBonuses(rainSquad, makeCtx({ weatherId: 'heavyRain' }));
+    expect(heavyRain.packDigSpeedAura).toBeCloseTo(0.14, 4);
+    expect(heavyRain.packLuckyDigChance).toBeCloseTo(0.16, 4);
+    expect(heavyRain.packGrowthAura).toBeCloseTo(0.22, 4);
+    expect(heavyRain.packTreasureAura).toBeCloseTo(0.75, 4);
+    expect(heavyRain.packMagicAura).toBeCloseTo(0.06, 4);
+    expect(heavyRain.packExtraMagicChance).toBeCloseTo(0.06, 4);
   });
 
   it('splits offline timeline cleanly at 99.5% so 100% Max Happiness aura decays accurately offline', () => {

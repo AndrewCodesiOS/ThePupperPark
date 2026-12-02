@@ -7,7 +7,6 @@
 import {
   BREED_BY_KEY,
   getBreedPackWeatherAuras,
-  getMatchingPackWeatherAura,
   weatherMatchesAffinity,
   type BreedWeatherId
 } from './breeds';
@@ -210,13 +209,20 @@ export function computePackTraitBonuses(
         rottweilerStep = Math.max(rottweilerStep, trait.packRottweilerXpStep);
       }
 
-      const weatherAura = getMatchingPackWeatherAura(trait, ctx.weatherId);
-      if (weatherAura) {
+      for (const weatherAura of getBreedPackWeatherAuras(trait)) {
+        if (!weatherMatchesAffinity(weatherAura.weather, ctx.weatherId)) continue;
         if (weatherAura.paceBonus) packPaceAura += weatherAura.paceBonus;
         if (weatherAura.boneBonus) packBoneAura += weatherAura.boneBonus;
+        if (weatherAura.digSpeedBonus) packDigSpeedAura += weatherAura.digSpeedBonus;
         if (weatherAura.magicAdd) packMagicAura += weatherAura.magicAdd;
         if (weatherAura.xpBonus) packXpAura += weatherAura.xpBonus;
         if (weatherAura.extraMagicChance) packExtraMagicChance += weatherAura.extraMagicChance;
+        if (weatherAura.growthBonus) packGrowthAura += weatherAura.growthBonus;
+        if (weatherAura.treasureBonus) packTreasureAura += weatherAura.treasureBonus;
+        if (weatherAura.luckyDigChance && weatherAura.luckyDigMult && weatherAura.luckyDigMult > 1) {
+          packLuckyDigChance += weatherAura.luckyDigChance;
+          packLuckyDigMult = Math.max(packLuckyDigMult, weatherAura.luckyDigMult);
+        }
       }
     }
   }
@@ -439,6 +445,11 @@ export function buildPackSynergyReport(
         parts.push(`+${formatPctClean(val)}% Pace`);
         if (matched) pushContrib('pace', breedKey, def.shortLabel, count, val, wLabel);
       }
+      if (wa.digSpeedBonus) {
+        const val = wa.digSpeedBonus * count;
+        parts.push(`+${formatPctClean(val)}% Dig Speed`);
+        if (matched) pushContrib('digSpeed', breedKey, def.shortLabel, count, val, wLabel);
+      }
       if (wa.xpBonus) {
         const val = wa.xpBonus * count;
         parts.push(`+${formatPctClean(val)}% Pup XP`);
@@ -453,6 +464,22 @@ export function buildPackSynergyReport(
         const val = wa.extraMagicChance * count;
         parts.push(`+${formatPctClean(val)}% Extra Magic`);
         if (matched) pushContrib('extraMagic', breedKey, def.shortLabel, count, val, wLabel);
+      }
+      if (wa.growthBonus) {
+        const val = wa.growthBonus * count;
+        parts.push(`+${formatPctClean(val)}% Pack Growth`);
+        if (matched) pushContrib('growth', breedKey, def.shortLabel, count, val, wLabel);
+      }
+      if (wa.treasureBonus) {
+        const val = wa.treasureBonus * count;
+        parts.push(`+${formatPctClean(val)}% Treasure`);
+        if (matched) pushContrib('treasure', breedKey, def.shortLabel, count, val, wLabel);
+      }
+      if (wa.luckyDigChance && wa.luckyDigMult && wa.luckyDigMult > 1) {
+        const val = wa.luckyDigChance * count;
+        const multStr = Number.isInteger(wa.luckyDigMult) ? `${wa.luckyDigMult}x` : `${wa.luckyDigMult}x`;
+        parts.push(`+${formatPctClean(val)}% Lucky Dig (${multStr})`);
+        if (matched) pushContrib('luckyDig', breedKey, def.shortLabel, count, val, wLabel);
       }
       if (matched) activeConditionalCount += 1;
       if (parts.length > 0) {

@@ -373,4 +373,32 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(preview.nextBonuses.magicMult).toBeCloseTo(1.33, 6);
     expect(preview.nextBonuses.shinyBoost).toBeCloseTo(1.33, 6);
   });
+
+  it('carries over Shiny dogs stored in Dog Box at Level 1 on Prestige and promotes one if roster has no shinies', () => {
+    const rosterShiny = makeDog({ id: 'r_shiny', name: 'Aurora', isShiny: true, level: 95, isFavorite: true });
+    const boxShiny = makeDog({ id: 'b_shiny', name: 'Comet', isShiny: true, level: 120, isFavorite: true });
+    const boxNormal = makeDog({ id: 'b_norm', name: 'Milo', isShiny: false, level: 80 });
+
+    const bothPrev = makeEndgameState([rosterShiny], { dogBox: [boxShiny, boxNormal] });
+    const bothPreview = getPrestigePreview(bothPrev);
+    expect(bothPreview.shinyDogsToKeep.map(d => d.id)).toEqual(['r_shiny', 'b_shiny']);
+
+    const bothNext = runPrestige(bothPrev) as ReturnType<typeof runPrestige> & { dogBox: PrestigeRosterDog[] };
+    expect(bothNext.roster.map(d => d.id)).toEqual(['r_shiny']);
+    expect(bothNext.dogBox.map(d => d.id)).toEqual(['b_shiny']);
+    expect(bothNext.dogBox[0].level).toBe(1);
+    expect(bothNext.dogBox[0].isFavorite).toBe(true);
+
+    // If only boxed dogs are shiny, promote the first boxed shiny into the active park and keep the rest in Dog Box
+    const boxShiny2 = makeDog({ id: 'b_shiny_2', name: 'Nova', isShiny: true, level: 60 });
+    const boxOnlyPrev = makeEndgameState(
+      [makeDog({ id: 'r_norm', name: 'Biscuit', isShiny: false, level: 90 })],
+      { dogBox: [boxShiny, boxShiny2, boxNormal] }
+    );
+    const boxOnlyNext = runPrestige(boxOnlyPrev) as ReturnType<typeof runPrestige> & { dogBox: PrestigeRosterDog[] };
+    expect(boxOnlyNext.roster.map(d => d.id)).toEqual(['b_shiny']);
+    expect(boxOnlyNext.dogBox.map(d => d.id)).toEqual(['b_shiny_2']);
+    expect(boxOnlyNext.roster[0].level).toBe(1);
+    expect(boxOnlyNext.dogBox[0].level).toBe(1);
+  });
 });

@@ -442,6 +442,28 @@
         <button type="button" id="btnOpenMoodBreakdown" class="mood-popover-link">View Breakdown</button>
       </div>
     </div>
+    <div id="parkScorePopover" class="weather-popover park-score-popover" style="display: none;" role="region" aria-label="Weekly Park Score Breakdown">
+      <div class="weather-popover-head">
+        <strong id="parkScorePopoverTitle"><span data-pp-icon="trophy"></span> Park Score: 0</strong>
+        <span id="parkScorePopoverTier" class="weather-popover-mod">Starter Park</span>
+      </div>
+      <div class="park-score-best-row">
+        <span id="parkScoreBestLabel">Personal Best: 0</span>
+        <span id="parkScoreNewBestBadge" class="park-score-new-best" style="display: none;">NEW BEST!</span>
+      </div>
+      <div id="parkScoreBars" class="park-score-bars"></div>
+      <div class="park-score-week-strip-wrap">
+        <div class="park-score-week-strip-head">
+          <span>3× Daily Check-Ins (2h apart)</span>
+          <span id="parkScoreTodayCheckIn" class="park-score-checkin-meta">Today: 0/3</span>
+        </div>
+        <div id="parkScoreWeekStrip" class="park-score-week-strip"></div>
+      </div>
+      <div class="weather-popover-foot park-score-foot">
+        <span id="parkScoreRewardPreview">Sun Reward: +10 Magic</span>
+        <span id="parkScoreResetCountdown">Resets in --</span>
+      </div>
+    </div>
     <div class="top-center-chips">
       <button type="button" id="moodBadge" class="mood-chip-btn mood-cozy" aria-expanded="false" aria-controls="moodPopover" title="Pack Happiness">
         <span id="moodBadgeIcon" class="hud-chip-icon" data-pp-icon="moodCozy" aria-hidden="true"></span>
@@ -450,6 +472,10 @@
       <button type="button" id="weatherBadge" class="weather-chip-btn" aria-expanded="false" aria-controls="weatherPopover" title="Current park weather">
         <span id="weatherBadgeIcon" class="hud-chip-icon" data-pp-icon="weatherSunny" aria-hidden="true"></span>
         <span id="weatherBadgeText">Sunny | +12% Speed</span>
+      </button>
+      <button type="button" id="parkScoreBadge" class="park-score-chip-btn tier-starter" aria-expanded="false" aria-controls="parkScorePopover" title="Weekly Park Score">
+        <span id="parkScoreBadgeIcon" class="hud-chip-icon" data-pp-icon="trophy" aria-hidden="true"></span>
+        <span id="parkScoreBadgeText">Score 0</span>
       </button>
     </div>
   </div>
@@ -494,28 +520,59 @@
       <div class="modal-body">
         <!-- Roster Tab -->
         <div class="tab-content active" id="tab-roster">
-          <div id="packMoodCard" class="mood-summary-card">
-            <div class="mood-summary-head">
-              <div>
-                <h3 id="rosterParkTitle" class="mood-summary-title">Pack Happiness</h3>
-                <div id="rosterMoodEffects" class="mood-summary-sub">Base cozy mood | Floor 35%</div>
-              </div>
-              <div id="rosterMoodTier" class="mood-summary-value"><span data-pp-icon="moodCozy"></span> Cozy | 35%</div>
-            </div>
-            <div class="mood-meter-track">
-              <div id="rosterMoodCap" class="mood-cap-locked" style="width: 30%;" title="Decorate park to raise Max Happiness"></div>
-              <div id="rosterMoodFill" class="mood-meter-fill" style="width: 35%;"></div>
-              <div id="rosterMoodFloorMark" class="mood-floor-marker" style="left: 35%;" title="Cozy Floor"></div>
-            </div>
-            <div class="mood-pillars-grid">
-              <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+1)</strong></div>
-              <div class="mood-pillar"><span>Treats</span><strong id="moodSourceTreats">Ready (+8 each)</strong></div>
-              <div class="mood-pillar"><span>Toys</span><strong id="moodSourceToys">+0% floor</strong></div>
-              <div class="mood-pillar"><span>Decor</span><strong id="moodSourceDecor">+0% floor</strong></div>
-            </div>
+          <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Roster view sections">
+            <button type="button" class="decor-subtab-btn active" data-roster-subtab="roster-sub-pack" aria-selected="true">
+              Active Pack (<span id="rosterPackTabCount">1/6</span>)
+            </button>
+            <button type="button" class="decor-subtab-btn" data-roster-subtab="roster-sub-box" aria-selected="false">
+              Dog Box (<span id="rosterBoxTabCount">0/50</span>)
+            </button>
           </div>
-          <div id="retireNotice" class="retire-notice" style="display:none;"></div>
-          <div id="rosterListContainer" class="roster-list"></div>
+
+          <div class="decor-subtab-panel active" id="roster-sub-pack">
+            <div id="packMoodCard" class="mood-summary-card">
+              <div class="mood-summary-head">
+                <div>
+                  <h3 id="rosterParkTitle" class="mood-summary-title">Pack Happiness</h3>
+                  <div id="rosterMoodEffects" class="mood-summary-sub">Base cozy mood | Floor 35%</div>
+                </div>
+                <div id="rosterMoodTier" class="mood-summary-value"><span data-pp-icon="moodCozy"></span> Cozy | 35%</div>
+              </div>
+              <div class="mood-meter-track">
+                <div id="rosterMoodCap" class="mood-cap-locked" style="width: 30%;" title="Decorate park to raise Max Happiness"></div>
+                <div id="rosterMoodFill" class="mood-meter-fill" style="width: 35%;"></div>
+                <div id="rosterMoodFloorMark" class="mood-floor-marker" style="left: 35%;" title="Cozy Floor"></div>
+              </div>
+              <div class="mood-pillars-grid">
+                <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+1)</strong></div>
+                <div class="mood-pillar"><span>Treats</span><strong id="moodSourceTreats">Ready (+8 each)</strong></div>
+                <div class="mood-pillar"><span>Toys</span><strong id="moodSourceToys">+0% floor</strong></div>
+                <div class="mood-pillar"><span>Decor</span><strong id="moodSourceDecor">+0% floor</strong></div>
+              </div>
+            </div>
+            <div id="retireNotice" class="retire-notice" style="display:none;"></div>
+            <div id="rosterListContainer" class="roster-list"></div>
+          </div>
+
+          <div class="decor-subtab-panel" id="roster-sub-box">
+            <div class="dog-box-header-card">
+              <div class="dog-box-header-top">
+                <h3 class="dog-box-title">Dog Storage Box</h3>
+                <span id="dogBoxCountBadge" class="dog-box-count-badge">0 / 50 Stored</span>
+              </div>
+              <p class="dog-box-subtitle">Store up to 50 extra pups and swap them into your park anytime to tune output and weather effects. Tap any pup to open its options.</p>
+            </div>
+            <div class="dog-box-sort-bar" id="dogBoxSortBar" role="group" aria-label="Sort dogs in Dog Box">
+              <span class="dog-box-sort-label">Sort:</span>
+              <button type="button" class="dog-box-sort-btn active" data-box-sort="default" aria-pressed="true">Default</button>
+              <button type="button" class="dog-box-sort-btn" data-box-sort="weather" aria-pressed="false">Weather</button>
+              <button type="button" class="dog-box-sort-btn" data-box-sort="level" aria-pressed="false">Level</button>
+              <button type="button" class="dog-box-sort-btn" data-box-sort="breed" aria-pressed="false">Breed</button>
+              <button type="button" class="dog-box-sort-btn" data-box-sort="tier" aria-pressed="false">Tier</button>
+            </div>
+            <div id="dogBoxNotice" class="retire-notice" style="display:none;"></div>
+            <div id="dogBoxGrid" class="dog-box-grid" role="grid" aria-label="Dog storage box slots"></div>
+          </div>
         </div>
 
         <!-- Puppers Tab (40 Breeds with Tier Filters) -->
@@ -1197,7 +1254,7 @@
               <div class="shop-card-lead">
                 <div class="shop-art-thumb" data-pp-shop-art="tileWater" aria-hidden="true"></div>
                 <div class="shop-info">
-                  <h3>Sparkling Water</h3>
+                  <h3>Water</h3>
                   <p>Animated shimmering pond tiles. Pups occasionally go for a refreshing swim for +35% Bone Yield for 45s!</p>
                   <div class="shop-owned" id="statusTileWater">Locked | One-time unlock</div>
                 </div>
@@ -1306,6 +1363,8 @@
             </div>
             <div class="stat-box"><span>Park Prestige</span> <strong id="statPrestigeLevel">★ 0</strong></div>
             <div class="stat-box"><span>Prestige Bonuses</span> <strong id="statPrestigeBonuses">Base (50M Cap)</strong></div>
+            <div class="stat-box"><span>Weekly Park Score</span> <strong id="statWeeklyParkScore">0 / 1,000</strong></div>
+            <div class="stat-box"><span>Highest Park Score</span> <strong id="statHighestParkScore">0 / 1,000</strong></div>
             <div class="stat-box"><span>Start Date</span> <strong id="statStartDate">--</strong></div>
             <div class="stat-box"><span>Total Active Time</span> <strong id="statActiveTime">0s</strong></div>
           </div>
@@ -1585,6 +1644,20 @@
     </div>
   </div>
 
+  <!-- Dog Box Management / Stats / Swap Modal -->
+  <div id="dogManageModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-label="Pup details and actions">
+    <div id="dogManageWindow" class="modal-window dog-manage-window is-menu-view">
+      <div id="dogManageHeader" class="reroll-modal-header dog-manage-header">
+        <div class="dog-manage-head-left">
+          <button type="button" id="btnDogManageBack" class="dog-manage-back-btn" style="display: none;" aria-label="Back">← Back</button>
+          <h2 id="dogManageTitle"></h2>
+        </div>
+        <button type="button" id="btnCloseDogManage" class="close-btn dog-manage-close-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="dogManageBody" class="dog-manage-body"></div>
+    </div>
+  </div>
+
   <!-- Retire Dog Confirmation Modal -->
   <div id="retireConfirmModal" class="modal" style="display: none;">
     <div class="modal-window offline-box" style="max-width: 360px;">
@@ -1656,6 +1729,27 @@
       <p>While you were away, your pack kept digging in the magical park.</p>
       <div id="offlineEarnings" class="offline-highlight"><span class="pp-inline-pair"><span>+0</span><span data-pp-icon="hudBone"></span></span></div>
       <button type="button" id="btnCloseOffline" class="action-btn" style="width:100%;">Claim Bones</button>
+    </div>
+  </div>
+
+  <!-- Weekly Park Score Report Modal (Sunday Reset Reward) -->
+  <div id="weeklyScoreModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="weeklyScoreModalTitle">
+    <div class="modal-window offline-box weekly-score-modal-window">
+      <div class="weekly-score-modal-icon" data-pp-icon="trophy" aria-hidden="true"></div>
+      <h2 id="weeklyScoreModalTitle">Weekly Park Score!</h2>
+      <p id="weeklyScoreModalWeek" class="weekly-score-modal-sub">Last Week's Park Report</p>
+      <div class="weekly-score-hero-card">
+        <div class="weekly-score-hero-num" id="weeklyScoreModalValue">0 / 1,000</div>
+        <div class="weekly-score-hero-meta">
+          <span id="weeklyScoreModalTier" class="weekly-score-tier-pill">Starter Park</span>
+          <span id="weeklyScoreModalNewBest" class="park-score-new-best" style="display: none;">NEW BEST!</span>
+        </div>
+        <div id="weeklyScoreModalStats" class="weekly-score-summary-stats">Avg Mood 0% • 0/7 Check-In Days</div>
+      </div>
+      <div id="weeklyScoreModalReward" class="offline-highlight weekly-score-reward-box">
+        <span class="pp-inline-pair"><span>+10</span><span data-pp-icon="hudMagicBone"></span></span>
+      </div>
+      <button type="button" id="btnClaimWeeklyScore" class="action-btn" style="width:100%;">Claim Weekly Reward</button>
     </div>
   </div>
 

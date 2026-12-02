@@ -34,7 +34,8 @@ export type UiIconId =
   | 'moodCozy'
   | 'moodHappy'
   | 'moodJoyful'
-  | 'moodEcstatic';
+  | 'moodEcstatic'
+  | 'trophy';
 
 const INK = '#261738';
 
@@ -577,6 +578,18 @@ const RAW_ICONS: Record<UiIconId, string> = {
     `<path d="M15.0 9.0L15.7 10.5L17.2 11.1L15.7 11.7L15.0 13.2L14.3 11.7L12.8 11.1L14.3 10.5L15.0 9.0Z" fill="#ffeaa7" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/>` +
     `<path d="M8.6 14.3C9.6 17.0 14.4 17.0 15.4 14.3Z" fill="#ff6b81" stroke="${INK}" stroke-width="1.45" stroke-linejoin="round"/>` +
     `<path d="M19.4 2.4L20.0 4.2L21.8 4.8L20.0 5.4L19.4 7.2L18.8 5.4L17.0 4.8L18.8 4.2L19.4 2.4Z" fill="#ffeaa7"/>` +
+    `</svg>`,
+
+  trophy:
+    `<svg class="pp-icon pp-icon-sq" width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+    `<path d="M7.2 5.4H4.2C4.2 9.0 5.6 11.4 8.2 11.9" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M16.8 5.4H19.8C19.8 9.0 18.4 11.4 15.8 11.9" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M7.2 5.4H4.2C4.2 9.0 5.6 11.4 8.2 11.9" stroke="#f7b731" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M16.8 5.4H19.8C19.8 9.0 18.4 11.4 15.8 11.9" stroke="#f7b731" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M7.2 3.8H16.8V9.8C16.8 12.8 14.7 15.0 12 15.0C9.3 15.0 7.2 12.8 7.2 9.8V3.8Z" fill="#ffe066" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>` +
+    `<path d="M9.4 6.0V9.5C9.4 10.6 9.9 11.6 10.7 12.2" stroke="#fff9db" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>` +
+    `<path d="M10.4 15.0H13.6V17.6H10.4V15.0Z" fill="#f7b731" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<rect x="7.4" y="17.6" width="9.2" height="2.8" rx="1.2" fill="#ffd43b" stroke="${INK}" stroke-width="1.75"/>` +
     `</svg>`
 };
 
