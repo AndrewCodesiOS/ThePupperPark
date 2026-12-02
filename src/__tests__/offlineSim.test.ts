@@ -174,4 +174,161 @@ describe('Chronological Offline Timeline Simulator', () => {
 
     expect(part2.endMood).toBeCloseTo(continuous.endMood, 4);
   });
+
+  it('splits exactly on Happy Snaps +10% Bone Yield expiration', () => {
+    const startMs = new Date(2026, 5, 15, 12, 0, 0, 0).getTime();
+    const snapsUntil = startMs + 6 * 60_000; // 6 minutes left on Happy Snaps
+    const endMs = startMs + 20 * 60_000;
+
+    const res = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs,
+        initialMood: 70,
+        freeSnapsUntil: snapsUntil,
+        getCozyFloorAt: () => 50
+      })
+    );
+
+    const activeSec = res.slices
+      .filter(s => s.freeSnapsActive)
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    const inactiveSec = res.slices
+      .filter(s => !s.freeSnapsActive)
+      .reduce((sum, s) => sum + s.durationSec, 0);
+
+    expect(activeSec).toBeCloseTo(360, 1);
+    expect(inactiveSec).toBeCloseTo(840, 1);
+  });
+
+  it('ramps treat-appetite decay from Satisfied to Hungry (1.5x) to Craving (2.25x & -15% floor)', () => {
+    const startMs = new Date(2026, 5, 15, 12, 0, 0, 0).getTime();
+    const endMs = startMs + 9 * 3_600_000; // 9 hours away from 100% Ecstatic, 50% Cozy Floor
+    const res = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs,
+        initialMood: 100,
+        moodCap: 100,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare: {
+          lastTreatAtMs: startMs,
+          satisfiedMs: 2 * 3_600_000,
+          hungryMs: 6 * 3_600_000,
+          hungryDecayMult: 1.5,
+          cravingDecayMult: 2.25,
+          cravingFloorDrop: 15,
+          minCravingFloor: 20,
+          floorRecoveryPerSec: 0.2
+        }
+      })
+    );
+
+    const satisfiedSec = res.slices
+      .filter(s => s.appetiteState === 'satisfied')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    const hungrySec = res.slices
+      .filter(s => s.appetiteState === 'hungry')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    const cravingSec = res.slices
+      .filter(s => s.appetiteState === 'craving')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+
+    expect(satisfiedSec).toBeCloseTo(2 * 3600, 1);
+    expect(hungrySec).toBeCloseTo(4 * 3600, 1);
+    expect(cravingSec).toBeCloseTo(3 * 3600, 1);
+    // 50% Cozy Floor - 15% Craving drop = 35% effective floor reached before 9h ends
+    expect(res.endMood).toBeCloseTo(35, 3);
+    expect(res.slices.some(s => s.appetiteState === 'craving' && s.effectiveFloor === 35)).toBe(true);
+  });
+
+  it('enforces the 20% minimum happiness floor even when Cozy Floor is 30% and pack is Craving', () => {
+    const startMs = new Date(2026, 5, 15, 12, 0, 0, 0).getTime();
+    const endMs = startMs + 12 * 3_600_000;
+    const res = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs,
+        initialMood: 60,
+        moodCap: 70,
+        ecstaticUnlocked: false,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 30,
+        treatCare: {
+          lastTreatAtMs: startMs,
+          satisfiedMs: 2 * 3_600_000,
+          hungryMs: 6 * 3_600_000,
+          hungryDecayMult: 1.5,
+          cravingDecayMult: 2.25,
+          cravingFloorDrop: 15,
+          minCravingFloor: 20,
+          floorRecoveryPerSec: 0.2
+        }
+      })
+    );
+
+    expect(res.endMood).toBeCloseTo(20, 3);
+  });
+
+  it('keeps pack Satisfied while shop treats run and matches continuous evolution across offline cap splits', () => {
+    const startMs = new Date(2026, 5, 15, 12, 0, 0, 0).getTime();
+    const capMs = startMs + 5 * 3_600_000;
+    const endMs = startMs + 10 * 3_600_000;
+    const treatCareBase = {
+      satisfiedMs: 2 * 3_600_000,
+      hungryMs: 6 * 3_600_000,
+      hungryDecayMult: 1.5,
+      cravingDecayMult: 2.25,
+      cravingFloorDrop: 15,
+      minCravingFloor: 20,
+      floorRecoveryPerSec: 0.2
+    };
+
+    const continuous = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs,
+        initialMood: 85,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        treatRemainingSec: { cup: 0, feast: 3600, bacon: 0, kong: 0, xp: 0 }, // 1h Feast
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: startMs }
+      })
+    );
+
+    const part1 = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs: capMs,
+        initialMood: 85,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        treatRemainingSec: { cup: 0, feast: 3600, bacon: 0, kong: 0, xp: 0 },
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: startMs }
+      })
+    );
+    expect(part1.endLastTreatAtMs).toBeCloseTo(startMs + 3_600_000, 1);
+
+    const part2 = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs: capMs,
+        endMs,
+        initialMood: part1.endMood,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        treatRemainingSec: { cup: 0, feast: 0, bacon: 0, kong: 0, xp: 0 },
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: part1.endLastTreatAtMs }
+      })
+    );
+
+    expect(part2.endMood).toBeCloseTo(continuous.endMood, 4);
+    expect(part2.endLastTreatAtMs).toBeCloseTo(continuous.endLastTreatAtMs, 1);
+  });
 });
+

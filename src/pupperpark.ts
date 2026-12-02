@@ -26,7 +26,12 @@ import {
   getWeatherIdForHour,
   stepSnowCover
 } from './weather';
-import { buildOfflineTimelineSlices } from './offlineSim';
+import {
+  buildOfflineTimelineSlices,
+  getTreatAppetiteInfo,
+  type TreatAppetiteInfo,
+  type TreatAppetiteState
+} from './offlineSim';
 import { computeStereoPan, createAudioEngine } from './audioEngine';
 import { renderTreasureCanvasFrame, startAnimatedTreasureCanvas } from './treasureArt';
 import {
@@ -156,6 +161,7 @@ export type MushroomColorId = 'lavender' | 'rose' | 'mint' | 'gold' | 'crimson' 
 
 export interface StarterPropsState {
   showTree: boolean;
+  showSign?: boolean;
   showMushrooms: [boolean, boolean, boolean, boolean];
 }
 
@@ -340,6 +346,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const WATER_BOWL_POS = { gx: 2.10, gy: 1.46 };
   const GRAND_WATER_BOWL_POS = { gx: 2.10, gy: 1.44 };
   const STARTER_TREE_TILE = { gx: 5, gy: 1 };
+  const STARTER_SIGN_TILE = { gx: 3, gy: 0 };
 
   const DECOR_TYPES: DecorType[] = [
     'flowers',
@@ -612,6 +619,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function createDefaultStarterProps(): StarterPropsState {
     return {
       showTree: true,
+      showSign: true,
       showMushrooms: [true, true, true, true]
     };
   }
@@ -837,20 +845,31 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const HAPPINESS_MAX = 100;
   const HAPPINESS_BASE_CAP = 70; // Starting Max Happiness with 0 decor (smoothly climbs to 100% as you place decorations)
   const HAPPINESS_ECSTATIC_DECOR_REQ = 20; // +20% Decor Floor lifts Max Happiness to 90% and unlocks Ecstatic
-  const HAPPINESS_PASSIVE_PLAY_CAP = 78; // Autonomous toy/slide play lifts pack into Joyful, never passively into Ecstatic
-  const HAPPINESS_MAX_FLOOR = 75;
+  const HAPPINESS_PASSIVE_PLAY_CAP = 65; // Autonomous toy/slide play keeps pack Happy; Joyful (70%+) & Ecstatic (90%+) require care
+  const HAPPINESS_MAX_FLOOR = 50; // Permanent Cozy Floor cap (leaving 50% active care range)
+  const HAPPINESS_MAX_FRESH_TOY_FLOOR = 8; // Fresh Toys add up to +8% temporary Cozy Floor (58% max)
   const HAPPINESS_TREAT_TRICKLE_PER_SEC = 0.12;
-  const HAPPINESS_AWAY_CHECKIN_HOURS = 6; // Lose 1/3 of decayable happiness per 6h away
-  const HAPPINESS_AWAY_FULL_DECAY_HOURS = HAPPINESS_AWAY_CHECKIN_HOURS * 3; // 18h to settle to Cozy Floor
+  const HAPPINESS_AWAY_CHECKIN_HOURS = 3; // Lose 1/3 of decayable happiness per 3h away
+  const HAPPINESS_AWAY_FULL_DECAY_HOURS = HAPPINESS_AWAY_CHECKIN_HOURS * 3; // 9h to settle to Cozy Floor
   const HAPPINESS_LIVE_FULL_DECAY_HOURS = 2; // 2h of idle in-park play to cool below Ecstatic down to Cozy Floor
   const HAPPINESS_ECSTATIC_LIVE_COOL_PER_MIN = 1.2; // Base Ecstatic cooling (~8.3m 100->90, slowed up to 50% by extra decor)
-  const HAPPINESS_ECSTATIC_AWAY_FULL_HOURS = 1.5; // Ecstatic buffer (100->90) cools over ~1.5h away (slowed by decor & traits)
+  const HAPPINESS_ECSTATIC_AWAY_FULL_HOURS = 1; // Ecstatic buffer (100->90) cools over ~1h away (slowed by decor & traits)
+  const TREAT_SATISFIED_LIVE_MS = 30 * 60 * 1000; // 30m satisfied in-park after any treat
+  const TREAT_HUNGRY_LIVE_MS = 2 * 60 * 60 * 1000; // 2h unfed in-park -> Craving Treats
+  const TREAT_SATISFIED_AWAY_MS = 2 * 60 * 60 * 1000; // 2h satisfied away after last treat
+  const TREAT_HUNGRY_AWAY_MS = 6 * 60 * 60 * 1000; // 6h unfed away -> Craving Treats
+  const TREAT_HUNGRY_DECAY_MULT = 1.5; // 1.5x faster happiness decay when Getting Hungry
+  const TREAT_CRAVING_DECAY_MULT = 2.25; // 2.25x faster decay when Craving Treats
+  const TREAT_CRAVING_FLOOR_DROP = 15; // Craving lets mood dip up to 15% below Cozy Floor
+  const HAPPINESS_CRAVING_MIN_FLOOR = 20; // Absolute minimum happiness even when craving treats
+  const HAPPINESS_FLOOR_RECOVERY_PER_SEC = 0.20; // Smoothly warms back toward Cozy Floor after feeding
   const WHISTLE_COOLDOWN_MS = 10 * 1000; // 10-second cooldown between whistle calls
   const WHISTLE_HAPPINESS_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes between Whistle mood boosts
   const PLAY_MOOD_COOLDOWN_MS = 15000; // 15s park-wide cooldown for autonomous toy chase & slide mood bumps
   const PET_HAPPINESS_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes per dog
   const BASE_PET_HAPPINESS_GAIN = 1; // Base Pack Mood per pet (breeds with petMoodBonus traits grant bonus mood)
   const FREE_TREAT_HAPPINESS_GAIN = 5;
+  const FREE_TREAT_BONE_BONUS = 0.10; // +10% Bone Yield for 10m after tossing Happy Snaps
   const FREE_TREAT_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes between free Happy Snaps
 
   const TOY_CONFIG: Record<string, { baseCost: number; costMult: number; priceCap: number }> = {
@@ -1395,6 +1414,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     packHappiness: number;
     lastWhistleBoostAt: number;
     lastFreeTreatAt: number;
+    lastTreatAt: number;
     costs: Record<string, number>;
     breedEconomyVersion: number;
     startDate: number;
@@ -1515,6 +1535,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     packHappiness: HAPPINESS_BASE_FLOOR,
     lastWhistleBoostAt: 0,
     lastFreeTreatAt: 0,
+    lastTreatAt: Date.now(),
     costs: {},
     breedEconomyVersion: BREED_ECONOMY_VERSION,
     startDate: Date.now(),
@@ -2375,7 +2396,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ownedCount,
       floorBonus,
       freshCount,
-      freshFloorBonus: freshCount * FRESH_TOY_COZY_FLOOR_BONUS
+      freshFloorBonus: Math.min(HAPPINESS_MAX_FRESH_TOY_FLOOR, freshCount * FRESH_TOY_COZY_FLOOR_BONUS)
     };
   }
 
@@ -2419,6 +2440,44 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return 0;
   }
 
+  function getLiveTreatAppetiteInfo(nowMs = Date.now()): TreatAppetiteInfo {
+    const hasShopTreat = getActiveTreatTypeCount() > 0;
+    const lastFed = typeof state.lastTreatAt === 'number' && Number.isFinite(state.lastTreatAt) && state.lastTreatAt > 0
+      ? state.lastTreatAt
+      : nowMs;
+    return getTreatAppetiteInfo(nowMs - lastFed, hasShopTreat, {
+      satisfiedMs: TREAT_SATISFIED_LIVE_MS,
+      hungryMs: TREAT_HUNGRY_LIVE_MS,
+      hungryDecayMult: TREAT_HUNGRY_DECAY_MULT,
+      cravingDecayMult: TREAT_CRAVING_DECAY_MULT,
+      cravingFloorDrop: TREAT_CRAVING_FLOOR_DROP
+    });
+  }
+
+  function getEffectiveHappinessFloor(nowMs = Date.now()): number {
+    const cozyFloor = getCozyFloor(nowMs);
+    const appetite = getLiveTreatAppetiteInfo(nowMs);
+    if (appetite.floorDrop <= 0) return cozyFloor;
+    const minFloor = Math.min(cozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
+    return Math.max(minFloor, Math.round((cozyFloor - appetite.floorDrop) * 10) / 10);
+  }
+
+  function formatTimeSinceTreatShort(ms: number): string {
+    const totalMin = Math.max(0, Math.floor(ms / 60000));
+    if (totalMin < 1) return 'just now';
+    if (totalMin < 60) return `${totalMin}m ago`;
+    const hours = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    return mins > 0 ? `${hours}h ${mins}m ago` : `${hours}h ago`;
+  }
+
+  function getActiveFreeSnapsMult(overrideActive?: boolean, nowMs = Date.now()): number {
+    const active = typeof overrideActive === 'boolean'
+      ? overrideActive
+      : getFreeTreatCooldownMs(nowMs) > 0;
+    return active ? 1 + FREE_TREAT_BONE_BONUS : 1;
+  }
+
   function getPackHappinessInfo(moodOverride?: number, cozyFloorOverride?: number): HappinessInfo {
     const cap = getPackHappinessCap();
     const floor = typeof cozyFloorOverride === 'number' && Number.isFinite(cozyFloorOverride)
@@ -2429,7 +2488,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       : typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
         ? state.packHappiness
         : floor;
-    const value = Math.max(floor, Math.min(cap, raw));
+    const minAllowed = typeof moodOverride === 'number' && Number.isFinite(moodOverride)
+      ? Math.min(floor, HAPPINESS_CRAVING_MIN_FLOOR)
+      : Math.min(
+          floor,
+          getEffectiveHappinessFloor(),
+          Number.isFinite(raw) ? Math.max(HAPPINESS_CRAVING_MIN_FLOOR, raw) : floor
+        );
+    const value = Math.max(minAllowed, Math.min(cap, raw));
     const roundedPct = Math.round(value);
 
     if (roundedPct >= 90 && isEcstaticUnlocked()) {
@@ -2505,11 +2571,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function addPackHappiness(delta: number, _announceTierUp = true): void {
-    const floor = getCozyFloor();
+    const effectiveFloor = getEffectiveHappinessFloor();
     const cap = getPackHappinessCap();
-    const prev = Math.max(floor, Math.min(cap, Number(state.packHappiness) || floor));
+    const rawCur = Number(state.packHappiness);
+    const baseCur = Number.isFinite(rawCur) ? rawCur : effectiveFloor;
+    const minFloor = Math.min(effectiveFloor, Math.max(HAPPINESS_CRAVING_MIN_FLOOR, baseCur));
+    const prev = Math.max(minFloor, Math.min(cap, baseCur));
     const prevTier = getHappinessTierIndex(prev);
-    const next = Math.max(floor, Math.min(cap, prev + delta));
+    const next = Math.max(minFloor, Math.min(cap, prev + delta));
     state.packHappiness = next;
 
     if (next >= 70) {
@@ -2537,9 +2606,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const nowMs = Date.now();
     if (nowMs - lastPlayMoodAt < PLAY_MOOD_COOLDOWN_MS) return;
     lastPlayMoodAt = nowMs;
-    const floor = getCozyFloor(nowMs);
+    const effectiveFloor = getEffectiveHappinessFloor(nowMs);
     const playCap = Math.min(HAPPINESS_PASSIVE_PLAY_CAP, getPackHappinessCap());
-    const cur = Math.max(floor, Number(state.packHappiness) || floor);
+    const rawCur = Number(state.packHappiness);
+    const cur = Number.isFinite(rawCur)
+      ? Math.max(Math.min(effectiveFloor, HAPPINESS_CRAVING_MIN_FLOOR), rawCur)
+      : effectiveFloor;
     if (cur >= playCap) return;
     const gain = Math.min(baseAmount + traitBonus, playCap - cur);
     if (gain > 0) {
@@ -2611,6 +2683,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       baconActive: false,
       kongActive: false,
       xpTreatActive: false,
+      freeSnapsActive: false,
       digPowerOverride: Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, Number(state.digPower) || BASE_DIG_POWER)),
       speedMultOverride: Math.max(BASE_SPEED_MULTIPLIER, Math.min(MAX_SPEED_MULTIPLIER, Number(state.speedMultiplier) || BASE_SPEED_MULTIPLIER))
     }).bonesPerMin);
@@ -3301,6 +3374,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     baconActive?: boolean;
     kongActive?: boolean;
     xpTreatActive?: boolean;
+    freeSnapsActive?: boolean;
     anyTreatActive?: boolean;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
@@ -3310,6 +3384,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const dugSum = getPackGrowthBonus();
     const { boneMult, workBonus } = getPerkMultipliers();
     const treatDigMult = getActiveFeastAndBaconMult(overrides?.feastActive, overrides?.baconActive);
+    const freeSnapsMult = getActiveFreeSnapsMult(overrides?.freeSnapsActive);
     const decorMult = getDecorBonuses().payoutMult;
     const moodInfo = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride);
     const moodBoneMult = moodInfo.boneMult;
@@ -3333,7 +3408,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? overrides.speedMultOverride
       : getEffectiveSpeedMultiplier();
     const prestigeBoneMult = getPrestigeBoneMult(getCurrentPrestigeBonus());
-    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * workBonus * boneMult * decorMult * moodBoneMult * weatherBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
+    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * freeSnapsMult * workBonus * boneMult * decorMult * moodBoneMult * weatherBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
   }
 
   function getAverageBonesPerDig(overrides?: { digPowerOverride?: number; speedMultOverride?: number }): number {
@@ -3353,6 +3428,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     baconActive?: boolean;
     kongActive?: boolean;
     xpTreatActive?: boolean;
+    freeSnapsActive?: boolean;
     digPowerOverride?: number;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
@@ -3390,6 +3466,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       baconActive: overrides?.baconActive,
       kongActive,
       xpTreatActive,
+      freeSnapsActive: overrides?.freeSnapsActive,
       anyTreatActive,
       speedMultOverride: overrides?.speedMultOverride,
       weatherOverride: weather,
@@ -3776,15 +3853,34 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         xp: Math.max(0, Number(state.xpTreatTimer) || 0)
       };
 
+      const origFreeSnapsUntil =
+        typeof state.lastFreeTreatAt === 'number' && Number.isFinite(state.lastFreeTreatAt) && state.lastFreeTreatAt > 0
+          ? state.lastFreeTreatAt + FREE_TREAT_COOLDOWN_MS
+          : 0;
+      const origLastTreatAt =
+        typeof state.lastTreatAt === 'number' && Number.isFinite(state.lastTreatAt) && state.lastTreatAt > 0
+          ? state.lastTreatAt
+          : prevSaveTime;
+
       const packTraits = getPackTraitBonuses();
       const startCozyFloor = getCozyFloor(prevSaveTime);
       const moodCap = getPackHappinessCap();
+      const startMinFloor = Math.min(startCozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
       const currentMood = typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
-        ? Math.max(startCozyFloor, Math.min(moodCap, state.packHappiness))
+        ? Math.max(startMinFloor, Math.min(moodCap, state.packHappiness))
         : startCozyFloor;
 
-      // Build exact chronological timeline slices across weather changes, treat timers, Fresh Toys & mood tier crossings
+      // Build exact chronological timeline slices across weather changes, treat timers, Happy Snaps, Fresh Toys & appetite care
       const awayDecorDecayMult = getDecorBonuses().awayMoodDecayMult;
+      const baseAwayTreatCare = {
+        satisfiedMs: TREAT_SATISFIED_AWAY_MS,
+        hungryMs: TREAT_HUNGRY_AWAY_MS,
+        hungryDecayMult: TREAT_HUNGRY_DECAY_MULT,
+        cravingDecayMult: TREAT_CRAVING_DECAY_MULT,
+        cravingFloorDrop: TREAT_CRAVING_FLOOR_DROP,
+        minCravingFloor: HAPPINESS_CRAVING_MIN_FLOOR,
+        floorRecoveryPerSec: HAPPINESS_FLOOR_RECOVERY_PER_SEC
+      };
       const timeline = buildOfflineTimelineSlices({
         startMs: prevSaveTime,
         endMs: awayEndMs,
@@ -3797,10 +3893,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
         treatTricklePerSec: HAPPINESS_TREAT_TRICKLE_PER_SEC,
         treatRemainingSec: origTreatRemainingSec,
+        freeSnapsUntil: origFreeSnapsUntil,
         freshBallUntil: origFreshBallUntil,
         freshFrisbeeUntil: origFreshFrisbeeUntil,
         freshDuckUntil: origFreshDuckUntil,
-        getCozyFloorAt: (tsMs) => getCozyFloor(tsMs)
+        getCozyFloorAt: (tsMs) => getCozyFloor(tsMs),
+        treatCare: {
+          ...baseAwayTreatCare,
+          lastTreatAtMs: origLastTreatAt
+        }
       });
 
       let totalEarnedBones = 0;
@@ -3856,6 +3957,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           baconActive: slice.baconActive,
           kongActive: slice.kongActive,
           xpTreatActive: slice.xpTreatActive,
+          freeSnapsActive: slice.freeSnapsActive,
           digPowerOverride: segDigPower,
           speedMultOverride: segSpeedMult,
           weatherOverride: segWeather,
@@ -3928,8 +4030,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
-      // If away longer than the offline reward cap, finish evolving Pack Mood up to `now`
+      // If away longer than the offline reward cap, finish evolving Pack Mood & treat-care clock up to `now`
       let nextMood = timeline.endMood;
+      let finalLastTreatAt = timeline.endLastTreatAtMs;
       if (now > awayEndMs + 1) {
         const postCap = buildOfflineTimelineSlices({
           startMs: awayEndMs,
@@ -3949,15 +4052,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             kong: Math.max(0, origTreatRemainingSec.kong - effectiveSeconds),
             xp: Math.max(0, origTreatRemainingSec.xp - effectiveSeconds)
           },
+          freeSnapsUntil: origFreeSnapsUntil,
           freshBallUntil: origFreshBallUntil,
           freshFrisbeeUntil: origFreshFrisbeeUntil,
           freshDuckUntil: origFreshDuckUntil,
-          getCozyFloorAt: (tsMs) => getCozyFloor(tsMs)
+          getCozyFloorAt: (tsMs) => getCozyFloor(tsMs),
+          treatCare: {
+            ...baseAwayTreatCare,
+            lastTreatAtMs: timeline.endLastTreatAtMs
+          }
         });
         nextMood = postCap.endMood;
+        finalLastTreatAt = postCap.endLastTreatAtMs;
       }
 
-      // Commit expired Fresh Toys, decayed treat timers, and final Pack Mood after simulation completes
+      // Commit expired Fresh Toys, decayed treat timers, last-fed timestamp, and final Pack Mood after simulation completes
       if (state.freshBallUntil > 0 && state.freshBallUntil <= now) state.freshBallUntil = 0;
       if (state.freshDuckUntil > 0 && state.freshDuckUntil <= now) state.freshDuckUntil = 0;
       if (state.freshFrisbeeUntil > 0 && state.freshFrisbeeUntil <= now) state.freshFrisbeeUntil = 0;
@@ -3973,8 +4082,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.xpTreatTimer = Math.max(0, origTreatRemainingSec.xp - rawElapsedSeconds);
       if (state.xpTreatTimer === 0) state.xpTreatStacks = 0;
 
+      state.lastTreatAt = finalLastTreatAt;
       const finalCozyFloor = getCozyFloor(now);
-      state.packHappiness = Math.max(finalCozyFloor, Math.min(moodCap, nextMood));
+      const finalMinFloor = Math.min(finalCozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
+      state.packHappiness = Math.max(finalMinFloor, Math.min(moodCap, nextMood));
 
       const estimatedDigs = Math.max(0, Math.floor(totalEstimatedDigs));
       if (estimatedDigs > 0) {
@@ -4158,6 +4269,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const sp = state.starterProps || createDefaultStarterProps();
     if (sp.showTree) {
       occupied.set(`${STARTER_TREE_TILE.gx},${STARTER_TREE_TILE.gy}`, 'Starter Tree');
+    }
+    if (sp.showSign !== false) {
+      occupied.set(`${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`, 'Park Sign');
     }
     mushrooms.forEach((m, idx) => {
       if (sp.showMushrooms[idx] !== false) {
@@ -4507,8 +4621,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           ? state.starterProps as Partial<StarterPropsState>
           : {};
         const rawShrooms = Array.isArray(rawStarterProps.showMushrooms) ? rawStarterProps.showMushrooms : [];
+        const rawSignKey = `${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`;
+        const signTileBlockedByLegacySave =
+          (Array.isArray(state.placedDecorations) &&
+            state.placedDecorations.some(dec =>
+              getDecorFootprint(dec.type, dec.gx, dec.gy).some(
+                t => t.gx === STARTER_SIGN_TILE.gx && t.gy === STARTER_SIGN_TILE.gy
+              )
+            )) ||
+          (state.tileMap && typeof state.tileMap === 'object' && (state.tileMap as Record<string, unknown>)[rawSignKey] === 'water');
+        const resolvedShowSign =
+          typeof rawStarterProps.showSign === 'boolean'
+            ? rawStarterProps.showSign
+            : !signTileBlockedByLegacySave;
         state.starterProps = {
           showTree: rawStarterProps.showTree !== false,
+          showSign: resolvedShowSign,
           showMushrooms: [
             rawShrooms[0] !== false,
             rawShrooms[1] !== false,
@@ -4622,16 +4750,26 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         state.isClearingDecor = false;
         state.isPaintingTiles = false;
         state.activeTileBrush = 'grass';
-        if (typeof parsed.packHappiness !== 'number' || Number.isNaN(parsed.packHappiness)) {
-          state.packHappiness = getCozyFloor();
-        } else {
-          state.packHappiness = Math.max(getCozyFloor(), Math.min(getPackHappinessCap(), parsed.packHappiness));
-        }
         if (typeof state.lastWhistleBoostAt !== 'number' || Number.isNaN(state.lastWhistleBoostAt)) {
           state.lastWhistleBoostAt = 0;
         }
         if (typeof state.lastFreeTreatAt !== 'number' || Number.isNaN(state.lastFreeTreatAt)) {
           state.lastFreeTreatAt = 0;
+        }
+        if (typeof parsed.lastTreatAt !== 'number' || !Number.isFinite(parsed.lastTreatAt) || parsed.lastTreatAt <= 0) {
+          const fallbackSavedAt =
+            typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
+              ? parsed.lastSaveTime
+              : Date.now();
+          state.lastTreatAt = Math.max(state.lastFreeTreatAt || 0, fallbackSavedAt);
+        } else {
+          state.lastTreatAt = parsed.lastTreatAt;
+        }
+        if (typeof parsed.packHappiness !== 'number' || Number.isNaN(parsed.packHappiness)) {
+          state.packHappiness = getCozyFloor();
+        } else {
+          const minLoadedFloor = Math.min(getCozyFloor(), HAPPINESS_CRAVING_MIN_FLOOR);
+          state.packHappiness = Math.max(minLoadedFloor, Math.min(getPackHappinessCap(), parsed.packHappiness));
         }
         if (typeof parsed.startDate !== 'number' || !Number.isFinite(parsed.startDate) || parsed.startDate <= 0) {
           state.startDate = typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
@@ -5129,6 +5267,80 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGameAt(now);
   }
 
+  let parkSignBounce = 0;
+  const parkArrivalBannerEl = document.getElementById('parkArrivalBanner');
+  const parkArrivalTitleEl = document.getElementById('parkArrivalTitle');
+  const parkArrivalMetaEl = document.getElementById('parkArrivalMeta');
+  let parkArrivalDelayTimer: number | null = null;
+  let parkArrivalHideTimer: number | null = null;
+  let pendingParkArrivalBanner = false;
+  let lastParkArrivalShownAt = 0;
+
+  function isArrivalBlockedByModal(): boolean {
+    return (
+      isModalCurrentlyOpen('introModal') ||
+      isModalCurrentlyOpen('offlineModal') ||
+      isModalCurrentlyOpen('helpModal') ||
+      Boolean(activeOfflineModalSummary)
+    );
+  }
+
+  function showParkArrivalBanner(force = false): void {
+    if (!parkArrivalBannerEl) return;
+    if (!force && (document.hidden || isArrivalBlockedByModal())) {
+      pendingParkArrivalBanner = true;
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - lastParkArrivalShownAt < 4000) return;
+    lastParkArrivalShownAt = now;
+    pendingParkArrivalBanner = false;
+
+    if (parkArrivalDelayTimer !== null) {
+      window.clearTimeout(parkArrivalDelayTimer);
+      parkArrivalDelayTimer = null;
+    }
+    if (parkArrivalHideTimer !== null) {
+      window.clearTimeout(parkArrivalHideTimer);
+      parkArrivalHideTimer = null;
+    }
+
+    const parkLabel = getActiveParkName();
+    const weather = getCurrentWeather();
+    const tod = getTimeOfDayInfo();
+    if (parkArrivalTitleEl) parkArrivalTitleEl.textContent = parkLabel;
+    if (parkArrivalMetaEl) parkArrivalMetaEl.textContent = `${weather.name} • ${tod.name}`;
+
+    parkArrivalBannerEl.classList.remove('is-visible', 'is-fading');
+    // Force reflow so rapid re-triggers (e.g. tapping signpost) replay the entrance smoothly
+    void parkArrivalBannerEl.offsetWidth;
+    parkArrivalBannerEl.classList.add('is-visible');
+
+    parkArrivalHideTimer = window.setTimeout(() => {
+      parkArrivalHideTimer = null;
+      parkArrivalBannerEl.classList.remove('is-visible');
+      parkArrivalBannerEl.classList.add('is-fading');
+    }, 2650);
+  }
+
+  function scheduleParkArrivalBanner(delayMs = 450): void {
+    if (!parkArrivalBannerEl) return;
+    if (parkArrivalDelayTimer !== null) {
+      window.clearTimeout(parkArrivalDelayTimer);
+      parkArrivalDelayTimer = null;
+    }
+    parkArrivalDelayTimer = window.setTimeout(() => {
+      parkArrivalDelayTimer = null;
+      showParkArrivalBanner(false);
+    }, Math.max(0, delayMs));
+  }
+
+  function flushPendingArrivalBanner(delayMs = 240): void {
+    if (!pendingParkArrivalBanner) return;
+    if (isArrivalBlockedByModal()) return;
+    scheduleParkArrivalBanner(delayMs);
+  }
+
   function handleReturnToGame(now = Date.now()): void {
     if (!hasLoadedGame || document.hidden || isSettlingAwayProgress) {
       return;
@@ -5154,6 +5366,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
+    const prevSaveMs = Number(state.lastSaveTime) || 0;
+    const awaySeconds = prevSaveMs > 0 ? Math.max(0, (now - prevSaveMs) / 1000) : 0;
+    const isInitialEntry = !hasSettledInitialReturn;
     const settled = settleAwayProgressSinceLastSave(now);
     hasSettledInitialReturn = true;
     if (recordedCheckIn) {
@@ -5161,6 +5376,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (!settled) {
       saveGameAt(now);
+    }
+    if ((isInitialEntry && state.hasSeenIntro) || awaySeconds >= 10) {
+      scheduleParkArrivalBanner(settled ? 260 : 520);
     }
   }
 
@@ -5474,6 +5692,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     activeOfflineModalSummary = null;
     syncRootBackgroundColor();
     flushQueuedAwayProgressIfReady();
+    flushPendingArrivalBanner(220);
   }
 
   document.getElementById('btnCloseOffline')?.addEventListener('click', () => {
@@ -6549,11 +6768,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const banner = document.getElementById('clearDecorBanner');
     const bannerText = document.getElementById('clearDecorBannerText');
     const hasDecor = state.placedDecorations.length > 0;
-    const hasTiles = Object.keys(state.tileMap || {}).length > 0;
     if (bannerText) {
-      bannerText.textContent = (hasDecor || hasTiles)
-        ? 'Tap a highlighted tile to clear decor or custom ground'
-        : 'No placed decor or custom ground tiles to clear';
+      bannerText.textContent = hasDecor
+        ? 'Tap a highlighted decoration to return it to your inventory'
+        : 'No placed decorations to clear';
     }
     if (banner) banner.style.display = 'flex';
     canvas.classList.add('is-clearing-decor');
@@ -6608,49 +6826,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       sfx.collect();
 
       if (bannerText) {
-        const hasTileUnder = Boolean(state.tileMap && state.tileMap[key]);
-        const anyLeft = state.placedDecorations.length > 0 || Object.keys(state.tileMap || {}).length > 0;
-        if (hasTileUnder) {
-          bannerText.textContent = `Returned ${label}! Tap again to clear custom ground.`;
-        } else if (!anyLeft) {
-          bannerText.textContent = 'All decor & custom ground cleared!';
-        } else {
-          bannerText.textContent = `Returned ${label} to inventory! Tap another tile or Done.`;
-        }
-      }
-
-      updateUI();
-      saveGame();
-      return;
-    }
-
-    // 2. Otherwise check if this tile has a custom ground style painted
-    const customTile = state.tileMap?.[key];
-    if (customTile) {
-      delete state.tileMap[key];
-      if (customTile === 'water') {
-        dogs.forEach(d => {
-          if (d.swimTarget && d.swimTarget.tileGx === tx && d.swimTarget.tileGy === ty) {
-            d.cancelSwim();
-          }
-        });
-      }
-      tileRipples.push({
-        gx: tx,
-        gy: ty,
-        age: 0,
-        duration: 0.42,
-        color: '#55efc4'
-      });
-      const tileLabel = TILE_LABELS[customTile] || 'Custom';
-      addFloatingText(tileScreen.x, tileScreen.y - 20 * scale, `Cleared ${tileLabel}`, '#55efc4');
-      sfx.collect();
-
-      if (bannerText) {
-        const anyLeft = state.placedDecorations.length > 0 || Object.keys(state.tileMap || {}).length > 0;
+        const anyLeft = state.placedDecorations.length > 0;
         bannerText.textContent = anyLeft
-          ? `Cleared ${tileLabel} tile! Tap another tile or Done.`
-          : 'All decor & custom ground cleared!';
+          ? `Returned ${label} to inventory! Tap another decoration or Done.`
+          : 'All placed decorations returned to inventory!';
       }
 
       updateUI();
@@ -6658,11 +6837,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
 
-    // 3. Nothing removable on this tile — provide gentle feedback
+    // 2. Nothing removable on this tile — provide gentle feedback (ground tiles are edited on the Ground Tiles tab)
     const sp = state.starterProps || createDefaultStarterProps();
     const isStarterLandmark =
       (tx === DOGHOUSE_TILE.gx && ty === DOGHOUSE_TILE.gy) ||
       (sp.showTree && tx === STARTER_TREE_TILE.gx && ty === STARTER_TREE_TILE.gy) ||
+      (sp.showSign !== false && tx === STARTER_SIGN_TILE.gx && ty === STARTER_SIGN_TILE.gy) ||
       mushrooms.some((m, idx) => sp.showMushrooms[idx] !== false && m.gx === tx && m.gy === ty);
 
     tileRipples.push({
@@ -6674,8 +6854,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
     if (bannerText) {
       bannerText.textContent = isStarterLandmark
-        ? 'Default landmarks can be toggled in the Decor menu'
-        : 'Nothing to clear there — tap a highlighted tile';
+        ? 'Default park landmarks can be toggled in the Decor menu'
+        : 'No placed decor there — tap a highlighted decoration';
     }
     sfx.thud();
   }
@@ -7261,11 +7441,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const clearDecorConfirmModal = document.getElementById('clearDecorConfirmModal');
   function syncClearDecorModalButtons(): void {
     const decorCount = state.placedDecorations.length;
-    const tileCount = Object.keys(state.tileMap || {}).length;
     const singleBtn = document.getElementById('btnStartSingleClear') as HTMLButtonElement | null;
     const allBtn = document.getElementById('btnConfirmClearDecor') as HTMLButtonElement | null;
     if (singleBtn) {
-      singleBtn.disabled = decorCount === 0 && tileCount === 0;
+      singleBtn.disabled = decorCount === 0;
     }
     if (allBtn) {
       allBtn.disabled = decorCount === 0;
@@ -7327,6 +7506,41 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
     sp.showTree = true;
+    invalidateNavCache();
+    nudgeEntitiesOutsideObstacles();
+    showLandmarkToggleNote(null);
+    sfx.gather();
+    updateUI();
+    saveGame();
+  });
+
+  document.getElementById('btnToggleStarterSign')?.addEventListener('click', () => {
+    initAudio();
+    const sp = state.starterProps || createDefaultStarterProps();
+    state.starterProps = sp;
+    if (sp.showSign !== false) {
+      sp.showSign = false;
+      invalidateNavCache();
+      showLandmarkToggleNote(null);
+      sfx.collect();
+      updateUI();
+      saveGame();
+      return;
+    }
+    const occupied = getOccupiedTileMap();
+    const starterSignKey = `${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`;
+    if (occupied.has(starterSignKey)) {
+      sfx.thud();
+      showLandmarkToggleNote('Clear the placed decor on the Park Sign tile before restoring it.');
+      return;
+    }
+    if (state.tileMap[starterSignKey] === 'water') {
+      sfx.thud();
+      showLandmarkToggleNote('Paint the water tile back to grass before restoring the Park Sign.');
+      return;
+    }
+    sp.showSign = true;
+    parkSignBounce = 0.85;
     invalidateNavCache();
     nudgeEntitiesOutsideObstacles();
     showLandmarkToggleNote(null);
@@ -7695,6 +7909,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
   function closeHelpModal(): void {
     if (helpModal) helpModal.style.display = 'none';
+    flushPendingArrivalBanner(240);
   }
   function openIntroModal(): void {
     if (helpModal) helpModal.style.display = 'none';
@@ -7755,7 +7970,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     refreshGoalBadges();
     saveGameAt(Date.now());
     if (openGuideAfter) {
+      pendingParkArrivalBanner = true;
       openHelpModal();
+    } else {
+      scheduleParkArrivalBanner(360);
     }
   }
 
@@ -7816,6 +8034,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     updateUI();
     refreshGoalBadges();
     saveGame();
+    showParkArrivalBanner(true);
   };
 
   document.getElementById('btnSaveParkName')?.addEventListener('click', saveSettingsParkName);
@@ -7934,6 +8153,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       packHappiness: HAPPINESS_BASE_FLOOR,
       lastWhistleBoostAt: 0,
       lastFreeTreatAt: 0,
+      lastTreatAt: resetNow,
       costs: {},
       breedEconomyVersion: BREED_ECONOMY_VERSION,
       startDate: resetNow,
@@ -9541,6 +9761,33 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
+      // Check if player tapped the Wooden Park Signpost for a playful wiggle & arrival banner
+      const spTap = state.starterProps || createDefaultStarterProps();
+      if (spTap.showSign !== false) {
+        const signPos = getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy);
+        const dxSign = (clickX - signPos.x) / scale;
+        const dySign = (clickY - signPos.y) / scale;
+        if (dxSign >= -28 && dxSign <= 28 && dySign >= -42 && dySign <= 8) {
+          parkSignBounce = 1.0;
+          sfx.uiClick();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+            particles.push({
+              x: signPos.x + (Math.random() - 0.5) * 28 * scale,
+              y: signPos.y - (20 + Math.random() * 14) * scale,
+              vx: Math.cos(ang) * (18 + Math.random() * 16),
+              vy: -26 - Math.random() * 22,
+              life: 0.65,
+              maxLife: 0.65,
+              color: i % 2 === 0 ? '#ffeaa7' : '#ffffff',
+              size: 3.2
+            });
+          }
+          showParkArrivalBanner(true);
+          return;
+        }
+      }
+
       if (
         gridPos.gx >= 0 && gridPos.gx < gridSize &&
         gridPos.gy >= 0 && gridPos.gy < gridSize
@@ -9564,7 +9811,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         );
         const naturalMagic = Math.random() < manualMagicChance;
         const cupMult = getActiveCupMult();
-        const tapBones = Math.max(1, Math.round(getEffectiveDigPower() * cupMult * 10) / 10);
+        const freeSnapsMult = getActiveFreeSnapsMult();
+        const tapBones = Math.max(1, Math.round(getEffectiveDigPower() * cupMult * freeSnapsMult * 10) / 10);
 
         dogs.forEach(d => {
           const t = getBreedTrait(d.breed);
@@ -9687,9 +9935,64 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
+  const TOY_CLEAR_MARGIN = 0.72;
+
   function isNearWaterBowl(gx: number, gy: number, minDist = 0.78): boolean {
     const bowlPos = getWaterBowlPos();
     return Math.hypot(gx - bowlPos.gx, gy - bowlPos.gy) < minDist;
+  }
+
+  function isNearParkToy(gx: number, gy: number, minDist = TOY_CLEAR_MARGIN): boolean {
+    if (state.hasTennisBall) {
+      if (
+        Math.hypot(gx - tennisBall.gx, gy - tennisBall.gy) < minDist ||
+        (tennisBall.isRolling && Math.hypot(gx - tennisBall.targetGx, gy - tennisBall.targetGy) < minDist)
+      ) {
+        return true;
+      }
+    }
+    if (state.hasFrisbee) {
+      if (
+        Math.hypot(gx - frisbee.gx, gy - frisbee.gy) < minDist ||
+        (frisbee.isMoving && Math.hypot(gx - frisbee.targetGx, gy - frisbee.targetGy) < minDist)
+      ) {
+        return true;
+      }
+    }
+    if (state.hasDuck) {
+      if (
+        Math.hypot(gx - duck.gx, gy - duck.gy) < minDist ||
+        (duck.isMoved && Math.hypot(gx - duck.targetGx, gy - duck.targetGy) < minDist)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function pushToyClearOfRestingDogs(gx: number, gy: number): { gx: number; gy: number } {
+    const gridSize = getGridSize();
+    let tx = gx;
+    let ty = gy;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < dogs.length; i++) {
+        const d = dogs[i];
+        if (d.state !== 'SLEEP' && d.state !== 'SIT' && d.state !== 'LAY' && d.state !== 'DIG') continue;
+        const minClear = getDogPersonalRadius(d.breed) + 0.36;
+        const dx = tx - d.gx;
+        const dy = ty - d.gy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minClear) {
+          const ang = dist > 1e-4 ? Math.atan2(dy, dx) : (i * 1.7 + 0.4);
+          const candGx = Math.max(0.55, Math.min(gridSize - 0.55, d.gx + Math.cos(ang) * (minClear + 0.08)));
+          const candGy = Math.max(0.55, Math.min(gridSize - 0.55, d.gy + Math.sin(ang) * (minClear + 0.08)));
+          const safe = pushOutsideAllObstacles(candGx, candGy, 0.1);
+          tx = safe.gx;
+          ty = safe.gy;
+        }
+      }
+    }
+    return { gx: tx, gy: ty };
   }
 
   interface ObstacleBounds {
@@ -9818,6 +10121,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         cx: STARTER_TREE_TILE.gx + 0.5,
         cy: STARTER_TREE_TILE.gy + 0.5,
         r: 0.36
+      });
+    }
+    if (sp.showSign !== false) {
+      obstacles.push({
+        kind: 'circle',
+        key: 'starterSign',
+        cx: STARTER_SIGN_TILE.gx + 0.5,
+        cy: STARTER_SIGN_TILE.gy + 0.5,
+        r: 0.30
       });
     }
 
@@ -10954,6 +11266,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         isNightSleepWindow(nowMs) &&
         !isNearSlideZone(this.gx, this.gy) &&
         !isNearWaterBowl(this.gx, this.gy) &&
+        !isNearParkToy(this.gx, this.gy) &&
         !isNearAnyWaterTile(this.gx, this.gy) &&
         !isPointBlockedByObstacle(this.gx, this.gy, 0.04) &&
         !isSpotCrowdedByDog(this.gx, this.gy, this)
@@ -11554,7 +11867,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isNearParkToy(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11575,7 +11888,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isNearParkToy(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11600,7 +11913,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isNearParkToy(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11615,7 +11928,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       this.cancelSlide();
       this.cancelDrink();
       this.cancelSwim();
-      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
+      if (isNearSlideZone(this.gx, this.gy) || isNearWaterBowl(this.gx, this.gy) || isNearParkToy(this.gx, this.gy) || isPointBlockedByObstacle(this.gx, this.gy, 0.04) || isNearAnyWaterTile(this.gx, this.gy) || isSpotCrowdedByDog(this.gx, this.gy, this)) {
         this.pickNewTarget();
         return;
       }
@@ -11816,6 +12129,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const ry = 0.62 + Math.random() * (gridSize - 1.24);
         if (isPointBlockedByObstacle(rx, ry, 0.12)) continue;
         if (isNearWaterBowl(rx, ry, 0.72)) continue;
+        if (isNearParkToy(rx, ry, attempt < 22 ? TOY_CLEAR_MARGIN : 0.50)) continue;
         if (isNearAnyWaterTile(rx, ry, attempt < 20 ? WATER_REST_MARGIN : 0.24)) continue;
         if (Math.hypot(rx - this.gx, ry - this.gy) < 0.55) continue;
 
@@ -11836,13 +12150,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
-      // Guaranteed fallback in densely decorated or heavily water-painted parks: prefer shore-clear dry open cells first
+      // Guaranteed fallback in densely decorated or heavily water-painted parks: prefer shore-clear & toy-clear dry open cells first
       if (!chosen) {
         const reachable = getReachableOpenPositions(this.gx, this.gy).filter(
           p => Math.hypot(p.gx - this.gx, p.gy - this.gy) > 0.35
         );
-        const shoreClearDry = reachable.filter(p => !isNearAnyWaterTile(p.gx, p.gy, WATER_REST_MARGIN) && !isNearWaterBowl(p.gx, p.gy, 0.72));
-        const dryReachable = shoreClearDry.length > 0 ? shoreClearDry : reachable.filter(p => !isWaterTile(p.gx, p.gy));
+        const shoreClearDry = reachable.filter(p => !isNearAnyWaterTile(p.gx, p.gy, WATER_REST_MARGIN) && !isNearWaterBowl(p.gx, p.gy, 0.72) && !isNearParkToy(p.gx, p.gy, TOY_CLEAR_MARGIN));
+        const dryReachable = shoreClearDry.length > 0 ? shoreClearDry : reachable.filter(p => !isWaterTile(p.gx, p.gy) && !isNearParkToy(p.gx, p.gy, 0.50));
         const basePool = dryReachable.length > 0 ? dryReachable : reachable;
         if (basePool.length > 0) {
           const spread = basePool.filter(p =>
@@ -12432,13 +12746,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (this.tryClaimNextTreat()) {
           return;
         }
-        if ((inWaterNow || onFrozenIceNow) && this.timer > 0.35) {
+        if ((inWaterNow || onFrozenIceNow || isNearParkToy(this.gx, this.gy, 0.60)) && this.timer > 0.35) {
           this.timer = 0.35;
         }
         this.timer -= dt * visualPace;
         if (this.timer <= 0) {
           const nowMs = Date.now();
-          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
+          const clearGround = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isNearParkToy(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
 
           // Overnight (9:00 PM - 7:00 AM): flat 50% chance to curl up for up to 2 hours straight
           if (
@@ -12488,9 +12802,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const dy = this.targetGy - this.gy;
         const dist = Math.hypot(dx, dy);
 
-        if (dist < 0.09) {
-          this.gx = this.targetGx;
-          this.gy = this.targetGy;
+        const arriveDist = this.onReachToy ? 0.24 : 0.09;
+        if (dist < arriveDist) {
+          if (!this.onReachToy) {
+            this.gx = this.targetGx;
+            this.gy = this.targetGy;
+          }
           this.clearNavPath();
 
           if (this.onReachSlide) {
@@ -12531,9 +12848,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             return;
           }
 
-          if (!this.digOnArrival || isWaterTile(this.gx, this.gy)) {
+          if (!this.digOnArrival || isWaterTile(this.gx, this.gy) || isNearParkToy(this.gx, this.gy, 0.56)) {
             this.digOnArrival = false;
-            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
+            const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isNearParkToy(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
             const postWalkRoll = Math.random();
             if (clearSpot && postWalkRoll < 0.35) {
               this.enterSit();
@@ -12541,7 +12858,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               this.enterLayDown();
             } else {
               this.state = 'IDLE';
-              this.timer = 1.4 + Math.random() * 1.8;
+              this.timer = isNearParkToy(this.gx, this.gy, 0.60) ? 0.35 : (1.4 + Math.random() * 1.8);
             }
             return;
           }
@@ -12649,7 +12966,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           let avoidY = 0;
           let forwardDamp = 1.0;
           const myRadius = getDogPersonalRadius(this.breed);
-          const approachingReserved = Boolean((this.drinkTarget || this.slideTarget || this.treatTarget) && dist < 0.34);
+          const approachingReserved = Boolean(
+            ((this.drinkTarget || this.slideTarget || this.treatTarget) && dist < 0.34) ||
+            (this.onReachToy && dist < 0.48)
+          );
           let avoidScale = approachingReserved ? 0.32 : 1.0;
           if (this.squeezeTimer > 0) {
             avoidScale *= 0.36;
@@ -16449,6 +16769,288 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     drawDetailedTreeAt(STARTER_TREE_TILE.gx, STARTER_TREE_TILE.gy);
   }
 
+  function splitParkSignLines(name: string): string[] {
+    const clean = name.trim();
+    if (clean.length <= 13 || !clean.includes(' ')) return [clean];
+    const words = clean.split(/\s+/);
+    if (words.length < 2) return [clean];
+    let bestSplit = 1;
+    let bestDiff = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const left = words.slice(0, i).join(' ');
+      const right = words.slice(i).join(' ');
+      const diff = Math.abs(left.length - right.length) + Math.max(left.length, right.length) * 0.25;
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestSplit = i;
+      }
+    }
+    return [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
+  }
+
+  function drawParkSignpost(): void {
+    const pos = getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy);
+    const scale = getScale();
+    const glowStrength = Math.min(
+      1,
+      0.22 +
+        weatherWeights.twilight * 0.88 +
+        weatherWeights.aurora * 0.92 +
+        weatherWeights.rain * 0.38 +
+        weatherWeights.heavyRain * 0.65 +
+        weatherWeights.snow * 0.42
+    );
+    const snowAmount = snowGroundCover;
+    const parkLabel = getActiveParkName();
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // 1. Soft grounded lawn shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3.2, 23, 8.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Cozy base grass blades & two tiny wildflowers flanking the posts
+    ctx.strokeStyle = snowAmount > 0.45 ? '#8fb6c8' : '#3d8b4f';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    const grassTufts = [
+      [-17, 2.5, -20, -2.5],
+      [-15, 2.8, -14, -2.2],
+      [15, 2.6, 14.5, -2.2],
+      [17, 2.4, 20.5, -2.4],
+      [-2, 3.5, -3.5, -0.8],
+      [3, 3.3, 4.8, -0.6]
+    ];
+    grassTufts.forEach(([x0, y0, x1, y1]) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    });
+    const tinyBlooms = [
+      { x: -18.5, y: 1.4, c: '#ffeaa7' },
+      { x: 18.8, y: 1.0, c: '#ffd1dc' }
+    ];
+    tinyBlooms.forEach(b => {
+      ctx.fillStyle = b.c;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f39c12';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Apply playful wiggle/bounce around the base when tapped
+    if (parkSignBounce > 0.001) {
+      const wobble = Math.sin(parkSignBounce * Math.PI * 3.5) * parkSignBounce * 0.095;
+      const lift = Math.sin(parkSignBounce * Math.PI) * 1.6;
+      ctx.translate(0, -lift);
+      ctx.rotate(wobble);
+    }
+
+    // 3. Twin hand-hewn cedar posts
+    const postXs = [-14.5, 14.5];
+    postXs.forEach(px => {
+      // Main cedar post body
+      const postGrad = ctx.createLinearGradient(px - 2.6, 0, px + 2.6, 0);
+      postGrad.addColorStop(0, '#5a3217');
+      postGrad.addColorStop(0.45, '#8a5228');
+      postGrad.addColorStop(1, '#4b2711');
+      ctx.fillStyle = postGrad;
+      ctx.strokeStyle = '#361b0b';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.roundRect(px - 2.6, -34.5, 5.2, 36.8, [2.2, 2.2, 1.2, 1.2]);
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle vertical wood highlight
+      ctx.strokeStyle = 'rgba(255, 224, 178, 0.22)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(px - 0.5, -32.5);
+      ctx.lineTo(px - 0.5, 0.5);
+      ctx.stroke();
+
+      // Post cap finial
+      ctx.fillStyle = '#6f3e1d';
+      ctx.strokeStyle = '#361b0b';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.roundRect(px - 3.3, -36.5, 6.6, 2.8, 1.2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm miniature fairy-lantern bulb perched on each post cap
+      if (glowStrength > 0.15) {
+        const bulbY = -38.1;
+        const halo = ctx.createRadialGradient(px, bulbY, 0.5, px, bulbY, 9.5);
+        halo.addColorStop(0, `rgba(255, 240, 175, ${0.58 * glowStrength})`);
+        halo.addColorStop(0.55, `rgba(255, 206, 108, ${0.22 * glowStrength})`);
+        halo.addColorStop(1, 'rgba(255, 206, 108, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(px, bulbY, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = glowStrength > 0.45 ? '#fff5c4' : '#f7d78c';
+        ctx.strokeStyle = '#6b4218';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.arc(px, bulbY, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+
+    // 4. Main carved wooden signboard
+    const boardW = 48;
+    const boardH = 22.5;
+    const boardX = -boardW / 2;
+    const boardY = -32.2;
+
+    // Outer dark timber frame
+    const frameGrad = ctx.createLinearGradient(0, boardY, 0, boardY + boardH);
+    frameGrad.addColorStop(0, '#9b5e2e');
+    frameGrad.addColorStop(0.55, '#7c4820');
+    frameGrad.addColorStop(1, '#5d3315');
+    ctx.fillStyle = frameGrad;
+    ctx.strokeStyle = '#361b0b';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.roundRect(boardX, boardY, boardW, boardH, 4.2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm cream-caramel inset plaque for crisp park name contrast
+    const insetPad = 2.5;
+    const plaqueGrad = ctx.createLinearGradient(0, boardY + insetPad, 0, boardY + boardH - insetPad);
+    plaqueGrad.addColorStop(0, '#f8e6c1');
+    plaqueGrad.addColorStop(1, '#e8cb97');
+    ctx.fillStyle = plaqueGrad;
+    ctx.strokeStyle = 'rgba(84, 46, 18, 0.55)';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.roundRect(
+      boardX + insetPad,
+      boardY + insetPad,
+      boardW - insetPad * 2,
+      boardH - insetPad * 2,
+      2.6
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle horizontal wood grain line across inset plaque
+    ctx.strokeStyle = 'rgba(138, 86, 38, 0.14)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(boardX + insetPad + 2, boardY + boardH * 0.52);
+    ctx.lineTo(boardX + boardW - insetPad - 2, boardY + boardH * 0.52);
+    ctx.stroke();
+
+    // Four tiny brass corner studs
+    ctx.fillStyle = '#d9a441';
+    const studs = [
+      [boardX + 1.5, boardY + 1.6],
+      [boardX + boardW - 1.5, boardY + 1.6],
+      [boardX + 1.5, boardY + boardH - 1.6],
+      [boardX + boardW - 1.5, boardY + boardH - 1.6]
+    ];
+    studs.forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Tiny carved paw crest centered near the top of the plaque
+    const pawY = boardY + 5.7;
+    ctx.fillStyle = '#8b5324';
+    ctx.beginPath();
+    ctx.ellipse(0, pawY + 0.8, 1.55, 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const toeOffsets = [
+      [-1.7, -0.5],
+      [-0.6, -1.2],
+      [0.6, -1.2],
+      [1.7, -0.5]
+    ];
+    toeOffsets.forEach(([tx, ty]) => {
+      ctx.beginPath();
+      ctx.arc(tx, pawY + ty, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 5. Crisp auto-fitted park name text carved onto the plaque
+    const lines = splitParkSignLines(parkLabel);
+    const maxTextW = boardW - insetPad * 2 - 4.2;
+    let fontSize = lines.length === 1 ? 7.6 : 6.2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const measureMaxLine = (size: number): number => {
+      ctx.font = `800 ${size}px 'Fredoka', 'Nunito', system-ui, sans-serif`;
+      return Math.max(...lines.map(l => ctx.measureText(l).width));
+    };
+    let measuredW = measureMaxLine(fontSize);
+    while (measuredW > maxTextW && fontSize > 4.4) {
+      fontSize -= 0.35;
+      measuredW = measureMaxLine(fontSize);
+    }
+    ctx.font = `800 ${fontSize}px 'Fredoka', 'Nunito', system-ui, sans-serif`;
+
+    // Soft carved bevel highlight + rich dark espresso-wood ink
+    if (lines.length === 1) {
+      const ty = boardY + 14.3;
+      ctx.fillStyle = 'rgba(255, 250, 235, 0.65)';
+      ctx.fillText(lines[0], 0, ty + 0.55, maxTextW);
+      ctx.fillStyle = '#47250e';
+      ctx.fillText(lines[0], 0, ty, maxTextW);
+    } else {
+      const lineGap = Math.max(5.4, fontSize * 1.08);
+      const startY = boardY + 12.1;
+      lines.forEach((line, idx) => {
+        const ty = startY + idx * lineGap;
+        ctx.fillStyle = 'rgba(255, 250, 235, 0.6)';
+        ctx.fillText(line, 0, ty + 0.45, maxTextW);
+        ctx.fillStyle = '#47250e';
+        ctx.fillText(line, 0, ty, maxTextW);
+      });
+    }
+
+    // 6. Soft winter snow cap resting along the top ridge of the signboard
+    if (snowAmount > 0.08) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.95, snowAmount * 1.15);
+      ctx.fillStyle = '#dbeeff';
+      ctx.beginPath();
+      ctx.moveTo(boardX + 1.5, boardY + 0.8);
+      ctx.quadraticCurveTo(boardX + 10, boardY - 2.6, 0, boardY - 1.8);
+      ctx.quadraticCurveTo(boardX + boardW - 10, boardY - 2.8, boardX + boardW - 1.5, boardY + 0.8);
+      ctx.quadraticCurveTo(boardX + boardW - 6, boardY + 2.5, 6, boardY + 1.4);
+      ctx.quadraticCurveTo(-8, boardY + 2.6, boardX + 1.5, boardY + 0.8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(boardX + 2.5, boardY + 0.2);
+      ctx.quadraticCurveTo(boardX + 11, boardY - 2.5, 0, boardY - 1.7);
+      ctx.quadraticCurveTo(boardX + boardW - 11, boardY - 2.6, boardX + boardW - 2.5, boardY + 0.2);
+      ctx.quadraticCurveTo(0, boardY + 0.9, boardX + 2.5, boardY + 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   function drawCustomTree(gx: number, gy: number): void {
     drawDetailedTreeAt(gx, gy);
   }
@@ -19607,6 +20209,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (treatKey === 'feast') {
         state.feastAnimTimer = 1.5;
       }
+      state.lastTreatAt = Date.now();
       addPackHappiness(8);
       state.totalTreatsCount = (Number(state.totalTreatsCount) || 0) + 1;
       recordTreatServedMetrics(treatKey, dogs.length);
@@ -19622,10 +20225,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     initAudio();
     const now = Date.now();
     if (getFreeTreatCooldownMs(now) > 0) return;
+    const prevMood = Math.round(getPackHappinessInfo().value);
+    const moodCap = getPackHappinessCap();
     state.lastFreeTreatAt = now;
-    const prevMood = Math.round(state.packHappiness || getCozyFloor());
+    state.lastTreatAt = now;
     addPackHappiness(FREE_TREAT_HAPPINESS_GAIN);
-    const nextMood = Math.round(state.packHappiness || getCozyFloor());
+    const nextMood = Math.round(getPackHappinessInfo().value);
     const gainedMood = Math.max(0, nextMood - prevMood);
     state.totalTreatsCount = (Number(state.totalTreatsCount) || 0) + 1;
     recordTreatServedMetrics('free', dogs.length);
@@ -19650,7 +20255,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         });
       }
     });
-    const moodText = gainedMood > 0 ? `+${gainedMood} Mood!` : 'Happy Pack!';
+    const hitCap = gainedMood > 0 && gainedMood < FREE_TREAT_HAPPINESS_GAIN && nextMood >= Math.round(moodCap);
+    const moodPrefix = gainedMood > 0
+      ? (hitCap ? `+${gainedMood} Mood (Max!)` : `+${gainedMood} Mood!`)
+      : 'Happy Pack!';
+    const moodText = `${moodPrefix} • +10% Bones (10m)`;
     addFloatingText(viewportW / 2, Math.max(110, viewportH * 0.24), moodText, '#ff9ff3', 'center', 'heart');
     updateUI();
     saveGame();
@@ -20089,7 +20698,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (btnTreatFree) btnTreatFree.disabled = freeRemMs > 0;
     const costTreatFreeEl = document.getElementById('costTreatFree');
     if (costTreatFreeEl) {
-      costTreatFreeEl.textContent = freeRemMs > 0 ? formatPetCooldownShort(freeRemMs) : 'Free';
+      costTreatFreeEl.textContent = freeRemMs > 0 ? `Active • ${formatPetCooldownShort(freeRemMs)}` : 'Free';
     }
     const btnTreatKong = document.getElementById('btnTreatKong') as HTMLButtonElement | null;
     if (btnTreatKong) btnTreatKong.disabled = state.bones < getTreatCost('treatKong', baseBpm) || isTreatAtMaxDuration('kong');
@@ -20136,6 +20745,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const activeBuffsBar = document.getElementById('activeBuffsBar');
     if (activeBuffsBar) {
       const chips: string[] = [];
+      const freeRemMs = getFreeTreatCooldownMs(nowMs);
+      if (freeRemMs > 0) chips.push(`Snaps +10% Bones | ${formatPetCooldownShort(freeRemMs)}`);
       if (state.pupCupTimer > 0) chips.push(`Cup 1.35x | ${Math.ceil(state.pupCupTimer)}s`);
       if (state.xpTreatTimer > 0) chips.push(`2x XP | ${Math.ceil(state.xpTreatTimer)}s`);
       if (state.kongTimer > 0) chips.push(`${magicInlineHtml('+1')} Bonus | ${Math.ceil(state.kongTimer)}s`);
@@ -20632,6 +21243,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (stateSpan) stateSpan.textContent = shown ? 'Shown' : 'Hidden';
     };
     syncLandmarkBtn('btnToggleStarterTree', sp.showTree !== false);
+    syncLandmarkBtn('btnToggleStarterSign', sp.showSign !== false);
     mushrooms.forEach((_, idx) => {
       syncLandmarkBtn(`btnToggleMushroom${idx}`, sp.showMushrooms[idx] !== false);
     });
@@ -21370,8 +21982,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (statParkNameEl) {
       statParkNameEl.textContent = getActiveParkName();
     }
+    const activeParkTitle = getActiveParkName();
+    const desiredDocTitle = activeParkTitle === 'PupperPark' ? 'PupperPark' : `${activeParkTitle} • PupperPark`;
+    if (document.title !== desiredDocTitle) {
+      document.title = desiredDocTitle;
+    }
     if (settingsParkNameInput && document.activeElement !== settingsParkNameInput) {
-      settingsParkNameInput.value = getActiveParkName();
+      settingsParkNameInput.value = activeParkTitle;
     }
 
     const rosterTierEl = document.getElementById('rosterMoodTier');
@@ -21430,10 +22047,39 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
     }
 
+    const appetite = getLiveTreatAppetiteInfo(nowMs);
+    const effectiveFloorPct = Math.round(getEffectiveHappinessFloor(nowMs));
+    const freeRemMs = getFreeTreatCooldownMs(nowMs);
+
+    const popAppetiteEl = document.getElementById('moodPopoverAppetite');
+    if (popAppetiteEl) {
+      popAppetiteEl.classList.remove('is-satisfied', 'is-hungry', 'is-craving');
+      if (activeTreats > 0) {
+        popAppetiteEl.classList.add('is-satisfied');
+        popAppetiteEl.textContent = `Appetite: Well-Fed (${activeTreats} treat${activeTreats > 1 ? 's' : ''} active)`;
+      } else if (freeRemMs > 0) {
+        popAppetiteEl.classList.add('is-satisfied');
+        popAppetiteEl.textContent = `Well-Fed • Happy Snaps +10% Bones (${formatPetCooldownShort(freeRemMs)})`;
+      } else if (appetite.state === 'craving') {
+        popAppetiteEl.classList.add('is-craving');
+        popAppetiteEl.textContent = `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give Snaps or a treat!`;
+      } else if (appetite.state === 'hungry') {
+        popAppetiteEl.classList.add('is-hungry');
+        popAppetiteEl.textContent = `Getting Hungry (1.5x decay • fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
+      } else {
+        popAppetiteEl.classList.add('is-satisfied');
+        popAppetiteEl.textContent = `Appetite: Well-Fed (fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
+      }
+    }
+
     if (popFloorLabelEl) {
-      popFloorLabelEl.textContent = toyInfo.freshFloorBonus > 0
-        ? `Cozy floor: ${floorPct}% (+${toyInfo.freshFloorBonus}% Fresh)`
-        : `Cozy floor: ${floorPct}%`;
+      if (appetite.state === 'craving' && effectiveFloorPct < floorPct) {
+        popFloorLabelEl.textContent = `Cozy floor: ${floorPct}% (${effectiveFloorPct}% craving)`;
+      } else {
+        popFloorLabelEl.textContent = toyInfo.freshFloorBonus > 0
+          ? `Cozy floor: ${floorPct}% (+${toyInfo.freshFloorBonus}% Fresh)`
+          : `Cozy floor: ${floorPct}%`;
+      }
     }
 
     const totalPups = state.roster.length;
@@ -21462,13 +22108,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     const treatSourceEl = document.getElementById('moodSourceTreats');
     if (treatSourceEl) {
-      const freeRemMs = getFreeTreatCooldownMs(nowMs);
       if (activeTreats > 0) {
-        treatSourceEl.textContent = `${activeTreats} active`;
-      } else if (freeRemMs <= 0) {
-        treatSourceEl.textContent = 'Happy Snaps Ready';
+        treatSourceEl.textContent = `${activeTreats} active (Fed)`;
+      } else if (freeRemMs > 0) {
+        treatSourceEl.textContent = `Snaps +10% (${formatPetCooldownShort(freeRemMs)})`;
+      } else if (appetite.state === 'craving') {
+        treatSourceEl.textContent = 'Craving! Snaps Ready';
+      } else if (appetite.state === 'hungry') {
+        treatSourceEl.textContent = 'Hungry • Snaps Ready';
       } else {
-        treatSourceEl.textContent = `Snaps ${formatPetCooldownShort(freeRemMs)}`;
+        treatSourceEl.textContent = 'Happy Snaps Ready';
       }
     }
     const toySourceEl = document.getElementById('moodSourceToys');
@@ -21734,6 +22383,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let lastMoodUiRefresh = 0;
   let lastFreshToyTickSec = 0;
   let lastFreeTreatTickSec = -1;
+  let lastLiveAppetiteState: TreatAppetiteState | null = null;
   let lastWhistleCooldownTickSec = -1;
 
   function loop(now: number): void {
@@ -21892,11 +22542,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const freeSec = Math.floor(freshNowMs / 1000);
         if (freeSec !== lastFreeTreatTickSec) {
           lastFreeTreatTickSec = freeSec;
-          refreshTreatButtonStates(freshNowMs);
+          refreshTreatButtonTimers(freshNowMs);
+          refreshMoodHUD();
         }
       } else if (lastFreeTreatTickSec !== -1) {
         lastFreeTreatTickSec = -1;
-        refreshTreatButtonStates(freshNowMs);
+        updateUI();
       }
 
       const whistleRemMs = getWhistleCooldownMs(freshNowMs);
@@ -21913,41 +22564,55 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       if (state.feastAnimTimer > 0) state.feastAnimTimer = Math.max(0, state.feastAnimTimer - dt);
 
-      // Update Pack Happiness gentle trickle (treats) or cooldown (Ecstatic active cooling / gentle below 90%)
-      const prevMoodRounded = Math.round(state.packHappiness || getCozyFloor());
-      const prevMoodTier = getPackHappinessInfo().tier;
+      // Update Pack Happiness trickle (active shop treats), appetite care decay, or smooth floor recovery
+      const prevMoodInfo = getPackHappinessInfo();
+      const prevMoodRounded = prevMoodInfo.roundedPct;
+      const prevMoodTier = prevMoodInfo.tier;
       const activeTreats = getActiveTreatTypeCount();
       const moodCap = getPackHappinessCap();
+      const currentAppetite = getLiveTreatAppetiteInfo(freshNowMs);
       if (activeTreats > 0) {
+        state.lastTreatAt = freshNowMs;
         const trickle = Math.min(0.45, activeTreats * HAPPINESS_TREAT_TRICKLE_PER_SEC) * dt;
         addPackHappiness(trickle, true);
       } else {
-        const floor = getCozyFloor();
-        let cur = Number(state.packHappiness) || floor;
+        const cozyFloor = getCozyFloor(freshNowMs);
+        const effectiveFloor = getEffectiveHappinessFloor(freshNowMs);
+        const minBound = Math.min(effectiveFloor, HAPPINESS_CRAVING_MIN_FLOOR);
+        let cur = typeof state.packHappiness === 'number' && Number.isFinite(state.packHappiness)
+          ? state.packHappiness
+          : cozyFloor;
         if (cur > moodCap) {
           cur = moodCap;
         }
-        if (cur >= 90) {
-          // Ecstatic zone requires active care; extra decor & Samoyed/Pyrenees traits slow cooling
+        if (cur < effectiveFloor) {
+          // Smoothly warm back up toward Cozy Floor once pack is fed again
+          cur = Math.min(effectiveFloor, cur + HAPPINESS_FLOOR_RECOVERY_PER_SEC * dt);
+        } else if (cur >= 90) {
+          // Ecstatic zone requires active care; extra decor & traits slow cooling, hunger speeds it up
           const ecstaticCoolPerSec =
             (HAPPINESS_ECSTATIC_LIVE_COOL_PER_MIN / 60) *
             getEcstaticDecorDecayMult() *
-            getPackTraitBonuses().moodDecayMult;
-          cur = Math.max(floor, cur - ecstaticCoolPerSec * dt);
-        } else if (cur > floor) {
-          // Gentle live-park cooldown below Ecstatic (2h full cool to Cozy Floor)
-          const decayableSpan = Math.max(0, 90 - floor);
-          const liveCoolPerSec = (decayableSpan / (HAPPINESS_LIVE_FULL_DECAY_HOURS * 3600)) * getPackTraitBonuses().moodDecayMult;
-          cur = Math.max(floor, cur - liveCoolPerSec * dt);
-        } else if (cur < floor) {
-          cur = floor;
+            getPackTraitBonuses().moodDecayMult *
+            currentAppetite.decayMult;
+          cur = Math.max(effectiveFloor, cur - ecstaticCoolPerSec * dt);
+        } else if (cur > effectiveFloor) {
+          // Live-park cooldown below Ecstatic, scaled by treat-appetite state
+          const decayableSpan = Math.max(0, 90 - cozyFloor);
+          const liveCoolPerSec =
+            (decayableSpan / (HAPPINESS_LIVE_FULL_DECAY_HOURS * 3600)) *
+            getPackTraitBonuses().moodDecayMult *
+            currentAppetite.decayMult;
+          cur = Math.max(effectiveFloor, cur - liveCoolPerSec * dt);
         }
-        state.packHappiness = Math.max(floor, Math.min(moodCap, cur));
+        state.packHappiness = Math.max(minBound, Math.min(moodCap, cur));
       }
+      const appetiteChanged = lastLiveAppetiteState !== currentAppetite.state;
+      lastLiveAppetiteState = currentAppetite.state;
       const nextMoodInfo = getPackHappinessInfo();
       if (nextMoodInfo.tier !== prevMoodTier) {
         updateUI();
-      } else if (nextMoodInfo.roundedPct !== prevMoodRounded) {
+      } else if (nextMoodInfo.roundedPct !== prevMoodRounded || appetiteChanged) {
         refreshMoodHUD();
       }
 
@@ -22833,7 +23498,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             tennisBall.vx = 0;
             tennisBall.vy = 0;
             tennisBall.isRolling = false;
-            const safeRest = pushOutsideAllObstacles(tennisBall.gx, tennisBall.gy, 0.1);
+            const safeObs = pushOutsideAllObstacles(tennisBall.gx, tennisBall.gy, 0.1);
+            const safeRest = pushToyClearOfRestingDogs(safeObs.gx, safeObs.gy);
             tennisBall.gx = safeRest.gx;
             tennisBall.gy = safeRest.gy;
             tennisBall.targetGx = safeRest.gx;
@@ -23074,7 +23740,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             frisbee.vx = 0;
             frisbee.vy = 0;
             frisbee.isMoving = false;
-            const safeRest = pushOutsideAllObstacles(frisbee.gx, frisbee.gy, 0.1);
+            const safeObs = pushOutsideAllObstacles(frisbee.gx, frisbee.gy, 0.1);
+            const safeRest = pushToyClearOfRestingDogs(safeObs.gx, safeObs.gy);
             frisbee.gx = safeRest.gx;
             frisbee.gy = safeRest.gy;
             frisbee.targetGx = safeRest.gx;
@@ -23293,7 +23960,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             duck.vx = 0;
             duck.vy = 0;
             duck.isMoved = false;
-            const safeRest = pushOutsideAllObstacles(duck.gx, duck.gy, 0.1);
+            const safeObs = pushOutsideAllObstacles(duck.gx, duck.gy, 0.1);
+            const safeRest = pushToyClearOfRestingDogs(safeObs.gx, safeObs.gy);
             duck.gx = safeRest.gx;
             duck.gy = safeRest.gy;
             duck.targetGx = safeRest.gx;
@@ -24113,15 +24781,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         };
 
         ctx.save();
-        // Highlight custom ground tiles (amber) that don't have a placed decoration on top
-        Object.keys(state.tileMap || {}).forEach(key => {
-          if (decorTileKeys.has(key)) return;
-          const [gxStr, gyStr] = key.split(',');
-          const ogx = Number(gxStr);
-          const ogy = Number(gyStr);
-          drawClearHighlight(ogx, ogy, 'rgba(253, 203, 110, 0.22)', 'rgba(255, 234, 167, 0.82)', false);
-        });
-
         // Highlight placed decoration footprints (coral)
         decorTileKeys.forEach(key => {
           const [gxStr, gyStr] = key.split(',');
@@ -24170,6 +24829,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       renderables.push({ sortY: gridToScreen(activeBowlPos.gx, activeBowlPos.gy).y, draw: drawDogWaterBowl });
       if (spRender.showTree !== false) {
         renderables.push({ sortY: getCenteredTilePos(STARTER_TREE_TILE.gx, STARTER_TREE_TILE.gy).y, draw: drawTree });
+      }
+      if (parkSignBounce > 0) {
+        parkSignBounce = Math.max(0, parkSignBounce - dt * 1.9);
+      }
+      if (spRender.showSign !== false) {
+        renderables.push({ sortY: getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy).y, draw: drawParkSignpost });
       }
 
       fountainAnimPhase += dt * 4.2;

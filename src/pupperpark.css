@@ -397,6 +397,98 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   background: rgba(108, 92, 231, 0.42);
 }
 
+.mood-appetite-row {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cfe4d8;
+}
+
+.mood-appetite-row.is-satisfied {
+  background: rgba(85, 239, 196, 0.1);
+  border-color: rgba(85, 239, 196, 0.28);
+  color: #9bf6de;
+}
+
+.mood-appetite-row.is-hungry {
+  background: rgba(253, 203, 110, 0.12);
+  border-color: rgba(253, 203, 110, 0.35);
+  color: #ffe29a;
+}
+
+.mood-appetite-row.is-craving {
+  background: rgba(255, 118, 117, 0.14);
+  border-color: rgba(255, 118, 117, 0.42);
+  color: #ffb3b3;
+}
+
+.park-arrival-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(max(68px, env(safe-area-inset-top) + 58px) + 54px);
+  transform: translate(-50%, 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: min(260px, 76vw);
+  max-width: min(360px, 88vw);
+  padding: 9px 26px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 13, 38, 0) 0%,
+    rgba(16, 13, 38, 0.68) 20%,
+    rgba(16, 13, 38, 0.68) 80%,
+    rgba(16, 13, 38, 0) 100%
+  );
+  pointer-events: none;
+  user-select: none;
+  z-index: 16;
+  opacity: 0;
+  transition: opacity 0.48s ease, transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.park-arrival-banner.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.park-arrival-banner.is-fading {
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.72s ease, transform 0.72s ease;
+}
+
+.park-arrival-rule {
+  width: 78%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 224, 130, 0.72) 50%, transparent 100%);
+}
+
+.park-arrival-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.08rem, 4.2vw, 1.38rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #fff9ec;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(10, 8, 24, 0.85), 0 1px 2px rgba(0, 0, 0, 0.65);
+  line-height: 1.2;
+}
+
+.park-arrival-meta {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 232, 168, 0.9);
+  text-shadow: 0 1px 8px rgba(10, 8, 24, 0.8);
+}
+
 .weather-popover-head {
   display: flex;
   align-items: center;

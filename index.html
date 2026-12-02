@@ -374,7 +374,7 @@
 
   <!-- Single-Item Clear Helper Banner -->
   <div id="clearDecorBanner" class="placement-banner clear-decor-banner" style="display: none;" role="region" aria-label="Single item clear mode">
-    <span id="clearDecorBannerText">Tap a highlighted tile to clear decor or custom ground</span>
+    <span id="clearDecorBannerText">Tap a highlighted decoration to return it to your inventory</span>
     <button type="button" id="btnDoneSingleClear" class="clear-decor-done-btn">Done</button>
   </div>
 
@@ -436,6 +436,7 @@
         <div id="moodPopoverFloor" class="mood-floor-marker" style="left: 30%;" title="Cozy Floor"></div>
       </div>
       <p id="moodPopoverDesc" class="weather-popover-desc">Your park's Max Happiness is 70%. Place Park Decorations to raise the cap to 90%+ and unlock Ecstatic!</p>
+      <div id="moodPopoverAppetite" class="mood-appetite-row is-satisfied">Appetite: Well-Fed</div>
       <div class="weather-popover-foot">
         <span id="moodPopoverFloorLabel">Cozy floor: 30%</span>
         <button type="button" id="btnOpenMoodBreakdown" class="mood-popover-link">View Breakdown</button>
@@ -451,6 +452,14 @@
         <span id="weatherBadgeText">Sunny | +12% Speed</span>
       </button>
     </div>
+  </div>
+
+  <!-- Brief Arrival Park Name Banner (zero permanent clutter; fades in on arrival then disappears) -->
+  <div id="parkArrivalBanner" class="park-arrival-banner" aria-live="polite" aria-hidden="true">
+    <div class="park-arrival-rule"></div>
+    <div id="parkArrivalTitle" class="park-arrival-title">PupperPark</div>
+    <div id="parkArrivalMeta" class="park-arrival-meta">Sunny • Morning</div>
+    <div class="park-arrival-rule"></div>
   </div>
 
   <!-- Bottom Right Mini Bar -->
@@ -566,7 +575,7 @@
             <div class="shop-art-thumb" data-pp-shop-art="treatSnaps" aria-hidden="true"></div>
             <div class="shop-info">
               <h3>Happy Snaps</h3>
-              <p>Free pack snack (10m cooldown) | Grants +5 Pack Happiness to cheer up your pups.</p>
+              <p>Free pack snack (10m cooldown) | +5 Pack Happiness, satisfies treat craving &amp; +10% Bone Yield for 10m.</p>
             </div>
             <button type="button" class="action-btn" id="btnTreatFree">
               <span class="btn-name">Give Snaps</span>
@@ -1055,12 +1064,16 @@
 
             <div class="shop-card shop-card-vertical">
               <div class="shop-info">
-                <h3>Park Landmarks</h3>
-                <p>Hide or restore the starting tree and glowing mushrooms to open tiles for custom decor.</p>
+                <h3>Default Park Landmarks</h3>
+                <p>Hide or restore the starting tree, park sign, and glowing mushrooms.</p>
               </div>
               <div class="landmark-toggle-grid">
                 <button type="button" class="landmark-toggle-btn is-on" id="btnToggleStarterTree">
                   <span class="landmark-toggle-label">Starter Tree</span>
+                  <span class="landmark-toggle-state">Shown</span>
+                </button>
+                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleStarterSign">
+                  <span class="landmark-toggle-label">Park Sign</span>
                   <span class="landmark-toggle-state">Shown</span>
                 </button>
                 <button type="button" class="landmark-toggle-btn is-on" id="btnToggleMushroom0">
@@ -1085,8 +1098,8 @@
 
             <div class="shop-card shop-card-vertical">
               <div class="shop-info">
-                <h3>Clear Park Layout</h3>
-                <p>Remove single decorations or custom ground tiles directly on your park, or clear all placed decorations back to your inventory.</p>
+                <h3>Clear Park Decor</h3>
+                <p>Remove single decorations directly on your park, or return all placed decorations to your inventory.</p>
               </div>
               <button type="button" id="btnClearDecor" class="action-btn" style="width: 100%; min-width: unset; padding: 10px;">
                 <span class="btn-name">Clear Decor</span>
@@ -1347,11 +1360,11 @@
           <div class="shop-card">
             <div class="shop-info">
               <h3>How to Play</h3>
-              <p>View controls for digging, petting pups, spinning, and offline rewards.</p>
+              <p>Learn park controls, pup traits &amp; auras, Pack Happiness, decor, weather, treasures, and away progress.</p>
             </div>
             <button type="button" id="btnOpenHelp" class="action-btn">
               <span class="btn-name">Guide</span>
-              <span class="btn-cost">Controls</span>
+              <span class="btn-cost">Tips &amp; Controls</span>
             </button>
           </div>
 
@@ -1474,14 +1487,15 @@
         <button type="button" id="btnCloseHelp" class="close-btn" aria-label="Close guide">✕</button>
       </div>
       <div class="help-list">
-        <div class="help-row"><strong>Tap Grass</strong><span>Dig extra Bones <span data-pp-icon="bone"></span> or rare Magic Bones <span data-pp-icon="magicBone"></span> yourself.</span></div>
-        <div class="help-row"><strong>Tap a Pup</strong><span>Pet them for floating hearts, a happy hop, bonus XP, and +1 Pack Happiness (once every 20m per dog; cozy breeds grant more).</span></div>
-        <div class="help-row"><strong>Swipe &amp; Pinch</strong><span>Drag left/right to rotate the park; pinch to zoom in or out.</span></div>
-        <div class="help-row"><strong>Call Pack</strong><span>Hold on a tile (1s) or tap Call (10s cooldown) to gather your pups together and grant a periodic Pack Happiness boost.</span></div>
-        <div class="help-row"><strong>Decor &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, weather &amp; Cozy Floor bonuses, and Water tiles let pups swim (or skate when frozen in snow!). Toys boost digs, speed &amp; offline yield.</span></div>
-        <div class="help-row"><strong>Hourly Weather</strong><span>Weather shifts every hour with atmospheric effects, perks, seasonal snowfall, and a rare once-a-week nighttime Aurora boosting Shiny odds (tap the weather badge for details).</span></div>
-        <div class="help-row"><strong>Pack Growth &amp; Levels</strong><span>Every pup's bones dug boost the whole pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% to its own bone yield.</span></div>
-        <div class="help-row"><strong>Pack Happiness</strong><span>Petting, Happy Snaps, treats, and toy play lift your pack toward Happy (50%) and Joyful (70%). Your park starts at 70% Max Happiness — placing Park Decorations raises your Cozy Floor and Max Happiness cap toward 100%, unlocking Ecstatic at 90%+ and slowing Ecstatic cooldown!</span></div>
+        <div class="help-row"><strong>Tap Ground</strong><span>Tap open ground to dig up extra Bones <span data-pp-icon="bone"></span> or rare Magic Bones <span data-pp-icon="magicBone"></span> yourself.</span></div>
+        <div class="help-row"><strong>Tap a Pup</strong><span>Pet a pup for bonus XP and +1 Pack Happiness (once every 20m per pup; cozy breeds grant more).</span></div>
+        <div class="help-row"><strong>Rotate &amp; Zoom</strong><span>Drag left or right to rotate your park, and pinch (or scroll) to zoom in or out.</span></div>
+        <div class="help-row"><strong>Call Pack</strong><span>Press and hold on a tile (1s) or tap Call (10s cooldown) to gather your pups and grant a periodic +3 Pack Happiness boost.</span></div>
+        <div class="help-row"><strong>Pack, Traits &amp; Levels</strong><span>Every pup's total bones dug boost your pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% bone yield (higher for select breeds). Each breed also has unique personal traits or Pack Auras — check Stats → Pack Report to view active bonuses and caps.</span></div>
+        <div class="help-row"><strong>Decor, Ground &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, Pace, Weather &amp; Cozy Floor bonuses. Ground Tiles let you paint your lawn — including Water ponds where pups swim (or ice skate in snow) for +35% Bone Yield for 45s. Toys boost digs, speed, Cozy Floor &amp; away yield.</span></div>
+        <div class="help-row"><strong>Pack Happiness</strong><span>Petting, Happy Snaps (+5 Mood &amp; +10% Bone Yield for 10m), shop treats, and toy play (up to 65%) keep your pack thriving. Decor raises your Cozy Floor (up to 50%, +8% with Fresh Toys) and Max Happiness cap (70% to 100%, unlocking Ecstatic at 90%+). Check in and toss treats regularly—going too long without treats speeds up decay and can dip mood below your Cozy Floor.</span></div>
+        <div class="help-row"><strong>Hourly Weather</strong><span>Weather shifts every hour with atmospheric effects and perks, seasonal snowfall, and a rare once-a-week nighttime Aurora boosting Shiny odds (tap the weather badge for details).</span></div>
+        <div class="help-row"><strong>Treasures &amp; Away Progress</strong><span>Pups uncover rare Treasure relics while digging for permanent upgrades and set bonuses. Your pack also keeps earning Bones, Magic Bones, XP, and Treasures while you're away!</span></div>
       </div>
       <button type="button" id="btnConfirmHelp" class="action-btn" style="width: 100%; padding: 11px;">Got It</button>
     </div>
@@ -1566,11 +1580,11 @@
   <div id="clearDecorConfirmModal" class="modal" style="display: none;">
     <div class="modal-window offline-box" style="max-width: 370px;">
       <h2>Clear Park Decor</h2>
-      <p>Choose to tap single tiles in your park to remove decor or custom ground, or clear all placed decorations back to your inventory.</p>
+      <p>Choose to tap single placed decorations in your park to return them, or clear all placed decorations back to your inventory.</p>
       <div class="clear-decor-choice-stack">
         <button type="button" id="btnStartSingleClear" class="action-btn clear-decor-option-btn clear-decor-option-single">
           <span class="btn-name">Remove Single Items</span>
-          <span class="clear-decor-option-sub">View your park and tap any tile to clear decor or custom ground</span>
+          <span class="clear-decor-option-sub">View your park and tap any placed decoration to return it to your inventory</span>
         </button>
         <button type="button" id="btnConfirmClearDecor" class="action-btn clear-decor-option-btn clear-decor-option-all">
           <span class="btn-name">Clear All Decor</span>

@@ -2,8 +2,9 @@
  * Pure chronological offline timeline and Pack Mood evolution engine for PupperPark.
  * Partitions an away interval [startMs, endMs] at every exact state boundary:
  *   - Hourly weather cycle transitions (Sunny, Windy, Gentle Rain, Heavy Rain, Twilight, Snow, Aurora)
- *   - Active treat expiration timestamps (Pup Cup, Feast, Bacon, Kong, XP Biscuit)
+ *   - Active treat expiration timestamps (Pup Cup, Feast, Bacon, Kong, XP Biscuit, Happy Snaps)
  *   - Fresh Toy expiration timestamps (Tennis Ball, Frisbee, Rubber Duck)
+ *   - Treat-appetite care transitions (Satisfied -> Getting Hungry -> Craving Treats)
  *   - Pack Mood tier threshold crossings (Ecstatic / Joyful / Happy / Cozy)
  *
  * Kept DOM-free and side-effect-free so runtime offline settlement and Vitest
@@ -11,6 +12,29 @@
  */
 
 import { getHourBucket, getWeatherIdForHour, type WeatherId } from './weather';
+
+export type TreatAppetiteState = 'satisfied' | 'hungry' | 'craving';
+
+export interface TreatAppetiteThresholds {
+  satisfiedMs: number;
+  hungryMs: number;
+  hungryDecayMult: number;
+  cravingDecayMult: number;
+  cravingFloorDrop: number;
+}
+
+export interface TreatAppetiteInfo {
+  state: TreatAppetiteState;
+  decayMult: number;
+  floorDrop: number;
+  msSinceTreat: number;
+}
+
+export interface OfflineTreatCareConfig extends TreatAppetiteThresholds {
+  lastTreatAtMs: number;
+  minCravingFloor: number;
+  floorRecoveryPerSec: number;
+}
 
 export interface OfflineTreatRemainingSec {
   cup: number;
@@ -32,10 +56,12 @@ export interface OfflineTimelineInput {
   awayFullDecayHours: number;
   treatTricklePerSec: number;
   treatRemainingSec: OfflineTreatRemainingSec;
+  freeSnapsUntil?: number;
   freshBallUntil: number;
   freshFrisbeeUntil: number;
   freshDuckUntil: number;
   getCozyFloorAt: (tsMs: number) => number;
+  treatCare?: OfflineTreatCareConfig;
 }
 
 export interface OfflineTimelineSlice {
@@ -49,10 +75,13 @@ export interface OfflineTimelineSlice {
   baconActive: boolean;
   kongActive: boolean;
   xpTreatActive: boolean;
+  freeSnapsActive: boolean;
   freshBallActive: boolean;
   freshFrisbeeActive: boolean;
   freshDuckActive: boolean;
   cozyFloor: number;
+  effectiveFloor: number;
+  appetiteState: TreatAppetiteState;
   moodStart: number;
   moodMid: number;
   moodEnd: number;
@@ -61,12 +90,46 @@ export interface OfflineTimelineSlice {
 export interface OfflineTimelineResult {
   slices: OfflineTimelineSlice[];
   endMood: number;
+  endLastTreatAtMs: number;
 }
 
 const EPS_MS = 1;
 const EPS_MOOD = 1e-6;
 const ECSTATIC_ROUND_THRESHOLD = 89.5; // Math.round(v) >= 90 triggers Ecstatic tier
 const MAX_HAPPINESS_ROUND_THRESHOLD = 99.5; // Math.round(v) >= 100 triggers Max Happiness tier
+
+/**
+ * Shared appetite-state classifier used identically by live park care and offline simulation.
+ */
+export function getTreatAppetiteInfo(
+  msSinceTreat: number,
+  hasActiveShopTreat: boolean,
+  thresholds: TreatAppetiteThresholds
+): TreatAppetiteInfo {
+  const safeMs = hasActiveShopTreat ? 0 : Math.max(0, Number.isFinite(msSinceTreat) ? msSinceTreat : 0);
+  if (hasActiveShopTreat || safeMs < thresholds.satisfiedMs) {
+    return {
+      state: 'satisfied',
+      decayMult: 1,
+      floorDrop: 0,
+      msSinceTreat: safeMs
+    };
+  }
+  if (safeMs < thresholds.hungryMs) {
+    return {
+      state: 'hungry',
+      decayMult: Math.max(1, thresholds.hungryDecayMult),
+      floorDrop: 0,
+      msSinceTreat: safeMs
+    };
+  }
+  return {
+    state: 'craving',
+    decayMult: Math.max(1, thresholds.cravingDecayMult),
+    floorDrop: Math.max(0, thresholds.cravingFloorDrop),
+    msSinceTreat: safeMs
+  };
+}
 
 function clampMood(val: number, floor: number, cap: number): number {
   const safeCap = Math.max(0, cap);
@@ -75,18 +138,43 @@ function clampMood(val: number, floor: number, cap: number): number {
   return Math.max(safeFloor, Math.min(safeCap, val));
 }
 
+function resolveEffectiveFloor(
+  cozyFloor: number,
+  moodCap: number,
+  floorDrop: number,
+  minCravingFloor: number
+): number {
+  const safeCap = Math.max(0, moodCap);
+  const safeCozy = Math.max(0, Math.min(safeCap, cozyFloor));
+  if (floorDrop <= 0) return safeCozy;
+  const minFloor = Math.min(safeCozy, Math.max(0, minCravingFloor));
+  return Math.max(minFloor, safeCozy - floorDrop);
+}
+
 /**
  * Build chronological sub-slices across [startMs, endMs] where weather, active treats,
- * Fresh Toy states, Cozy Floor, and Pack Mood tier are each strictly constant within a slice.
+ * Happy Snaps, Fresh Toy states, appetite care state, Cozy Floor, and Pack Mood tier
+ * are each strictly constant within a slice.
  */
 export function buildOfflineTimelineSlices(input: OfflineTimelineInput): OfflineTimelineResult {
   const startMs = Number(input.startMs) || 0;
   const endMs = Number(input.endMs) || startMs;
-  const startFloor = input.getCozyFloorAt(startMs);
-  let curMood = clampMood(input.initialMood, startFloor, input.moodCap);
+  const treatCare = input.treatCare;
+  const initialLastTreatAtMs = treatCare
+    ? (Number.isFinite(treatCare.lastTreatAtMs) && treatCare.lastTreatAtMs > 0 ? treatCare.lastTreatAtMs : startMs)
+    : startMs;
+
+  const startCozyFloor = Math.max(0, Math.min(input.moodCap, input.getCozyFloorAt(startMs)));
+  let curMood = treatCare
+    ? clampMood(
+        input.initialMood,
+        Math.min(startCozyFloor, Math.max(0, treatCare.minCravingFloor)),
+        input.moodCap
+      )
+    : clampMood(input.initialMood, startCozyFloor, input.moodCap);
 
   if (endMs <= startMs + EPS_MS) {
-    return { slices: [], endMood: curMood };
+    return { slices: [], endMood: curMood, endLastTreatAtMs: initialLastTreatAtMs };
   }
 
   const cupUntil = startMs + Math.max(0, Number(input.treatRemainingSec.cup) || 0) * 1000;
@@ -94,6 +182,13 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
   const baconUntil = startMs + Math.max(0, Number(input.treatRemainingSec.bacon) || 0) * 1000;
   const kongUntil = startMs + Math.max(0, Number(input.treatRemainingSec.kong) || 0) * 1000;
   const xpUntil = startMs + Math.max(0, Number(input.treatRemainingSec.xp) || 0) * 1000;
+  const freeSnapsUntil = Number.isFinite(input.freeSnapsUntil) ? Number(input.freeSnapsUntil) : 0;
+
+  const maxShopTreatUntil = Math.max(startMs, cupUntil, feastUntil, baconUntil, kongUntil, xpUntil);
+  // While any shop treat is active, the pack stays continuously fed until the last shop treat expires.
+  const appetiteAnchorMs = maxShopTreatUntil > startMs + EPS_MS
+    ? Math.max(initialLastTreatAtMs, maxShopTreatUntil)
+    : initialLastTreatAtMs;
 
   const rawBoundaries: number[] = [startMs, endMs];
 
@@ -106,17 +201,24 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     hourCursor += 3_600_000;
   }
 
-  // Treat expiration & Fresh Toy expiration boundaries
+  // Treat expiration, Happy Snaps expiration, Fresh Toy expiration & appetite transition boundaries
   const eventTsList = [
     cupUntil,
     feastUntil,
     baconUntil,
     kongUntil,
     xpUntil,
+    freeSnapsUntil,
     input.freshBallUntil,
     input.freshFrisbeeUntil,
     input.freshDuckUntil
   ];
+  if (treatCare) {
+    eventTsList.push(
+      appetiteAnchorMs + treatCare.satisfiedMs,
+      appetiteAnchorMs + treatCare.hungryMs
+    );
+  }
   for (const ts of eventTsList) {
     if (Number.isFinite(ts) && ts > startMs + EPS_MS && ts < endMs - EPS_MS) {
       rawBoundaries.push(ts);
@@ -137,9 +239,11 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
   const slices: OfflineTimelineSlice[] = [];
   const moodDecayMult = Math.max(0, Number(input.moodDecayMult) || 0);
   const ecstaticDecorDecayMult = Math.max(0, Number(input.ecstaticDecorDecayMult) || 0);
-  const ecstaticAwayFullSec = Math.max(1, (Number(input.ecstaticAwayFullHours) || 1.5) * 3600);
-  const awayFullDecaySec = Math.max(1, (Number(input.awayFullDecayHours) || 18) * 3600);
+  const ecstaticAwayFullSec = Math.max(1, (Number(input.ecstaticAwayFullHours) || 1) * 3600);
+  const awayFullDecaySec = Math.max(1, (Number(input.awayFullDecayHours) || 9) * 3600);
   const treatTricklePerSec = Math.max(0, Number(input.treatTricklePerSec) || 0);
+
+  let lastFedAtMs = initialLastTreatAtMs;
 
   for (let i = 0; i < coarseBounds.length - 1; i++) {
     const segStart = coarseBounds[i];
@@ -153,6 +257,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     const baconActive = segMid < baconUntil;
     const kongActive = segMid < kongUntil;
     const xpTreatActive = segMid < xpUntil;
+    const freeSnapsActive = freeSnapsUntil > segMid;
     const activeTreatCount =
       (cupActive ? 1 : 0) +
       (feastActive ? 1 : 0) +
@@ -160,12 +265,23 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
       (kongActive ? 1 : 0) +
       (xpTreatActive ? 1 : 0);
 
+    if (activeTreatCount > 0) {
+      lastFedAtMs = Math.max(lastFedAtMs, segEnd);
+    }
+
     const freshBallActive = Number.isFinite(input.freshBallUntil) && input.freshBallUntil > segMid;
     const freshFrisbeeActive = Number.isFinite(input.freshFrisbeeUntil) && input.freshFrisbeeUntil > segMid;
     const freshDuckActive = Number.isFinite(input.freshDuckUntil) && input.freshDuckUntil > segMid;
 
     const cozyFloor = Math.max(0, Math.min(input.moodCap, input.getCozyFloorAt(segMid)));
-    if (curMood < cozyFloor) {
+    const appetite: TreatAppetiteInfo = treatCare
+      ? getTreatAppetiteInfo(segMid - lastFedAtMs, activeTreatCount > 0, treatCare)
+      : { state: 'satisfied', decayMult: 1, floorDrop: 0, msSinceTreat: 0 };
+    const effectiveFloor = treatCare
+      ? resolveEffectiveFloor(cozyFloor, input.moodCap, appetite.floorDrop, treatCare.minCravingFloor)
+      : cozyFloor;
+
+    if (!treatCare && curMood < cozyFloor) {
       curMood = cozyFloor;
     } else if (curMood > input.moodCap) {
       curMood = input.moodCap;
@@ -184,10 +300,13 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
         baconActive,
         kongActive,
         xpTreatActive,
+        freeSnapsActive,
         freshBallActive,
         freshFrisbeeActive,
         freshDuckActive,
         cozyFloor,
+        effectiveFloor,
+        appetiteState: appetite.state,
         moodStart: m0,
         moodMid: (m0 + m1) * 0.5,
         moodEnd: m1
@@ -196,7 +315,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
 
     let tCursor = segStart;
     if (activeTreatCount > 0) {
-      // Mirrors live play: active treats trickle Pack Mood upward and pause decay
+      // Mirrors live play: active shop treats trickle Pack Mood upward and pause decay
       const upPerSec = Math.min(0.45, activeTreatCount * treatTricklePerSec);
       const upThresholds: number[] = [50, 70];
       if (input.ecstaticUnlocked) upThresholds.push(ECSTATIC_ROUND_THRESHOLD);
@@ -229,14 +348,48 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
           tCursor = tNext;
         }
       }
+    } else if (treatCare && curMood < effectiveFloor - EPS_MOOD) {
+      // Mirrors live play: when mood is below the active floor (e.g. fed after craving), warm smoothly back up
+      const recoverPerSec = Math.max(0, Number(treatCare.floorRecoveryPerSec) || 0);
+      const upThresholds: number[] = [50, 70, effectiveFloor];
+      while (tCursor < segEnd - EPS_MS) {
+        const remSec = (segEnd - tCursor) / 1000;
+        if (recoverPerSec <= 0 || curMood >= effectiveFloor - EPS_MOOD) {
+          const flatMood = Math.min(input.moodCap, curMood);
+          pushSlice(tCursor, segEnd, flatMood, flatMood);
+          curMood = flatMood;
+          tCursor = segEnd;
+          break;
+        }
+        let nextTarget = effectiveFloor;
+        for (const th of upThresholds) {
+          if (th > curMood + EPS_MOOD && th < nextTarget) {
+            nextTarget = th;
+          }
+        }
+        const secToTarget = (nextTarget - curMood) / recoverPerSec;
+        if (secToTarget >= remSec) {
+          const endM = Math.min(effectiveFloor, curMood + recoverPerSec * remSec);
+          pushSlice(tCursor, segEnd, curMood, endM);
+          curMood = endM;
+          tCursor = segEnd;
+        } else {
+          const tNext = tCursor + secToTarget * 1000;
+          pushSlice(tCursor, tNext, curMood, nextTarget);
+          curMood = nextTarget;
+          tCursor = tNext;
+        }
+      }
     } else {
-      // Mirrors away cooling: Ecstatic buffer (>90) cools at Ecstatic rate, then below 90 cools toward Cozy Floor
-      const ecstaticCoolPerSec = (10 / ecstaticAwayFullSec) * ecstaticDecorDecayMult * moodDecayMult;
+      // Mirrors away cooling: Ecstatic buffer (>90) cools at Ecstatic rate, then below 90 cools toward effectiveFloor
+      const ecstaticCoolPerSec =
+        (10 / ecstaticAwayFullSec) * ecstaticDecorDecayMult * moodDecayMult * appetite.decayMult;
       const below90Span = Math.max(0, 90 - cozyFloor);
-      const below90CoolPerSec = (below90Span / awayFullDecaySec) * moodDecayMult;
+      const below90CoolPerSec =
+        (below90Span / awayFullDecaySec) * moodDecayMult * appetite.decayMult;
 
       // Phase 1: Above 90 (Ecstatic zone, split cleanly at 99.5% Max Happiness boundary)
-      const ecstaticFloorTarget = Math.max(90, cozyFloor);
+      const ecstaticFloorTarget = Math.max(90, effectiveFloor);
       const ecstaticThresholds: number[] = [ecstaticFloorTarget];
       if (input.moodCap >= 100 && MAX_HAPPINESS_ROUND_THRESHOLD > ecstaticFloorTarget + EPS_MOOD) {
         ecstaticThresholds.push(MAX_HAPPINESS_ROUND_THRESHOLD);
@@ -268,21 +421,21 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
         }
       }
 
-      // Phase 2: 90 down to Cozy Floor (split at exact tier boundaries 89.5, 70, 50, cozyFloor)
+      // Phase 2: 90 down to effectiveFloor (split at exact tier boundaries 89.5, 70, 50, cozyFloor, effectiveFloor)
       const downThresholds: number[] = [];
       if (input.ecstaticUnlocked) downThresholds.push(ECSTATIC_ROUND_THRESHOLD);
-      downThresholds.push(70, 50, cozyFloor);
+      downThresholds.push(70, 50, cozyFloor, effectiveFloor);
 
       while (tCursor < segEnd - EPS_MS) {
         const remSec = (segEnd - tCursor) / 1000;
-        if (curMood <= cozyFloor + EPS_MOOD || below90CoolPerSec <= 0) {
-          const flatMood = Math.max(cozyFloor, curMood);
+        if (curMood <= effectiveFloor + EPS_MOOD || below90CoolPerSec <= 0) {
+          const flatMood = Math.max(effectiveFloor, curMood);
           pushSlice(tCursor, segEnd, flatMood, flatMood);
           curMood = flatMood;
           tCursor = segEnd;
           break;
         }
-        let nextTarget = cozyFloor;
+        let nextTarget = effectiveFloor;
         for (const th of downThresholds) {
           if (th < curMood - EPS_MOOD && th > nextTarget) {
             nextTarget = th;
@@ -290,7 +443,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
         }
         const secToTarget = (curMood - nextTarget) / below90CoolPerSec;
         if (secToTarget >= remSec) {
-          const endM = Math.max(cozyFloor, curMood - below90CoolPerSec * remSec);
+          const endM = Math.max(effectiveFloor, curMood - below90CoolPerSec * remSec);
           pushSlice(tCursor, segEnd, curMood, endM);
           curMood = endM;
           tCursor = segEnd;
@@ -304,9 +457,14 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     }
   }
 
-  const endFloor = input.getCozyFloorAt(endMs);
+  const endCozyFloor = Math.max(0, Math.min(input.moodCap, input.getCozyFloorAt(endMs)));
+  const endMinFloor = treatCare
+    ? Math.min(endCozyFloor, Math.max(0, treatCare.minCravingFloor))
+    : endCozyFloor;
+
   return {
     slices,
-    endMood: clampMood(curMood, endFloor, input.moodCap)
+    endMood: clampMood(curMood, endMinFloor, input.moodCap),
+    endLastTreatAtMs: lastFedAtMs
   };
 }

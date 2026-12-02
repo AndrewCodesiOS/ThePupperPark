@@ -515,6 +515,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     packHappiness: deps.baseHappinessFloor,
     lastWhistleBoostAt: 0,
     lastFreeTreatAt: 0,
+    lastTreatAt: nowMs,
     costs: deps.createDefaultCosts(),
     cameraAngle: 0,
     zoomLevel: 1,
