@@ -241,6 +241,7 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       totalSnowDigs: 120,
       everCampfireInSnow: true,
       auroraShiniesFound: 1,
+      bestParkScore: 760,
       otherAchievementsCompletedCount: ACHIEVEMENTS.length - 1
     };
 
@@ -283,6 +284,15 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_decor_gazebo').getValue(baseSnap)).toBe(1);
     expect(byId('ach_tile_water').getValue(baseSnap)).toBe(1);
     expect(byId('ach_pond_swimmer').getValue(baseSnap)).toBe(1);
+
+    // Park Score achievements
+    ['ach_park_score_150', 'ach_park_score_350', 'ach_park_score_550', 'ach_park_score_750', 'ach_park_score_900', 'ach_park_score_975'].forEach(
+      id => expect(byId(id).category).toBe('park')
+    );
+    expect(byId('ach_park_score_150').getValue(baseSnap)).toBeGreaterThanOrEqual(150);
+    expect(byId('ach_park_score_750').getValue(baseSnap)).toBeGreaterThanOrEqual(750);
+    expect(byId('ach_park_score_900').getValue(baseSnap)).toBeLessThan(900);
+    expect(byId('ach_park_score_975').getValue({ ...baseSnap, bestParkScore: 980 })).toBeGreaterThanOrEqual(975);
     expect(byId('ach_tiles_5').getValue(baseSnap)).toBe(5);
 
     // Treat assertions

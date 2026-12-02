@@ -25,6 +25,16 @@ import {
   TennisBallSimState
 } from './simTypes';
 
+export interface NavDynamicBlocker {
+  gx: number;
+  gy: number;
+  r: number;
+}
+
+export interface NavPathOptions {
+  avoidDogs?: readonly NavDynamicBlocker[];
+}
+
 export interface ParkNavigationStateView {
   readonly hasDuck: boolean;
   readonly hasFrisbee: boolean;
@@ -193,6 +203,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
   let navCacheBuiltForVersion = -1;
   let cachedStaticObstacles: StaticObstacle[] = [];
   let cachedNavBlocked: Uint8Array = new Uint8Array(BASE_GRID_SIZE * NAV_SUBDIV * BASE_GRID_SIZE * NAV_SUBDIV);
+  let cachedNavNearObs: Uint8Array = new Uint8Array(BASE_GRID_SIZE * NAV_SUBDIV * BASE_GRID_SIZE * NAV_SUBDIV);
 
   function invalidateNavCache(): void {
     navCacheVersion += 1;
@@ -321,10 +332,10 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
             minGy: dec.gy + 0.18,
             maxGy: dec.gy + 0.82
           });
-        } else if (dec.type === 'tree') {
+        } else if (dec.type === 'tree' || dec.type === 'pineTree') {
           obstacles.push({
             kind: 'circle',
-            key: `tree:${dec.gx},${dec.gy}`,
+            key: `${dec.type}:${dec.gx},${dec.gy}`,
             cx: dec.gx + 0.5,
             cy: dec.gy + 0.5,
             r: 0.36
@@ -388,21 +399,30 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     const gridSize = getGridSize();
     const navSize = getNavSize();
     const blocked = new Uint8Array(navSize * navSize);
+    const nearObs = new Uint8Array(navSize * navSize);
+    const nearObsPad = NAV_AGENT_PAD + 0.24;
     for (let cy = 0; cy < navSize; cy++) {
       const wy = Math.max(0.32, Math.min(gridSize - 0.32, (cy + 0.5) * NAV_CELL));
       for (let cx = 0; cx < navSize; cx++) {
         const wx = Math.max(0.32, Math.min(gridSize - 0.32, (cx + 0.5) * NAV_CELL));
         let isBlocked = false;
+        let isNear = false;
         for (let i = 0; i < obstacles.length; i++) {
           if (pointIntersectsObstacle(wx, wy, obstacles[i], NAV_AGENT_PAD)) {
             isBlocked = true;
             break;
           }
+          if (!isNear && pointIntersectsObstacle(wx, wy, obstacles[i], nearObsPad)) {
+            isNear = true;
+          }
         }
-        blocked[cy * navSize + cx] = isBlocked ? 1 : 0;
+        const cellIdx = cy * navSize + cx;
+        blocked[cellIdx] = isBlocked ? 1 : 0;
+        nearObs[cellIdx] = !isBlocked && isNear ? 1 : 0;
       }
     }
     cachedNavBlocked = blocked;
+    cachedNavNearObs = nearObs;
   }
 
   function pointIntersectsObstacle(gx: number, gy: number, obs: StaticObstacle, pad = 0): boolean {
@@ -582,6 +602,201 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     return false;
   }
 
+  /**
+   * Look well ahead along a dog's desired heading and compute an early smooth tangential
+   * steering vector around static park objects before the dog ever clips an obstacle edge.
+   */
+  function getPredictiveObstacleSteer(
+    gx: number,
+    gy: number,
+    dirX: number,
+    dirY: number,
+    lookAheadDist = 1.15,
+    preferredSide = 0,
+    ignoreKey?: string,
+    avoidWater = false
+  ): { x: number; y: number; side: number; blockedAhead: boolean } {
+    ensureNavCache();
+    const dirLen = Math.hypot(dirX, dirY);
+    if (dirLen < 1e-4 || lookAheadDist <= 0.05) {
+      return { x: 0, y: 0, side: 0, blockedAhead: false };
+    }
+    const ux = dirX / dirLen;
+    const uy = dirY / dirLen;
+    const endX = gx + ux * lookAheadDist;
+    const endY = gy + uy * lookAheadDist;
+    const obsPad = 0.16;
+    const corridorPad = 0.22;
+
+    let bestThreat: {
+      surfDist: number;
+      latDist: number;
+      effR: number;
+      centerX: number;
+      centerY: number;
+      outX: number;
+      outY: number;
+    } | null = null;
+
+    for (let i = 0; i < cachedStaticObstacles.length; i++) {
+      const obs = cachedStaticObstacles[i];
+      if (ignoreKey && obs.key === ignoreKey) continue;
+
+      if (obs.kind === 'circle') {
+        const effR = obs.r + obsPad;
+        const ox = obs.cx - gx;
+        const oy = obs.cy - gy;
+        const proj = ox * ux + oy * uy;
+        if (proj < -effR * 0.35 || proj > lookAheadDist + effR) continue;
+
+        const t = Math.max(0, Math.min(lookAheadDist, proj));
+        const px = obs.cx - (gx + ux * t);
+        const py = obs.cy - (gy + uy * t);
+        const latDist = Math.hypot(px, py);
+        if (latDist >= effR + corridorPad) continue;
+
+        const centerDist = Math.hypot(ox, oy);
+        const surfDist = Math.max(0, centerDist - effR);
+        if (!bestThreat || surfDist < bestThreat.surfDist) {
+          const outX = centerDist > 1e-4 ? -ox / centerDist : -uy;
+          const outY = centerDist > 1e-4 ? -oy / centerDist : ux;
+          bestThreat = {
+            surfDist,
+            latDist,
+            effR,
+            centerX: obs.cx,
+            centerY: obs.cy,
+            outX,
+            outY
+          };
+        }
+      } else {
+        const minX = obs.minGx - obsPad;
+        const maxX = obs.maxGx + obsPad;
+        const minY = obs.minGy - obsPad;
+        const maxY = obs.maxGy + obsPad;
+        const centerX = (obs.minGx + obs.maxGx) * 0.5;
+        const centerY = (obs.minGy + obs.maxGy) * 0.5;
+        const halfDiag = Math.hypot(obs.maxGx - obs.minGx, obs.maxGy - obs.minGy) * 0.5 + obsPad;
+
+        const ox = centerX - gx;
+        const oy = centerY - gy;
+        const proj = ox * ux + oy * uy;
+        if (proj < -halfDiag || proj > lookAheadDist + halfDiag) continue;
+
+        const hitsCorridor = segmentIntersectsBox(gx, gy, endX, endY, {
+          minGx: minX - corridorPad,
+          maxGx: maxX + corridorPad,
+          minGy: minY - corridorPad,
+          maxGy: maxY + corridorPad
+        });
+        if (!hitsCorridor) continue;
+
+        const clampX = Math.max(minX, Math.min(maxX, gx));
+        const clampY = Math.max(minY, Math.min(maxY, gy));
+        const dx = gx - clampX;
+        const dy = gy - clampY;
+        const surfDist = Math.hypot(dx, dy);
+
+        // Estimate closest lateral gap along the lookahead ray to the expanded box
+        let minRayGap = surfDist;
+        for (let s = 1; s <= 4; s++) {
+          const sx = gx + ux * (lookAheadDist * (s / 4));
+          const sy = gy + uy * (lookAheadDist * (s / 4));
+          const cx = Math.max(minX, Math.min(maxX, sx));
+          const cy = Math.max(minY, Math.min(maxY, sy));
+          const g = Math.hypot(sx - cx, sy - cy);
+          if (g < minRayGap) minRayGap = g;
+        }
+        if (minRayGap >= corridorPad && surfDist >= corridorPad) continue;
+
+        if (!bestThreat || surfDist < bestThreat.surfDist) {
+          let outX: number;
+          let outY: number;
+          if (surfDist > 1e-4) {
+            outX = dx / surfDist;
+            outY = dy / surfDist;
+          } else {
+            const cDist = Math.hypot(ox, oy);
+            outX = cDist > 1e-4 ? -ox / cDist : -uy;
+            outY = cDist > 1e-4 ? -oy / cDist : ux;
+          }
+          bestThreat = {
+            surfDist,
+            latDist: minRayGap,
+            effR: 0.12,
+            centerX,
+            centerY,
+            outX,
+            outY
+          };
+        }
+      }
+    }
+
+    const blockedAhead = segmentBlockedByObstacles(
+      gx,
+      gy,
+      gx + ux * Math.min(lookAheadDist, 0.85),
+      gy + uy * Math.min(lookAheadDist, 0.85),
+      0.04,
+      ignoreKey
+    );
+
+    if (!bestThreat) {
+      return { x: 0, y: 0, side: 0, blockedAhead };
+    }
+
+    const gridSize = getGridSize();
+    const txR = -uy;
+    const tyR = ux;
+    const headingAngle = Math.atan2(uy, ux);
+    const probeSideClear = (sideSign: number): boolean => {
+      const ang = headingAngle + sideSign * 0.68;
+      const px1 = gx + Math.cos(ang) * 0.38;
+      const py1 = gy + Math.sin(ang) * 0.38;
+      const px2 = gx + Math.cos(ang) * 0.68;
+      const py2 = gy + Math.sin(ang) * 0.68;
+      const margin = 0.34;
+      if (px1 < margin || px1 > gridSize - margin || py1 < margin || py1 > gridSize - margin) return false;
+      if (px2 < margin || px2 > gridSize - margin || py2 < margin || py2 > gridSize - margin) return false;
+      if (isPointBlockedByObstacle(px1, py1, 0.04, ignoreKey) || isPointBlockedByObstacle(px2, py2, 0.05, ignoreKey)) {
+        return false;
+      }
+      if (avoidWater && (isNearWaterTile(px1, py1, 0.14) || isNearWaterTile(px2, py2, 0.16))) {
+        return false;
+      }
+      return true;
+    };
+
+    const rightClear = probeSideClear(1);
+    const leftClear = probeSideClear(-1);
+    const sideDotR = (bestThreat.centerX - gx) * txR + (bestThreat.centerY - gy) * tyR;
+    let side = sideDotR > 0 ? -1 : 1;
+    if (rightClear && !leftClear) {
+      side = 1;
+    } else if (leftClear && !rightClear) {
+      side = -1;
+    } else if (preferredSide !== 0 && Math.abs(sideDotR) < 0.24) {
+      side = preferredSide;
+    }
+
+    const farFactor = Math.max(0, Math.min(1, 1 - bestThreat.surfDist / Math.max(0.3, lookAheadDist)));
+    const latSpan = bestThreat.effR + corridorPad;
+    const latFactor = Math.max(0, Math.min(1, 1 - bestThreat.latDist / Math.max(0.12, latSpan)));
+    const tangentMag = (0.36 + 1.12 * farFactor * farFactor) * (0.38 + 0.62 * latFactor);
+    const cushionMag = bestThreat.surfDist < 0.42
+      ? ((0.42 - bestThreat.surfDist) / 0.42) * 0.92
+      : 0;
+
+    return {
+      x: txR * side * tangentMag + bestThreat.outX * cushionMag,
+      y: tyR * side * tangentMag + bestThreat.outY * cushionMag,
+      side,
+      blockedAhead
+    };
+  }
+
   function worldToNavCell(gx: number, gy: number): { cx: number; cy: number } {
     const navSize = getNavSize();
     return {
@@ -708,20 +923,45 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     return false;
   }
 
+  function segmentBlockedByDynamicDogs(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    avoidDogs?: readonly NavDynamicBlocker[]
+  ): boolean {
+    if (!avoidDogs || avoidDogs.length === 0) return false;
+    for (let i = 0; i < avoidDogs.length; i++) {
+      const d = avoidDogs[i];
+      // Do not block a leg if the start or goal endpoint itself sits right beside this dog
+      if (Math.hypot(x0 - d.gx, y0 - d.gy) < d.r + 0.14 || Math.hypot(x1 - d.gx, y1 - d.gy) < d.r + 0.14) {
+        continue;
+      }
+      if (segmentIntersectsCircle(x0, y0, x1, y1, d.gx, d.gy, d.r)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function findNavPath(
     startGx: number,
     startGy: number,
     goalGx: number,
-    goalGy: number
+    goalGy: number,
+    options?: NavPathOptions
   ): Array<{ gx: number; gy: number }> | null {
     ensureNavCache();
+    const avoidDogs = options?.avoidDogs;
     const waterFrozen = isWaterFrozen();
     const startOrGoalWater = isLiquidWaterTile(startGx, startGy) || isLiquidWaterTile(goalGx, goalGy);
     const startOrGoalAnyWater = isWaterTile(startGx, startGy) || isWaterTile(goalGx, goalGy);
     const waterMargin = 0.24;
-    // Fast path: direct line-of-sight unobstructed (maintains shoreline clearance around liquid ponds, and routes through A* when crossing frozen ponds so dry paths are gently preferred)
+    const losObstaclePad = 0.13;
+    // Fast path: direct line-of-sight unobstructed with comfortable clearance around static objects & stationary dogs
     if (
-      !segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, 0.05) &&
+      !segmentBlockedByObstacles(startGx, startGy, goalGx, goalGy, losObstaclePad) &&
+      !segmentBlockedByDynamicDogs(startGx, startGy, goalGx, goalGy, avoidDogs) &&
       (waterFrozen
         ? (startOrGoalAnyWater || !segmentCrossesAnyWater(startGx, startGy, goalGx, goalGy, 0))
         : (startOrGoalWater || !segmentCrossesWater(startGx, startGy, goalGx, goalGy, waterMargin)))
@@ -809,7 +1049,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
           }
         }
 
-        // Soft terrain cost: steer cleanly wide around liquid ponds, and gently prefer dry snowy paths over frozen ice unless crossing is meaningfully shorter
+        // Soft terrain cost: steer wide around ponds, static obstacles, and stationary dogs while keeping tight gaps passable
         const nWorld = navCellToWorld(nx, ny);
         let costMult = 1;
         if (isLiquidWaterTile(nWorld.gx, nWorld.gy)) {
@@ -828,6 +1068,22 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
             costMult = 1.9;
           }
         }
+
+        if (cachedNavNearObs[nIdx] && nIdx !== goalIdx) {
+          costMult += 0.65;
+        }
+
+        if (avoidDogs && avoidDogs.length > 0 && nIdx !== goalIdx) {
+          for (let b = 0; b < avoidDogs.length; b++) {
+            const blocker = avoidDogs[b];
+            const distToBlocker = Math.hypot(nWorld.gx - blocker.gx, nWorld.gy - blocker.gy);
+            if (distToBlocker < blocker.r + 0.16) {
+              costMult += 4.2;
+              break;
+            }
+          }
+        }
+
         const stepCost = dirs[d][2] * costMult;
         const tentativeG = gScore[current] + stepCost;
         if (tentativeG < gScore[nIdx]) {
@@ -864,7 +1120,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
       }
     }
 
-    // String-pulling / line-of-sight smoothing for natural diagonal curves (preserving pond avoidance on dry paths)
+    // String-pulling / line-of-sight smoothing with generous obstacle & stationary-dog clearance
     const smoothed: Array<{ gx: number; gy: number }> = [];
     let anchorX = startGx;
     let anchorY = startGy;
@@ -877,7 +1133,8 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
           ? (isWaterTile(anchorX, anchorY) || isWaterTile(wp.gx, wp.gy) || !segmentCrossesAnyWater(anchorX, anchorY, wp.gx, wp.gy, 0))
           : (isLiquidWaterTile(anchorX, anchorY) || isLiquidWaterTile(wp.gx, wp.gy) || !segmentCrossesWater(anchorX, anchorY, wp.gx, wp.gy, waterMargin));
         if (
-          !segmentBlockedByObstacles(anchorX, anchorY, wp.gx, wp.gy, 0.05) &&
+          !segmentBlockedByObstacles(anchorX, anchorY, wp.gx, wp.gy, losObstaclePad) &&
+          !segmentBlockedByDynamicDogs(anchorX, anchorY, wp.gx, wp.gy, avoidDogs) &&
           clearWaterForPull
         ) {
           furthest = j;
@@ -1309,6 +1566,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     segmentIntersectsBox,
     segmentIntersectsCircle,
     segmentBlockedByObstacles,
+    getPredictiveObstacleSteer,
     worldToNavCell,
     navCellToWorld,
     findNearestWalkableCell,

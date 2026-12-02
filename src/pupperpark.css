@@ -1765,6 +1765,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
 }
 
 .mood-summary-head {
@@ -1772,6 +1773,12 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+}
+
+.mood-summary-head > div:first-child {
+  min-width: 0;
+  flex: 1;
 }
 
 .mood-summary-title {
@@ -1789,6 +1796,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 .mood-summary-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   font-family: var(--font-display);
   font-size: 0.86rem;
   font-weight: 800;
@@ -1858,26 +1870,36 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .mood-pillars-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
-  padding-top: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
 }
 
 .mood-pillar {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 0.73rem;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.32;
   color: #a9b4c9;
   font-variant-numeric: tabular-nums;
+}
+
+.mood-pillar span {
+  flex-shrink: 0;
 }
 
 .mood-pillar strong {
   color: #f8f9fc;
   font-weight: 700;
-  white-space: nowrap;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
 .roster-list {
@@ -2731,67 +2753,6 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   box-shadow: inset 0 0 12px rgba(186, 230, 253, 0.26), 0 0 10px rgba(125, 211, 252, 0.4);
 }
 
-.dog-box-slot-weather {
-  position: absolute;
-  bottom: 18px;
-  left: 3px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(13, 12, 28, 0.86);
-  border: 1px solid rgba(255, 214, 102, 0.85);
-  box-shadow: 0 0 7px rgba(255, 214, 102, 0.55);
-  pointer-events: none;
-  animation: dogBoxWeatherPulse 2.6s ease-in-out infinite;
-}
-
-.dog-box-slot-weather .pp-icon {
-  width: 11px;
-  height: 11px;
-}
-
-.dog-box-slot.weather-windy .dog-box-slot-weather {
-  border-color: rgba(94, 234, 212, 0.88);
-  box-shadow: 0 0 7px rgba(45, 212, 191, 0.6);
-}
-
-.dog-box-slot.weather-rain .dog-box-slot-weather,
-.dog-box-slot.weather-heavyRain .dog-box-slot-weather {
-  border-color: rgba(96, 165, 250, 0.9);
-  box-shadow: 0 0 7px rgba(59, 130, 246, 0.62);
-}
-
-.dog-box-slot.weather-twilight .dog-box-slot-weather,
-.dog-box-slot.weather-aurora .dog-box-slot-weather {
-  border-color: rgba(196, 181, 253, 0.9);
-  box-shadow: 0 0 7px rgba(167, 139, 250, 0.65);
-}
-
-.dog-box-slot.weather-snow .dog-box-slot-weather {
-  border-color: rgba(186, 230, 253, 0.94);
-  box-shadow: 0 0 7px rgba(125, 211, 252, 0.65);
-}
-
-@keyframes dogBoxWeatherPulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.96;
-  }
-  50% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dog-box-slot-weather {
-    animation: none;
-  }
-}
-
 .dog-box-portrait {
   width: 80%;
   max-width: 56px;
@@ -2864,13 +2825,17 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .dog-manage-window {
   position: relative;
-  width: min(420px, 94vw);
+  width: min(410px, 94vw);
   max-height: min(90vh, 620px);
   display: flex;
   flex-direction: column;
-  padding: 12px 13px;
-  gap: 8px;
+  padding: 16px 16px 15px;
+  gap: 11px;
   overflow: hidden;
+  border-radius: 20px;
+  border: 1.5px solid rgba(162, 155, 254, 0.38);
+  background: linear-gradient(180deg, #1f193c 0%, #141029 100%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
 }
 
 .dog-manage-header {
@@ -2879,7 +2844,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 .dog-manage-header h2 {
-  font-size: 0.94rem;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #f8f9fc;
   margin: 0;
 }
 
@@ -2900,12 +2867,31 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: none;
 }
 
-.dog-manage-close-btn {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  min-height: 30px;
-  font-size: 0.88rem;
+.modal-window.dog-manage-window .dog-manage-close-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(248, 249, 252, 0.72);
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: color 0.14s, transform 0.12s;
+}
+
+.modal-window.dog-manage-window .dog-manage-close-btn:hover {
+  background: transparent;
+  color: #ffffff;
+}
+
+.modal-window.dog-manage-window .dog-manage-close-btn:active {
+  background: transparent;
+  color: #ffffff;
+  transform: scale(0.9);
 }
 
 .dog-manage-head-left {
@@ -2916,10 +2902,10 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 .dog-manage-back-btn {
-  padding: 4px 9px;
+  padding: 5px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(162, 155, 254, 0.28);
+  background: #28214a;
   color: #f8f9fc;
   font-size: 0.74rem;
   font-weight: 700;
@@ -2928,10 +2914,14 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   flex-shrink: 0;
 }
 
+.dog-manage-back-btn:hover {
+  background: #332b5e;
+}
+
 .dog-manage-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -2939,47 +2929,56 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 .dog-manage-body .roster-trait-block,
 .dog-manage-body .breed-trait-block {
   margin: 0;
-  padding: 6px 9px;
-  font-size: 0.71rem;
-  line-height: 1.3;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #171230;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.73rem;
+  line-height: 1.38;
 }
 
 .dog-manage-hero {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 12px;
+  padding: 2px 2px 11px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .dog-manage-window.is-menu-view .dog-manage-hero {
-  padding-right: 40px;
+  padding-right: 34px;
 }
 
 .dog-manage-hero.is-shiny {
-  border-color: rgba(255, 217, 102, 0.62);
-  background: linear-gradient(135deg, rgba(84, 62, 134, 0.42), rgba(118, 86, 36, 0.25));
+  border-bottom-color: rgba(255, 217, 102, 0.34);
+  background: transparent;
 }
 
 .dog-manage-avatar {
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
-  border-radius: 11px;
-  background: rgba(13, 11, 26, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  background: transparent;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px;
+  padding: 0;
 }
 
 .dog-manage-avatar img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+}
+
+.dog-manage-hero.is-shiny .dog-manage-avatar img {
+  filter: drop-shadow(0 0 8px rgba(255, 217, 102, 0.45)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
 }
 
 .dog-manage-hero-info {
@@ -2987,19 +2986,19 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .dog-manage-name-input {
   width: 100%;
-  background: rgba(12, 11, 24, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
+  background: #100c22;
+  border: 1px solid rgba(162, 155, 254, 0.24);
+  border-radius: 9px;
   color: #fff;
   font-size: max(16px, 1rem);
-  line-height: 1.2;
+  line-height: 1.25;
   font-weight: 800;
-  padding: 4px 8px;
+  padding: 6px 10px;
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 }
@@ -3013,16 +3012,17 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  font-size: 0.72rem;
+  gap: 5px;
+  font-size: 0.74rem;
   color: #cbd5e1;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .dog-manage-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
 }
 
 .dog-manage-btn {
@@ -3030,14 +3030,14 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.07);
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(162, 155, 254, 0.22);
+  background: #262047;
   color: #f8f9fc;
-  font-size: 0.79rem;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
@@ -3046,76 +3046,94 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   transition: transform 0.12s, background-color 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
+.dog-manage-btn:hover:not(:disabled) {
+  background: #302859;
+  border-color: rgba(162, 155, 254, 0.38);
+}
+
 .dog-manage-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 .dog-manage-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.42;
   cursor: not-allowed;
-  filter: grayscale(0.55);
+  filter: grayscale(0.5);
 }
 
 .dog-manage-btn-sub {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  opacity: 0.88;
+  opacity: 0.85;
   line-height: 1.15;
 }
 
 .dog-manage-btn.is-primary {
   grid-column: 1 / -1;
-  background: linear-gradient(135deg, #2ecc71, #1f9d63);
-  border-color: rgba(129, 236, 236, 0.45);
+  background: linear-gradient(135deg, #2ecc71, #1e9c62);
+  border-color: rgba(129, 236, 236, 0.42);
   color: #fff;
 }
 
+.dog-manage-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #35d87a, #22aa6b);
+}
+
 .dog-manage-btn.is-fav-active {
-  background: rgba(255, 234, 167, 0.18);
+  background: #362c36;
   border-color: var(--gold);
   color: var(--gold);
 }
 
 .dog-manage-btn.is-stats {
-  background: rgba(108, 92, 231, 0.24);
-  border-color: rgba(162, 155, 254, 0.45);
+  background: #2c2459;
+  border-color: rgba(162, 155, 254, 0.42);
+}
+
+.dog-manage-btn.is-stats:hover:not(:disabled) {
+  background: #362c6c;
 }
 
 .dog-manage-btn.is-retire {
   grid-column: 1 / -1;
-  background: rgba(225, 112, 85, 0.16);
-  border-color: rgba(255, 118, 117, 0.44);
+  background: #321d2b;
+  border-color: rgba(255, 118, 117, 0.42);
   color: #ffd7cc;
+}
+
+.dog-manage-btn.is-retire:hover:not(:disabled) {
+  background: #3f2334;
 }
 
 .dog-stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
 }
 
 .dog-stat-cell {
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: #171230;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .dog-stat-label {
-  font-size: 0.64rem;
+  font-size: 0.65rem;
   color: #9aa7bf;
   font-weight: 600;
   line-height: 1.2;
 }
 
 .dog-stat-val {
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: #fff;
   font-weight: 800;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .dog-stat-val em {
@@ -3127,9 +3145,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .dog-swap-hint {
   margin: 0;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: #cbd5e1;
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .dog-swap-list {
@@ -3145,8 +3163,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   width: 100%;
   padding: 9px 11px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(162, 155, 254, 0.22);
+  background: #231d42;
   color: #f8f9fc;
   text-align: left;
   cursor: pointer;
@@ -3156,7 +3174,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .dog-swap-option:hover {
   border-color: rgba(85, 239, 196, 0.55);
-  background: rgba(85, 239, 196, 0.1);
+  background: #2b2450;
 }
 
 .dog-swap-option:active {
@@ -3167,17 +3185,17 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: rgba(13, 11, 26, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0;
+  background: transparent;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px;
+  padding: 0;
 }
 
-.dog-swap-option-avatar.is-shiny {
-  border-color: rgba(255, 217, 102, 0.72);
+.dog-swap-option-avatar.is-shiny img {
+  filter: drop-shadow(0 0 6px rgba(255, 217, 102, 0.5));
 }
 
 .dog-swap-option-avatar img {
@@ -5544,6 +5562,22 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   box-shadow: none;
 }
 
+.pine-lights-row {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pine-lights-toggle-btn {
+  min-width: 102px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  border-radius: 10px;
+}
+
+.pine-lights-toggle-btn .btn-name {
+  font-size: 0.74rem;
+}
+
 .tile-swatch {
   width: 44px;
   height: 44px;
@@ -6934,7 +6968,6 @@ html.pwa-resuming .pwa-snapshot-cover {
 .weather-popover-head strong,
 .weather-sky-status,
 #weatherNextPreview,
-.mood-summary-value,
 .pp-modal-heading {
   display: inline-flex;
   align-items: center;

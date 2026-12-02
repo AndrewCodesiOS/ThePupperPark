@@ -27,6 +27,7 @@ import {
 export interface ParkDecorStateView {
   readonly doghouseChristmasLightsUnlocked: boolean;
   readonly doghouseChristmasLightsOn: boolean;
+  readonly pineTreeChristmasLightsOn: boolean;
   readonly manorColor: ManorColorId;
   readonly hasTennisBall: boolean;
   readonly hasFrisbee: boolean;
@@ -2388,6 +2389,316 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
   function drawCustomTree(gx: number, gy: number): void {
     drawDetailedTreeAt(gx, gy);
+  }
+
+  function drawPineTree(gx: number, gy: number): void {
+    const pos = getCenteredTilePos(gx, gy);
+    const scale = getScale();
+    const snowCover = deps.getSnowGroundCover();
+    const state = deps.getState();
+    const lightsOn = Boolean(state.doghouseChristmasLightsUnlocked && state.pineTreeChristmasLightsOn);
+    const phase = deps.getFountainAnimPhase();
+    const tileSeed = gx * 2.17 + gy * 3.71;
+    const sway = Math.sin(phase * 0.55 + tileSeed) * (0.45 + weatherWeights.windy * 1.45);
+    const glowStrength = Math.min(
+      1,
+      0.30 +
+        weatherWeights.twilight * 0.9 +
+        weatherWeights.aurora * 0.92 +
+        weatherWeights.rain * 0.45 +
+        weatherWeights.heavyRain * 0.75 +
+        weatherWeights.snow * 0.42
+    );
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // Grounded soft shadow beneath evergreen boughs
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(1.2, 4.4, 19.5, 9.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft warm tree glow cast onto the ground when Christmas lights are lit
+    if (lightsOn) {
+      const groundGlow = ctx.createRadialGradient(0, 1.5, 2, 0, 1.5, 24);
+      groundGlow.addColorStop(0, `rgba(255, 224, 130, ${(0.34 * glowStrength).toFixed(3)})`);
+      groundGlow.addColorStop(0.6, `rgba(255, 190, 110, ${(0.12 * glowStrength).toFixed(3)})`);
+      groundGlow.addColorStop(1, 'rgba(255, 210, 120, 0)');
+      ctx.fillStyle = groundGlow;
+      ctx.beginPath();
+      ctx.ellipse(0, 1.5, 24, 12.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle mossy pine-needle ring around trunk base
+    ctx.fillStyle = '#1b6641';
+    ctx.beginPath();
+    ctx.ellipse(0, 2.4, 8.2, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sturdy tapered pine trunk
+    const trunkGrad = ctx.createLinearGradient(-5, 0, 5, 0);
+    trunkGrad.addColorStop(0, '#4f2f1c');
+    trunkGrad.addColorStop(0.4, '#835234');
+    trunkGrad.addColorStop(0.75, '#683f25');
+    trunkGrad.addColorStop(1, '#3f2414');
+    ctx.fillStyle = trunkGrad;
+    ctx.beginPath();
+    ctx.moveTo(-5.2, 2.8);
+    ctx.quadraticCurveTo(-3.4, -2.2, -3.1, -13.5);
+    ctx.lineTo(3.1, -13.5);
+    ctx.quadraticCurveTo(3.4, -2.2, 5.2, 2.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#361e10';
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    // Four layered conical evergreen bough tiers (bottom to crown)
+    const tiers = [
+      { yBase: -9.5, yTip: -27.5, halfW: 19.2, droop: 3.4, swayMul: 0.25, lobes: 5 },
+      { yBase: -20.5, yTip: -38.0, halfW: 15.6, droop: 2.9, swayMul: 0.5, lobes: 4 },
+      { yBase: -31.0, yTip: -47.2, halfW: 11.8, droop: 2.3, swayMul: 0.78, lobes: 3 },
+      { yBase: -40.8, yTip: -54.8, halfW: 7.4, droop: 1.7, swayMul: 1.0, lobes: 2 }
+    ];
+
+    const traceBoughTier = (
+      yBase: number,
+      yTip: number,
+      halfW: number,
+      droop: number,
+      swayOffset: number,
+      lobes: number
+    ) => {
+      const tipX = swayOffset;
+      const baseShift = swayOffset * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(tipX, yTip);
+      ctx.quadraticCurveTo(baseShift + halfW * 0.48, (yTip + yBase) * 0.52, baseShift + halfW, yBase);
+      // Scalloped lower pine-bough skirt from right to left
+      for (let i = 0; i < lobes; i++) {
+        const t0 = i / lobes;
+        const t1 = (i + 1) / lobes;
+        const x0 = baseShift + halfW * (1 - 2 * t0);
+        const x1 = baseShift + halfW * (1 - 2 * t1);
+        const xm = (x0 + x1) * 0.5;
+        const midDip = yBase + droop * (1 - Math.abs(0.5 - (t0 + t1) * 0.5) * 0.65);
+        ctx.quadraticCurveTo(xm, midDip + 1.1, x1, yBase - (i < lobes - 1 ? 0.6 : 0));
+      }
+      ctx.quadraticCurveTo(baseShift - halfW * 0.48, (yTip + yBase) * 0.52, tipX, yTip);
+      ctx.closePath();
+    };
+
+    tiers.forEach((tier, idx) => {
+      const sOff = sway * tier.swayMul;
+
+      // Deep shaded spruce underside silhouette
+      ctx.save();
+      ctx.translate(0, 1.35);
+      traceBoughTier(tier.yBase, tier.yTip + 1.0, tier.halfW * 0.99, tier.droop, sOff, tier.lobes);
+      ctx.fillStyle = '#0e4731';
+      ctx.fill();
+      ctx.restore();
+
+      // Main lush evergreen gradient body
+      const boughGrad = ctx.createLinearGradient(
+        sOff - tier.halfW,
+        tier.yTip,
+        sOff + tier.halfW,
+        tier.yBase
+      );
+      boughGrad.addColorStop(0, idx >= 2 ? '#2aa360' : '#228e52');
+      boughGrad.addColorStop(0.52, '#1a7546');
+      boughGrad.addColorStop(1, '#125336');
+      traceBoughTier(tier.yBase, tier.yTip, tier.halfW, tier.droop, sOff, tier.lobes);
+      ctx.fillStyle = boughGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10, 44, 28, 0.55)';
+      ctx.lineWidth = 0.75;
+      ctx.stroke();
+
+      // Sunlit alpine-green left-upper needle highlight facet
+      ctx.fillStyle = idx >= 2 ? 'rgba(106, 224, 148, 0.36)' : 'rgba(72, 198, 122, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(sOff, tier.yTip + 0.6);
+      ctx.quadraticCurveTo(
+        sOff - tier.halfW * 0.42,
+        (tier.yTip + tier.yBase) * 0.52,
+        sOff - tier.halfW * 0.78,
+        tier.yBase - 0.6
+      );
+      ctx.quadraticCurveTo(
+        sOff - tier.halfW * 0.25,
+        tier.yBase + tier.droop * 0.35,
+        sOff - tier.halfW * 0.08,
+        tier.yBase - 1.2
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp needle-tuft accent strokes
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.34)';
+      ctx.lineWidth = 0.85;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sOff - tier.halfW * 0.26, tier.yBase - 3.6);
+      ctx.lineTo(sOff - tier.halfW * 0.44, tier.yBase - 0.8);
+      ctx.moveTo(sOff + tier.halfW * 0.14, tier.yBase - 4.0);
+      ctx.lineTo(sOff + tier.halfW * 0.28, tier.yBase - 1.1);
+      ctx.stroke();
+
+      // Snow frosting on pine boughs during Snowfall
+      if (snowCover > 0.005) {
+        const sAlpha = Math.min(0.95, 0.28 + snowCover * 0.72);
+        const sReach = 0.42 + 0.42 * Math.pow(snowCover, 0.75);
+        ctx.save();
+        ctx.globalAlpha = sAlpha;
+        ctx.fillStyle = '#f1f7ff';
+        ctx.beginPath();
+        ctx.moveTo(sOff, tier.yTip - 0.2);
+        ctx.quadraticCurveTo(
+          sOff + tier.halfW * 0.36 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.42 * sReach,
+          sOff + tier.halfW * 0.72 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.78 * sReach
+        );
+        ctx.quadraticCurveTo(
+          sOff + tier.halfW * 0.2 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.66 * sReach,
+          sOff,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.72 * sReach
+        );
+        ctx.quadraticCurveTo(
+          sOff - tier.halfW * 0.25 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.65 * sReach,
+          sOff - tier.halfW * 0.76 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.80 * sReach
+        );
+        ctx.quadraticCurveTo(
+          sOff - tier.halfW * 0.36 * sReach,
+          tier.yTip + (tier.yBase - tier.yTip) * 0.42 * sReach,
+          sOff,
+          tier.yTip - 0.2
+        );
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    // Optional festive twinkling Christmas lights + glowing star topper
+    if (lightsOn) {
+      const strands = [
+        { x0: -14.8, y0: -12.8, x1: 14.8, y1: -10.8, sag: 3.4, bulbs: 6, swayMul: 0.28, pOff: 0 },
+        { x0: -12.0, y0: -23.0, x1: 11.8, y1: -21.2, sag: 2.9, bulbs: 5, swayMul: 0.52, pOff: 2 },
+        { x0: -8.6, y0: -33.2, x1: 8.6, y1: -31.8, sag: 2.2, bulbs: 4, swayMul: 0.76, pOff: 4 },
+        { x0: -4.8, y0: -42.5, x1: 4.8, y1: -41.5, sag: 1.5, bulbs: 3, swayMul: 0.94, pOff: 1 }
+      ];
+
+      const haloBoost = 0.40 + glowStrength * 0.60;
+
+      strands.forEach((strand, sIdx) => {
+        const sOff = sway * strand.swayMul;
+        const sx0 = strand.x0 + sOff * 0.55;
+        const sx1 = strand.x1 + sOff * 0.55;
+
+        // Draped dark evergreen garland wire
+        ctx.strokeStyle = 'rgba(14, 42, 28, 0.85)';
+        ctx.lineWidth = 0.95;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx0, strand.y0);
+        ctx.quadraticCurveTo(
+          (sx0 + sx1) * 0.5,
+          (strand.y0 + strand.y1) * 0.5 + strand.sag * 1.45,
+          sx1,
+          strand.y1
+        );
+        ctx.stroke();
+
+        // Twinkling bulbs along the quadratic curve
+        for (let i = 0; i < strand.bulbs; i++) {
+          const t = (i + 0.5) / strand.bulbs;
+          const omt = 1 - t;
+          const cx = (sx0 + sx1) * 0.5;
+          const cy = (strand.y0 + strand.y1) * 0.5 + strand.sag * 1.45;
+          const bx = omt * omt * sx0 + 2 * omt * t * cx + t * t * sx1;
+          const by = omt * omt * strand.y0 + 2 * omt * t * cy + t * t * strand.y1;
+
+          const pal = CHRISTMAS_LIGHT_COLORS[(i + strand.pOff + sIdx) % CHRISTMAS_LIGHT_COLORS.length];
+          const twinkle = 0.72 + 0.28 * Math.sin(phase * 0.98 + tileSeed + i * 1.3 + sIdx * 1.9);
+          const haloR = (4.4 + glowStrength * 3.4) * twinkle;
+
+          const halo = ctx.createRadialGradient(bx, by + 0.7, 0.3, bx, by + 0.7, haloR);
+          halo.addColorStop(0, `rgba(${pal.glow}, ${(0.76 * haloBoost * twinkle).toFixed(3)})`);
+          halo.addColorStop(0.55, `rgba(${pal.glow}, ${(0.28 * haloBoost * twinkle).toFixed(3)})`);
+          halo.addColorStop(1, `rgba(${pal.glow}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(bx, by + 0.7, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Tiny dark socket
+          ctx.fillStyle = '#183c2b';
+          ctx.fillRect(bx - 0.65, by - 0.45, 1.3, 1.0);
+
+          // Vibrant festive bulb
+          ctx.fillStyle = pal.core;
+          ctx.beginPath();
+          ctx.ellipse(bx, by + 1.05, 1.28, 1.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Specular twinkle glint
+          ctx.fillStyle = `rgba(255, 255, 255, ${(0.58 + 0.38 * twinkle).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(bx - 0.32, by + 0.68, 0.46, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Warm twinkling golden star topper at the pine crown
+      const starX = sway;
+      const starY = -56.4;
+      const starTwinkle = 0.8 + 0.2 * Math.sin(phase * 1.35 + tileSeed);
+      const starHaloR = (8.5 + glowStrength * 5.2) * starTwinkle;
+
+      const starHalo = ctx.createRadialGradient(starX, starY, 0.6, starX, starY, starHaloR);
+      starHalo.addColorStop(0, `rgba(255, 238, 145, ${(0.82 * haloBoost * starTwinkle).toFixed(3)})`);
+      starHalo.addColorStop(0.5, `rgba(255, 204, 77, ${(0.34 * haloBoost * starTwinkle).toFixed(3)})`);
+      starHalo.addColorStop(1, 'rgba(255, 204, 77, 0)');
+      ctx.fillStyle = starHalo;
+      ctx.beginPath();
+      ctx.arc(starX, starY, starHaloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(starX, starY);
+      ctx.fillStyle = '#ffe066';
+      ctx.strokeStyle = '#d48806';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (let p = 0; p < 10; p++) {
+        const ang = -Math.PI / 2 + (p * Math.PI) / 5;
+        const rad = p % 2 === 0 ? 4.1 : 1.85;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (p === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fffbe6';
+      ctx.beginPath();
+      ctx.arc(-0.4, -0.5, 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   function drawFlowerPatch(gx: number, gy: number): void {
@@ -5198,6 +5509,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     drawTree,
     drawParkSignpost,
     drawCustomTree,
+    drawPineTree,
     drawFlowerPatch,
     drawWaterFountain,
     drawFireHydrant,

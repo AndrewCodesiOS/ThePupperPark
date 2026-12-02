@@ -738,8 +738,8 @@
               <div class="shop-card-lead">
                 <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseLights" aria-hidden="true"></div>
                 <div class="shop-info">
-                  <h3>Doghouse Christmas Lights</h3>
-                  <p>Festive twinkling string lights draped along your Doghouse &amp; Grand Manor eaves. Unlock once and toggle on or off anytime.</p>
+                  <h3>Christmas Lights</h3>
+                  <p>Festive twinkling string lights for your Doghouse, Grand Manor &amp; Pine Trees. Unlock once and toggle on or off anytime.</p>
                   <div class="shop-owned" id="statusDoghouseLights">Locked | One-time unlock</div>
                 </div>
               </div>
@@ -850,6 +850,34 @@
                 </button>
                 <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorTree">
                   <span class="btn-name">Place</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" id="thumbDecorPineTree" data-pp-shop-art="decorPineTree" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Pine Tree</h3>
+                    <p>Lush evergreen pine. Each placed pine gives +3% pup XP | +1 Cozy Floor. (Max 5)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorPineTree">0</span> | Placed: <span id="countDecorPineTree">0</span> / 5</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorPineTree">
+                    <span class="btn-name">Buy Pine</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorPineTree">
+                    <span class="btn-name">Place</span>
+                  </button>
+                </div>
+              </div>
+              <div class="mushroom-color-row pine-lights-row" id="pineTreeLightsRow" style="display: none;">
+                <span class="mushroom-color-label">Pine Christmas Lights</span>
+                <button type="button" class="action-btn decor-lights-btn pine-lights-toggle-btn is-lights-off" id="btnPineTreeLights" aria-pressed="false">
+                  <span class="btn-name">Lights: OFF</span>
                 </button>
               </div>
             </div>
@@ -1345,7 +1373,6 @@
         <!-- Stats Tab -->
         <div class="tab-content" id="tab-stats">
           <div class="stats-grid">
-            <div class="stat-box stat-box-wide"><span>Park Name</span> <strong id="statParkName">PupperPark</strong></div>
             <div class="stat-box"><span>Est. Bones / min</span> <strong id="statBonesPerMin"><span class="pp-inline-pair"><span>~0</span><span data-pp-icon="bone"></span></span></strong></div>
             <div class="stat-box"><span>Est. Magic / hr</span> <strong id="statMagicPerHour"><span class="pp-inline-pair"><span>~0</span><span data-pp-icon="magicBone"></span></span></strong></div>
             <div class="stat-box"><span>Dig Power</span> <strong id="statDigPower">1</strong></div>

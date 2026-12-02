@@ -81,6 +81,7 @@ export interface GoalSnapshot {
   totalSnowDigs: number;
   everCampfireInSnow: boolean;
   auroraShiniesFound: number;
+  bestParkScore: number;
   otherAchievementsCompletedCount: number;
 }
 
@@ -1088,6 +1089,66 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     target: 1,
     rewardMagic: 40,
     getValue: s => Math.min(1, s.unlockedManorColorsCount)
+  },
+  {
+    id: 'ach_park_score_150',
+    category: 'park',
+    icon: 'trophy',
+    title: 'Bronze Sanctuary',
+    desc: 'Reach a Weekly Park Score of 150 (Bronze Park).',
+    target: 150,
+    rewardMagic: 20,
+    getValue: s => Math.floor(s.bestParkScore)
+  },
+  {
+    id: 'ach_park_score_350',
+    category: 'park',
+    icon: 'trophy',
+    title: 'Silver Sanctuary',
+    desc: 'Reach a Weekly Park Score of 350 (Silver Park).',
+    target: 350,
+    rewardMagic: 40,
+    getValue: s => Math.floor(s.bestParkScore)
+  },
+  {
+    id: 'ach_park_score_550',
+    category: 'park',
+    icon: 'trophy',
+    title: 'Gold Sanctuary',
+    desc: 'Reach a Weekly Park Score of 550 (Gold Park).',
+    target: 550,
+    rewardMagic: 75,
+    getValue: s => Math.floor(s.bestParkScore)
+  },
+  {
+    id: 'ach_park_score_750',
+    category: 'park',
+    icon: 'trophy',
+    title: 'Platinum Sanctuary',
+    desc: 'Reach a Weekly Park Score of 750 (Platinum Park).',
+    target: 750,
+    rewardMagic: 120,
+    getValue: s => Math.floor(s.bestParkScore)
+  },
+  {
+    id: 'ach_park_score_900',
+    category: 'park',
+    icon: 'crown',
+    title: 'Diamond Sanctuary',
+    desc: 'Reach a Weekly Park Score of 900 (Diamond Park).',
+    target: 900,
+    rewardMagic: 200,
+    getValue: s => Math.floor(s.bestParkScore)
+  },
+  {
+    id: 'ach_park_score_975',
+    category: 'park',
+    icon: 'crown',
+    title: 'Star Sanctuary',
+    desc: 'Reach a Weekly Park Score of 975 (Star Sanctuary).',
+    target: 975,
+    rewardMagic: 325,
+    getValue: s => Math.floor(s.bestParkScore)
   },
   // ════════════════════════════════════════════════════════════════
   // ── Weather & Sky Events (12) ──

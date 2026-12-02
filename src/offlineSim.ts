@@ -184,10 +184,10 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
   const xpUntil = startMs + Math.max(0, Number(input.treatRemainingSec.xp) || 0) * 1000;
   const freeSnapsUntil = Number.isFinite(input.freeSnapsUntil) ? Number(input.freeSnapsUntil) : 0;
 
-  const maxShopTreatUntil = Math.max(startMs, cupUntil, feastUntil, baconUntil, kongUntil, xpUntil);
-  // While any shop treat is active, the pack stays continuously fed until the last shop treat expires.
-  const appetiteAnchorMs = maxShopTreatUntil > startMs + EPS_MS
-    ? Math.max(initialLastTreatAtMs, maxShopTreatUntil)
+  const maxActiveTreatUntil = Math.max(startMs, cupUntil, feastUntil, baconUntil, kongUntil, xpUntil, freeSnapsUntil);
+  // While any treat (including Happy Snaps) is active, the pack stays continuously fed until the last treat expires.
+  const appetiteAnchorMs = maxActiveTreatUntil > startMs + EPS_MS
+    ? Math.max(initialLastTreatAtMs, maxActiveTreatUntil)
     : initialLastTreatAtMs;
 
   const rawBoundaries: number[] = [startMs, endMs];

@@ -166,4 +166,32 @@ describe('parkNavigation', () => {
     });
     expect(nav.getWaterTileCount()).toBe(0);
   });
+
+  it('predicts static obstacles well ahead and curves smoothly around them', () => {
+    const { nav } = makeNavHarness({
+      placedDecorations: [{ type: 'fountain', gx: 4, gy: 4 }]
+    });
+
+    // Dog at (3.2, 4.55) heading east (+X) directly toward fountain centered at (4.5, 4.5)
+    const steer = nav.getPredictiveObstacleSteer(3.2, 4.55, 1, 0, 1.2, 0);
+    expect(steer.side).not.toBe(0);
+    expect(Math.abs(steer.y)).toBeGreaterThan(0.2);
+
+    // Heading away from the fountain should produce zero obstacle avoidance
+    const away = nav.getPredictiveObstacleSteer(3.2, 4.55, -1, 0, 1.2, 0);
+    expect(away.side).toBe(0);
+    expect(away.x).toBe(0);
+    expect(away.y).toBe(0);
+  });
+
+  it('routes A* paths around stationary dogs blocking a direct line', () => {
+    const { nav } = makeNavHarness();
+    const path = nav.findNavPath(2.5, 4.5, 6.5, 4.5, {
+      avoidDogs: [{ gx: 4.5, gy: 4.5, r: 0.58 }]
+    });
+    expect(path).not.toBeNull();
+    expect(path!.length).toBeGreaterThan(1);
+    // At least one intermediate waypoint curves off the y=4.5 center line around the sleeping dog
+    expect(path!.some(wp => Math.abs(wp.gy - 4.5) > 0.25)).toBe(true);
+  });
 });

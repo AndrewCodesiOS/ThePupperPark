@@ -131,7 +131,7 @@ import {
   setHtmlIfChanged,
   uiIconHtml
 } from './uiIcons';
-import { getDogPortraitDataUrl, getMushroomShopArtDataUrl, hydrateStaticShopArt } from './shopArt';
+import { getDogPortraitDataUrl, getMushroomShopArtDataUrl, getShopArtDataUrl, hydrateStaticShopArt } from './shopArt';
 import {
   BARK_TEXT_DURATION,
   BARK_WORDS,
@@ -206,8 +206,39 @@ import {
   getBreedTrait,
   getMsUntilSevenAm,
   isNightSleepWindow,
+  AWAY_MIN_SECONDS,
+  BASE_MAX_DOGS,
+  BREED_LABELS,
+  CUSTOM_TILE_STYLES,
+  DOG_BOX_MAX,
+  DrawerSnapState,
+  EXPANDED_GRID_SIZE,
+  EXPANDED_MAX_DOGS,
+  GameState,
+  HAPPINESS_BASE_FLOOR,
+  HAPPINESS_CRAVING_MIN_FLOOR,
+  HAPPINESS_MAX,
+  HAPPINESS_MAX_FLOOR,
+  HAPPINESS_MAX_FRESH_TOY_FLOOR,
+  HappinessInfo,
+  HappinessTierId,
+  MAX_BONES,
+  REROLL_MAX_COST,
+  REROLL_STEP_COST,
+  RETIRE_REFUND_RATE,
+  TREAT_CRAVING_FLOOR_DROP,
+  VALID_TREAT_VARIETIES,
+  VALID_WEATHER_IDS,
+  WeatherConfig,
+  createDefaultUnlockedManorColors,
+  createDefaultUnlockedTiles,
+  createEmptyDecorInventory,
   normalizeBreedKey
 } from './state/gameState';
+import { createHudAndGoalsUI } from './ui/hudAndGoalsUI';
+import { createRosterManagerUI } from './ui/rosterManagerUI';
+import { createTreasuresAndPrestigeUI } from './ui/treasuresAndPrestigeUI';
+import { createSaveManager } from './persistence/saveManager';
 import {
   RgbTuple,
   drawRoundedRect,
@@ -290,12 +321,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   type Dog = DogEntity;
 
-  const EXPANDED_GRID_SIZE = 8;
   const PARK_EXPANSION_BONE_COST = 2500000;
   const PARK_EXPANSION_MAGIC_COST = 5000;
-  const BASE_MAX_DOGS = 6;
-  const EXPANDED_MAX_DOGS = 8;
-  const DOG_BOX_MAX = 50;
   const WINDMILL_WINDY_TREASURE_BONUS = 0.15;
   const WINDMILL_WINDY_BONE_BONUS = 0.10;
   const CAMPFIRE_AWAY_DECAY_REDUCTION = 0.12;
@@ -303,12 +330,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const CAMPFIRE_SNOW_XP_BONUS = 0.15;
   const MANUAL_TAP_COOLDOWN_MS = 250;
   const KONG_TAP_MAGIC_COOLDOWN_MS = 2000;
-  const MAX_BONES = 50000000;
   const PACK_GROWTH_DUG_CAP = 250000;
   const BASE_MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours base
   const MANOR_MAX_OFFLINE_SECONDS = 48 * 60 * 60; // 48 hours with Grand Doghouse Manor
-  const AWAY_MIN_SECONDS = 15;
-  const RETIRE_REFUND_RATE = 0.25;
   const LEVEL_BONUS_PER_LEVEL = 0.01;
   const DIG_MULT_BASE = 1.0;
   const DIG_MULT_SQRT_SCALE = 0.0018;
@@ -366,6 +390,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     'mushrooms',
     'hydrant',
     'tree',
+    'pineTree',
     'lamp',
     'campfire',
     'windmill',
@@ -451,6 +476,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorTree',
       buyBtnId: 'btnBuyDecorTree',
       placeBtnId: 'btnPlaceDecorTree',
+      xpBonus: 0.03,
+      magicBonus: 0,
+      payoutBonus: 0,
+      paceBonus: 0,
+      cozyFloor: 1.0
+    },
+    pineTree: {
+      cost: 200,
+      max: 5,
+      tileWidth: 1,
+      buyLabel: 'Buy Pine',
+      placePrompt: 'Tap an open park tile to place your pine tree!',
+      ownedId: 'ownedDecorPineTree',
+      countId: 'countDecorPineTree',
+      buyBtnId: 'btnBuyDecorPineTree',
+      placeBtnId: 'btnPlaceDecorPineTree',
       xpBonus: 0.03,
       magicBonus: 0,
       payoutBonus: 0,
@@ -590,7 +631,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   const TILE_UNLOCK_COST = 250;
   const WATER_TILE_UNLOCK_COST = 400;
-  const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover', 'moss', 'water'];
   const CUSTOM_TILE_CONFIG: Record<CustomTileStyle, {
     name: string;
     btnId: string;
@@ -612,49 +652,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     water: '#74d7ff'
   };
 
-  function createEmptyDecorInventory(): Record<DecorType, number> {
-    return {
-      tree: 0,
-      flowers: 0,
-      mushrooms: 0,
-      fountain: 0,
-      hydrant: 0,
-      slide: 0,
-      lamp: 0,
-      campfire: 0,
-      windmill: 0,
-      gazebo: 0,
-      goldenHydrant: 0,
-      doghouseManor: 0
-    };
-  }
-
-  function createDefaultUnlockedTiles(): Record<CustomTileStyle, boolean> {
-    return {
-      cobble: false,
-      sand: false,
-      clover: false,
-      moss: false,
-      water: false
-    };
-  }
-
-  function createDefaultUnlockedManorColors(): Record<ManorColorUpgradeId, boolean> {
-    return {
-      ivory: false,
-      sage: false,
-      rose: false,
-      midnight: false
-    };
-  }
-
-  const HAPPINESS_BASE_FLOOR = 30;
-  const HAPPINESS_MAX = 100;
   const HAPPINESS_BASE_CAP = 70; // Starting Max Happiness with 0 decor (smoothly climbs to 100% as you place decorations)
   const HAPPINESS_ECSTATIC_DECOR_REQ = 20; // +20% Decor Floor lifts Max Happiness to 90% and unlocks Ecstatic
   const HAPPINESS_PASSIVE_PLAY_CAP = 65; // Autonomous toy/slide play keeps pack Happy; Joyful (70%+) & Ecstatic (90%+) require care
-  const HAPPINESS_MAX_FLOOR = 50; // Permanent Cozy Floor cap (leaving 50% active care range)
-  const HAPPINESS_MAX_FRESH_TOY_FLOOR = 8; // Fresh Toys add up to +8% temporary Cozy Floor (58% max)
   const HAPPINESS_TREAT_TRICKLE_PER_SEC = 0.12;
   const HAPPINESS_AWAY_CHECKIN_HOURS = 3; // Lose 1/3 of decayable happiness per 3h away
   const HAPPINESS_AWAY_FULL_DECAY_HOURS = HAPPINESS_AWAY_CHECKIN_HOURS * 3; // 9h to settle to Cozy Floor
@@ -667,8 +667,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const TREAT_HUNGRY_AWAY_MS = 6 * 60 * 60 * 1000; // 6h unfed away -> Craving Treats
   const TREAT_HUNGRY_DECAY_MULT = 1.5; // 1.5x faster happiness decay when Getting Hungry
   const TREAT_CRAVING_DECAY_MULT = 2.25; // 2.25x faster decay when Craving Treats
-  const TREAT_CRAVING_FLOOR_DROP = 15; // Craving lets mood dip up to 15% below Cozy Floor
-  const HAPPINESS_CRAVING_MIN_FLOOR = 20; // Absolute minimum happiness even when craving treats
   const HAPPINESS_FLOOR_RECOVERY_PER_SEC = 0.20; // Smoothly warms back toward Cozy Floor after feeding
   const WHISTLE_COOLDOWN_MS = 10 * 1000; // 10-second cooldown between whistle calls
   const WHISTLE_HAPPINESS_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes between Whistle mood boosts
@@ -702,15 +700,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   };
 
   const STARTER_SHINY_ODDS = 1 / 325;
-  const REROLL_STEP_COST = 25;
-  const REROLL_MAX_COST = 250;
 
   const PARK_BARK_MIN_COOLDOWN = 4.2;
   const PARK_BARK_MAX_COOLDOWN = 7.8;
-
-  const BREED_LABELS: Record<string, string> = Object.fromEntries(
-    BREED_LIST.map(b => [b.key, b.shortLabel])
-  );
 
   const EXPANDED_PUP_NAMES_100 = [
     'Alfie', 'Amber', 'Apollo', 'Atlas', 'Auggie', 'Bailey', 'Banjo', 'Barley', 'Basil', 'Baxter',
@@ -1098,135 +1090,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return Math.min(MAX_TOTAL_OFFLINE_RATE, Math.round((duckBase + freshAdd + packOfflineAdd) * 1000) / 1000);
   }
 
-  interface GameState {
-    bones: number;
-    lifetimeBones: number;
-    magicBones: number;
-    nextNameIndex: number;
-    namePool?: string[];
-    dogs: Record<string, number>;
-    shinyDogs: Array<{ breed: string; color: string | null }>;
-    roster: RosterEntry[];
-    dogBox: RosterEntry[];
-    perks: PerkItem[];
-    decorInventory: Record<DecorType, number>;
-    placedDecorations: PlacedDecor[];
-    starterProps: StarterPropsState;
-    selectedMushroomColor: MushroomColorId;
-    isPlacingDecor: boolean;
-    isMovingParkSign: boolean;
-    activeDecorType: DecorType | null;
-    isClearingDecor: boolean;
-    unlockedTiles: Record<CustomTileStyle, boolean>;
-    tileMap: Record<string, CustomTileStyle>;
-    parkExpanded: boolean;
-    unlockedManorColors: Record<ManorColorUpgradeId, boolean>;
-    manorColor: ManorColorId;
-    doghouseChristmasLightsUnlocked: boolean;
-    doghouseChristmasLightsOn: boolean;
-    manorOfferingsDateKey: string;
-    manorOfferingsUsed: number;
-    isPaintingTiles: boolean;
-    activeTileBrush: TileStyle;
-    showNameTags: boolean;
-    soundEnabled: boolean;
-    ambientEnabled: boolean;
-    textScale: 1 | 1.15 | 1.3;
-    hasSeenHint: boolean;
-    hasSeenIntro: boolean;
-    parkName: string;
-    starterBreed: string | null;
-    starterWasShiny: boolean;
-    everNamedPark: boolean;
-    cameraAngle: number;
-    zoomLevel: number;
-    digPower: number;
-    speedMultiplier: number;
-    idleMultiplier: number;
-    magicChance: number;
-    boneCapEverShown: boolean;
-    boneCapReachedNotified: boolean;
-    kongTimer: number;
-    baconTimer: number;
-    pupCupTimer: number;
-    xpTreatTimer: number;
-    feastTimer: number;
-    kongStacks: number;
-    baconStacks: number;
-    pupCupStacks: number;
-    xpTreatStacks: number;
-    feastStacks: number;
-    feastAnimTimer: number;
-    hasTennisBall: boolean;
-    hasFrisbee: boolean;
-    hasDuck: boolean;
-    freshBallUntil: number;
-    freshDuckUntil: number;
-    freshFrisbeeUntil: number;
-    isDraftingPerk: boolean;
-    treasurePityProgress: number;
-    packHappiness: number;
-    lastWhistleBoostAt: number;
-    lastFreeTreatAt: number;
-    lastTreatAt: number;
-    costs: Record<string, number>;
-    breedEconomyVersion: number;
-    startDate: number;
-    activePlaySeconds: number;
-    lifetimeMagicBones: number;
-    totalDigsCount: number;
-    totalTapsCount: number;
-    totalPetsCount: number;
-    totalTreatsCount: number;
-    totalDogTreatsServed: number;
-    uniqueTreatsGiven: string[];
-    totalFeastsGiven: number;
-    totalWhistlesCount: number;
-    totalRerollsCount: number;
-    totalFreshToyBoosts: number;
-    totalShiniesFound: number;
-    totalCheckInsCount: number;
-    totalCheckInDays: number;
-    lastCheckInDateKey: string;
-    checkInStreak: number;
-    bestCheckInStreak: number;
-    totalDailyGoalsClaimed: number;
-    totalDailyBonusesClaimed: number;
-    uniqueBreedsOwned: string[];
-    everRecruitedFieldBreed: boolean;
-    everRecruitedShiny: boolean;
-    everFullPack: boolean;
-    everExpandedPack: boolean;
-    everJoyful: boolean;
-    everEcstatic: boolean;
-    everBuiltWaterPond: boolean;
-    everSwamInPond: boolean;
-    everSkatedOnIce: boolean;
-    everCampfireInSnow: boolean;
-    weathersSeen: WeatherId[];
-    auroraNightsVisited: string[];
-    totalRainDigs: number;
-    totalSnowDigs: number;
-    auroraShiniesFound: number;
-    claimedAchievements: Record<string, boolean>;
-    dailyGoals: DailyGoalsState;
-    weeklyParkScore: WeeklyParkScoreState;
-    highestParkScore: number;
-    highestParkScoreTier: ParkScoreTierId;
-    highestParkScoreWeekKey: string;
-    prestigeLevel: number;
-    totalPrestiges: number;
-    prestigeBonusTotal: number;
-    totalPrestigeLegacyMilestones: number;
-    bestPrestigeLegacyMilestones: number;
-    maxShiniesCarriedPrestige: number;
-    runBonesEarned: number;
-    runBoneCapReached: boolean;
-    runMaxHappinessReached: boolean;
-    lastSaveTime: number;
-    [key: string]: unknown;
-  }
-
   let state: GameState = {
     bones: 0,
     lifetimeBones: 0,
@@ -1253,6 +1116,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     manorColor: 'classic',
     doghouseChristmasLightsUnlocked: false,
     doghouseChristmasLightsOn: false,
+    pineTreeChristmasLightsOn: false,
     manorOfferingsDateKey: getLocalDateKey(),
     manorOfferingsUsed: 0,
     isPaintingTiles: false,
@@ -1716,22 +1580,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return Math.min(TIMED_TREAT_MAX_STACKS, Math.max(1, Math.ceil(timer / cfg.duration)));
   }
 
-  interface WeatherConfig {
-    id: WeatherId;
-    name: string;
-    icon: UiIconId;
-    shortMod: string;
-    modLabel: string;
-    desc: string;
-    digSpeedMult: number;
-    walkSpeedMult: number;
-    boneMult: number;
-    treasureMult: number;
-    magicAdd: number;
-    xpMult: number;
-    shinyMult: number;
-  }
-
   const WEATHER_TYPES: Record<WeatherId, WeatherConfig> = {
     sunny: {
       id: 'sunny',
@@ -1839,24 +1687,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       shinyMult: 2
     }
   };
-
-  const VALID_WEATHER_IDS: ReadonlySet<WeatherId> = new Set<WeatherId>([
-    'sunny',
-    'windy',
-    'rain',
-    'heavyRain',
-    'twilight',
-    'snow',
-    'aurora'
-  ]);
-  const VALID_TREAT_VARIETIES: ReadonlySet<string> = new Set<string>([
-    'free',
-    'cup',
-    'xp',
-    'kong',
-    'feast',
-    'bacon'
-  ]);
 
   function getAuroraNightKey(nowMs = Date.now()): string {
     const d = new Date(nowMs);
@@ -1968,25 +1798,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       next: WEATHER_TYPES[getWeatherIdForHour(nextHour)],
       msRemaining
     };
-  }
-
-  type HappinessTierId = 'cozy' | 'happy' | 'joyful' | 'ecstatic';
-
-  interface HappinessInfo {
-    value: number;
-    roundedPct: number;
-    floor: number;
-    tier: HappinessTierId;
-    name: string;
-    icon: UiIconId;
-    boneMult: number;
-    xpMult: number;
-    paceMult: number;
-    magicAdd: number;
-    wagMult: number;
-    wagAmp: number;
-    shortBonus: string;
-    bonusSummary: string;
   }
 
   function getToyFloorBreakdown(now = Date.now()): {
@@ -2628,27 +2439,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     pendingThunderIntensity = 0.75 + Math.random() * 0.35;
   }
 
-  interface AwayProgressSummary {
-    actualEarned: number;
-    actualMagicEarned: number;
-    bonusMagicEarned?: number;
-    estimatedDigs: number;
-    foundTreasures: OfflineTreasureResult[];
-    moodBefore?: number;
-    moodAfter?: number;
-    offlineXpTotal?: number;
-    offlineLevelUps?: number;
-  }
-
-  let pendingRetireDogId: string | null = null;
-  let pendingRerollDogId: string | null = null;
-  let queuedAwayProgress: AwayProgressSummary | null = null;
-  let activeOfflineModalSummary: AwayProgressSummary | null = null;
-  let hasLoadedGame = false;
-  let loadedFromExistingSave = false;
-  let hasSettledInitialReturn = false;
-  let isSettlingAwayProgress = false;
-  let lastReturnHandledAt = 0;
   let lastManualGrassTapAt = 0;
   let lastKongTapMagicAt = 0;
 
@@ -2827,7 +2617,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       customTileStyles: customTileStyleSet.size,
       customTileCount,
       hasGrandManor,
-      christmasLightsLit: Boolean(state.doghouseChristmasLightsUnlocked && state.doghouseChristmasLightsOn),
+      christmasLightsLit: Boolean(
+        state.doghouseChristmasLightsUnlocked &&
+          (state.doghouseChristmasLightsOn ||
+            (state.pineTreeChristmasLightsOn && uniqueDecorSet.has('pineTree')))
+      ),
       parkExpanded: Boolean(state.parkExpanded)
     };
   }
@@ -3432,434 +3226,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return { avgBonesPerDig, bonesPerMin, magicPerHour, digsPerMin: totalDigsPerMin, perDogRates };
   }
 
-  function rollOfflineTreasure(): OfflineTreasureResult | null {
-    const result = rollSingleWeightedTreasure(state.perks);
-    if (result.kind === 'jackpot') {
-      const scaledJackpot = scaleMagicReward(result.magicBones, getCurrentPrestigeBonus());
-      addMagicBones(scaledJackpot, false);
-      return { ...result, magicBones: scaledJackpot };
-    }
-    state.perks.push(createSavedPerkRecord(result.def, result.newRank));
-    return result;
-  }
-
-  function isModalCurrentlyOpen(modalId: string): boolean {
-    const el = document.getElementById(modalId);
-    if (!el) return false;
-    const styleDisplay = el.style.display;
-    if (styleDisplay && styleDisplay !== 'none') return true;
-    return window.getComputedStyle(el).display !== 'none';
-  }
-
-  function mergeAwayProgressSummary(
-    target: AwayProgressSummary,
-    incoming: AwayProgressSummary
-  ): AwayProgressSummary {
-    return {
-      actualEarned: target.actualEarned + incoming.actualEarned,
-      actualMagicEarned: (target.actualMagicEarned || 0) + (incoming.actualMagicEarned || 0),
-      bonusMagicEarned: (target.bonusMagicEarned || 0) + (incoming.bonusMagicEarned || 0),
-      estimatedDigs: target.estimatedDigs + incoming.estimatedDigs,
-      foundTreasures: [...target.foundTreasures, ...incoming.foundTreasures],
-      moodBefore: typeof target.moodBefore === 'number' ? target.moodBefore : incoming.moodBefore,
-      moodAfter: typeof incoming.moodAfter === 'number' ? incoming.moodAfter : target.moodAfter,
-      offlineXpTotal: (target.offlineXpTotal || 0) + (incoming.offlineXpTotal || 0),
-      offlineLevelUps: (target.offlineLevelUps || 0) + (incoming.offlineLevelUps || 0)
-    };
-  }
-
-  function flushQueuedAwayProgressIfReady(): void {
-    if (!queuedAwayProgress) return;
-    if (state.isDraftingPerk || isModalCurrentlyOpen('perkModal')) {
-      return;
-    }
-    const pending = queuedAwayProgress;
-    queuedAwayProgress = null;
-    updateUI();
-    if (activeOfflineModalSummary || isModalCurrentlyOpen('offlineModal')) {
-      activeOfflineModalSummary = activeOfflineModalSummary
-        ? mergeAwayProgressSummary(activeOfflineModalSummary, pending)
-        : pending;
-      showOfflineModal(activeOfflineModalSummary);
-    } else {
-      showOfflineModal(pending);
-    }
-  }
-
-  function settleAwayProgressSinceLastSave(now = Date.now()): boolean {
-    if (isSettlingAwayProgress) {
-      return false;
-    }
-
-    if (typeof state.lastSaveTime !== 'number' || Number.isNaN(state.lastSaveTime)) {
-      state.lastSaveTime = now;
-      saveGameAt(now);
-      return false;
-    }
-
-    const rawElapsedSeconds = (now - state.lastSaveTime) / 1000;
-    if (rawElapsedSeconds <= AWAY_MIN_SECONDS) {
-      if (now > state.lastSaveTime) {
-        const curMood = typeof state.packHappiness === 'number' && Number.isFinite(state.packHappiness)
-          ? state.packHappiness
-          : HAPPINESS_BASE_FLOOR;
-        applyParkScoreHappinessSegment(state.lastSaveTime, now, curMood);
-        state.lastSaveTime = now;
-      }
-      return false;
-    }
-
-    isSettlingAwayProgress = true;
-    try {
-      const prevSaveTime = state.lastSaveTime;
-      // Advance timestamp immediately so overlapping return events cannot settle the same span twice
-      state.lastSaveTime = now;
-
-      const maxOfflineSec = getMaxOfflineSeconds();
-      const effectiveSeconds = Math.min(rawElapsedSeconds, maxOfflineSec);
-      const totalAwayMs = Math.max(1, effectiveSeconds * 1000);
-      const awayEndMs = prevSaveTime + totalAwayMs;
-
-      // Capture exact historical Fresh Toy expirations & treat timers BEFORE clearing/decaying state
-      const origFreshBallUntil = state.digPower >= MAX_DIG_POWER && Number.isFinite(state.freshBallUntil) ? state.freshBallUntil : 0;
-      const origFreshFrisbeeUntil = state.speedMultiplier >= MAX_SPEED_MULTIPLIER && Number.isFinite(state.freshFrisbeeUntil) ? state.freshFrisbeeUntil : 0;
-      const origFreshDuckUntil = state.idleMultiplier >= MAX_IDLE_MULTIPLIER && Number.isFinite(state.freshDuckUntil) ? state.freshDuckUntil : 0;
-      const origTreatRemainingSec = {
-        cup: Math.max(0, Number(state.pupCupTimer) || 0),
-        feast: Math.max(0, Number(state.feastTimer) || 0),
-        bacon: Math.max(0, Number(state.baconTimer) || 0),
-        kong: Math.max(0, Number(state.kongTimer) || 0),
-        xp: Math.max(0, Number(state.xpTreatTimer) || 0)
-      };
-
-      const origFreeSnapsUntil =
-        typeof state.lastFreeTreatAt === 'number' && Number.isFinite(state.lastFreeTreatAt) && state.lastFreeTreatAt > 0
-          ? state.lastFreeTreatAt + FREE_TREAT_COOLDOWN_MS
-          : 0;
-      const origLastTreatAt =
-        typeof state.lastTreatAt === 'number' && Number.isFinite(state.lastTreatAt) && state.lastTreatAt > 0
-          ? state.lastTreatAt
-          : prevSaveTime;
-
-      const packTraits = getPackTraitBonuses();
-      const startCozyFloor = getCozyFloor(prevSaveTime);
-      const moodCap = getPackHappinessCap();
-      const startMinFloor = Math.min(startCozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
-      const currentMood = typeof state.packHappiness === 'number' && !Number.isNaN(state.packHappiness)
-        ? Math.max(startMinFloor, Math.min(moodCap, state.packHappiness))
-        : startCozyFloor;
-
-      // Build exact chronological timeline slices across weather changes, treat timers, Happy Snaps, Fresh Toys & appetite care
-      const awayDecorDecayMult = getDecorBonuses().awayMoodDecayMult;
-      const baseAwayTreatCare = {
-        satisfiedMs: TREAT_SATISFIED_AWAY_MS,
-        hungryMs: TREAT_HUNGRY_AWAY_MS,
-        hungryDecayMult: TREAT_HUNGRY_DECAY_MULT,
-        cravingDecayMult: TREAT_CRAVING_DECAY_MULT,
-        cravingFloorDrop: TREAT_CRAVING_FLOOR_DROP,
-        minCravingFloor: HAPPINESS_CRAVING_MIN_FLOOR,
-        floorRecoveryPerSec: HAPPINESS_FLOOR_RECOVERY_PER_SEC
-      };
-      const timeline = buildOfflineTimelineSlices({
-        startMs: prevSaveTime,
-        endMs: awayEndMs,
-        initialMood: currentMood,
-        moodCap,
-        ecstaticUnlocked: isEcstaticUnlocked(),
-        moodDecayMult: packTraits.moodDecayMult * awayDecorDecayMult,
-        ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
-        ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
-        awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
-        treatTricklePerSec: HAPPINESS_TREAT_TRICKLE_PER_SEC,
-        treatRemainingSec: origTreatRemainingSec,
-        freeSnapsUntil: origFreeSnapsUntil,
-        freshBallUntil: origFreshBallUntil,
-        freshFrisbeeUntil: origFreshFrisbeeUntil,
-        freshDuckUntil: origFreshDuckUntil,
-        getCozyFloorAt: (tsMs) => getCozyFloor(tsMs),
-        treatCare: {
-          ...baseAwayTreatCare,
-          lastTreatAtMs: origLastTreatAt
-        }
-      });
-
-      let totalEarnedBones = 0;
-      let totalBaseOfflineMagic = 0;
-      let totalEstimatedDigs = 0;
-      let totalOfflineRainDigs = 0;
-      let totalOfflineSnowDigs = 0;
-      let offlineXpTotal = 0;
-      let offlineLevelUps = 0;
-      let noTreasureProb = 1;
-      let totalOfflineTreasureDigs = 0;
-      let totalExpectedTreasures = 0;
-      let freshDuckTreasureWeightSum = 0;
-      let totalSimulatedSec = 0;
-
-      const baseDigPower = Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, Number(state.digPower) || BASE_DIG_POWER));
-      const baseSpeedMult = Math.max(
-        BASE_SPEED_MULTIPLIER,
-        Math.min(MAX_SPEED_MULTIPLIER, Number(state.speedMultiplier) || BASE_SPEED_MULTIPLIER)
-      );
-      const rosterById = new Map(state.roster.map(entry => [entry.id, entry]));
-      const dogXpCarry = new Map<string, number>();
-      const dogDigCarry = new Map<string, number>();
-      const dogBoneCarry = new Map<string, number>();
-
-      for (const slice of timeline.slices) {
-        const segSec = slice.durationSec;
-        if (segSec <= 0) continue;
-        applyParkScoreHappinessSegment(slice.startMs, slice.endMs, slice.moodMid);
-        const segMin = segSec / 60;
-        const segHr = segSec / 3600;
-        totalSimulatedSec += segSec;
-
-        if (slice.moodEnd >= 70) {
-          state.everJoyful = true;
-        }
-        if (slice.moodEnd >= 90 && isEcstaticUnlocked()) {
-          state.everEcstatic = true;
-        }
-        if (moodCap >= 100 && slice.moodEnd >= 99.5) {
-          state.runMaxHappinessReached = true;
-        }
-
-        const segDigPower = baseDigPower + (slice.freshBallActive ? FRESH_BALL_POWER_BONUS : 0);
-        const segSpeedMult = slice.freshFrisbeeActive
-          ? Math.round((baseSpeedMult + FRESH_FRISBEE_SPEED_BONUS) * 1000) / 1000
-          : baseSpeedMult;
-        const segOfflineRate = getTotalOfflineRate(slice.midMs, slice.freshDuckActive ? 1 : 0);
-        const segWeather = getEffectiveWeatherConfig(slice.weatherId);
-
-        const segRates = getEstimatedPackRates({
-          cupActive: slice.cupActive,
-          feastActive: slice.feastActive,
-          baconActive: slice.baconActive,
-          kongActive: slice.kongActive,
-          xpTreatActive: slice.xpTreatActive,
-          freeSnapsActive: slice.freeSnapsActive,
-          digPowerOverride: segDigPower,
-          speedMultOverride: segSpeedMult,
-          weatherOverride: segWeather,
-          moodOverride: slice.moodMid,
-          cozyFloorOverride: slice.cozyFloor
-        });
-
-        totalEarnedBones += segRates.bonesPerMin * segMin * segOfflineRate;
-        totalBaseOfflineMagic += segRates.magicPerHour * segHr * segOfflineRate * BASE_OFFLINE_MAGIC_FACTOR;
-        const segDigs = segRates.digsPerMin * segMin * segOfflineRate;
-        totalEstimatedDigs += segDigs;
-        if (slice.weatherId === 'rain' || slice.weatherId === 'heavyRain') {
-          totalOfflineRainDigs += segDigs;
-        } else if (slice.weatherId === 'snow') {
-          totalOfflineSnowDigs += segDigs;
-          if ((state.placedDecorations || []).some(d => d.type === 'campfire')) {
-            state.everCampfireInSnow = true;
-          }
-        }
-
-        const segFreshDuckTreasureMult = slice.freshDuckActive ? 1 + FRESH_DUCK_TREASURE_BONUS : 1;
-        freshDuckTreasureWeightSum += segFreshDuckTreasureMult * segSec;
-        const segTreasureDigs = segDigs * 0.5;
-        if (segTreasureDigs > 0 && segRates.digsPerMin > 0) {
-          const segWeightedTreasureNum = segRates.perDogRates.reduce(
-            (sum, r) => sum + r.digsPerMin * r.treasureChance,
-            0
-          );
-          const segAvgTreasurePerDig = segWeightedTreasureNum / segRates.digsPerMin;
-          const segPerDigChance = Math.min(0.5, Math.max(0, segAvgTreasurePerDig * segFreshDuckTreasureMult));
-          if (segPerDigChance > 0) {
-            noTreasureProb *= Math.pow(1 - segPerDigChance, segTreasureDigs);
-            totalOfflineTreasureDigs += segTreasureDigs;
-            totalExpectedTreasures += segTreasureDigs * segPerDigChance;
-          }
-        }
-
-        // Apply progressive per-dog Pack Growth, Dig Count, and Dog XP so later slices benefit from leveling up
-        for (const dr of segRates.perDogRates) {
-          const entry = rosterById.get(dr.id);
-          if (!entry) continue;
-
-          const nextDigs = (dogDigCarry.get(dr.id) || 0) + dr.digsPerMin * segMin * segOfflineRate;
-          const wholeDigs = Math.floor(nextDigs);
-          dogDigCarry.set(dr.id, nextDigs - wholeDigs);
-          if (wholeDigs > 0) {
-            entry.digsCompleted = (entry.digsCompleted || 0) + wholeDigs;
-          }
-
-          const nextBones = (dogBoneCarry.get(dr.id) || 0) + dr.bonesPerMin * segMin * segOfflineRate * 0.25;
-          const roundedTenths = Math.floor(nextBones * 10) / 10;
-          dogBoneCarry.set(dr.id, nextBones - roundedTenths);
-          if (roundedTenths > 0) {
-            entry.bonesEarned = Math.round(((entry.bonesEarned || 0) + roundedTenths) * 10) / 10;
-          }
-
-          if (entry.level < MAX_DOG_LEVEL) {
-            const nextXp = (dogXpCarry.get(dr.id) || 0) + dr.xpPerMin * segMin * segOfflineRate * 0.25;
-            const wholeXp = Math.floor(nextXp);
-            dogXpCarry.set(dr.id, nextXp - wholeXp);
-            if (wholeXp > 0) {
-              const prevLvl = entry.level;
-              grantDogXp(entry, wholeXp);
-              offlineXpTotal += wholeXp;
-              if (entry.level > prevLvl) {
-                offlineLevelUps += entry.level - prevLvl;
-              }
-            }
-          }
-        }
-      }
-
-      // If away longer than the offline reward cap, finish evolving Pack Mood & treat-care clock up to `now`
-      let nextMood = timeline.endMood;
-      let finalLastTreatAt = timeline.endLastTreatAtMs;
-      if (now > awayEndMs + 1) {
-        const postCap = buildOfflineTimelineSlices({
-          startMs: awayEndMs,
-          endMs: now,
-          initialMood: timeline.endMood,
-          moodCap,
-          ecstaticUnlocked: isEcstaticUnlocked(),
-          moodDecayMult: packTraits.moodDecayMult * awayDecorDecayMult,
-          ecstaticDecorDecayMult: getEcstaticDecorDecayMult(),
-          ecstaticAwayFullHours: HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
-          awayFullDecayHours: HAPPINESS_AWAY_FULL_DECAY_HOURS,
-          treatTricklePerSec: HAPPINESS_TREAT_TRICKLE_PER_SEC,
-          treatRemainingSec: {
-            cup: Math.max(0, origTreatRemainingSec.cup - effectiveSeconds),
-            feast: Math.max(0, origTreatRemainingSec.feast - effectiveSeconds),
-            bacon: Math.max(0, origTreatRemainingSec.bacon - effectiveSeconds),
-            kong: Math.max(0, origTreatRemainingSec.kong - effectiveSeconds),
-            xp: Math.max(0, origTreatRemainingSec.xp - effectiveSeconds)
-          },
-          freeSnapsUntil: origFreeSnapsUntil,
-          freshBallUntil: origFreshBallUntil,
-          freshFrisbeeUntil: origFreshFrisbeeUntil,
-          freshDuckUntil: origFreshDuckUntil,
-          getCozyFloorAt: (tsMs) => getCozyFloor(tsMs),
-          treatCare: {
-            ...baseAwayTreatCare,
-            lastTreatAtMs: timeline.endLastTreatAtMs
-          }
-        });
-        for (const slice of postCap.slices) {
-          if (slice.durationSec > 0) {
-            applyParkScoreHappinessSegment(slice.startMs, slice.endMs, slice.moodMid);
-          }
-        }
-        nextMood = postCap.endMood;
-        finalLastTreatAt = postCap.endLastTreatAtMs;
-      }
-
-      // Commit expired Fresh Toys, decayed treat timers, last-fed timestamp, and final Pack Mood after simulation completes
-      if (state.freshBallUntil > 0 && state.freshBallUntil <= now) state.freshBallUntil = 0;
-      if (state.freshDuckUntil > 0 && state.freshDuckUntil <= now) state.freshDuckUntil = 0;
-      if (state.freshFrisbeeUntil > 0 && state.freshFrisbeeUntil <= now) state.freshFrisbeeUntil = 0;
-
-      state.pupCupTimer = Math.max(0, origTreatRemainingSec.cup - rawElapsedSeconds);
-      if (state.pupCupTimer === 0) state.pupCupStacks = 0;
-      state.feastTimer = Math.max(0, origTreatRemainingSec.feast - rawElapsedSeconds);
-      if (state.feastTimer === 0) state.feastStacks = 0;
-      state.baconTimer = Math.max(0, origTreatRemainingSec.bacon - rawElapsedSeconds);
-      if (state.baconTimer === 0) state.baconStacks = 0;
-      state.kongTimer = Math.max(0, origTreatRemainingSec.kong - rawElapsedSeconds);
-      if (state.kongTimer === 0) state.kongStacks = 0;
-      state.xpTreatTimer = Math.max(0, origTreatRemainingSec.xp - rawElapsedSeconds);
-      if (state.xpTreatTimer === 0) state.xpTreatStacks = 0;
-
-      state.lastTreatAt = finalLastTreatAt;
-      const finalCozyFloor = getCozyFloor(now);
-      const finalMinFloor = Math.min(finalCozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
-      state.packHappiness = Math.max(finalMinFloor, Math.min(moodCap, nextMood));
-
-      const estimatedDigs = Math.max(0, Math.floor(totalEstimatedDigs));
-      if (estimatedDigs > 0) {
-        state.totalDigsCount = (Number(state.totalDigsCount) || 0) + estimatedDigs;
-      }
-      const estimatedRainDigs = Math.max(0, Math.floor(totalOfflineRainDigs));
-      if (estimatedRainDigs > 0) {
-        state.totalRainDigs = (Number(state.totalRainDigs) || 0) + estimatedRainDigs;
-      }
-      const estimatedSnowDigs = Math.max(0, Math.floor(totalOfflineSnowDigs));
-      if (estimatedSnowDigs > 0) {
-        state.totalSnowDigs = (Number(state.totalSnowDigs) || 0) + estimatedSnowDigs;
-      }
-      const earned = Math.floor(totalEarnedBones);
-
-      const offlineMagicBonusMult = 1 + packTraits.offlineMagicBonus;
-      const rawMagicEarned = Math.floor(totalBaseOfflineMagic * offlineMagicBonusMult);
-      const bonusMagicEarned = packTraits.offlineMagicBonus > 0
-        ? Math.max(0, rawMagicEarned - Math.floor(totalBaseOfflineMagic))
-        : 0;
-
-      // Strictly proportional offline treasure odds compounded across every simulated weather/treat/toy slice
-      const weightedFreshDuckTreasureMult = totalSimulatedSec > 0
-        ? freshDuckTreasureWeightSum / totalSimulatedSec
-        : 1;
-      const offlineTreasureChance = totalOfflineTreasureDigs > 0
-        ? Math.min(0.30 * weightedFreshDuckTreasureMult, Math.max(0, 1 - noTreasureProb))
-        : 0;
-      const foundTreasure = Math.random() < offlineTreasureChance ? rollOfflineTreasure() : null;
-      if (foundTreasure) {
-        state.treasurePityProgress = 0;
-      } else if (totalExpectedTreasures > 0) {
-        const curPity = Math.max(0, Number(state.treasurePityProgress) || 0);
-        const awayPityGain = Math.min(0.75, totalExpectedTreasures);
-        state.treasurePityProgress = Math.min(TREASURE_PITY_HARD_CAP - 0.1, curPity + awayPityGain);
-      }
-
-      const displayedBonesBefore = Math.floor(Math.max(0, Number(state.bones) || 0));
-      const rawBonesAdded = earned > 0 ? addRegularBones(earned, false) : 0;
-      const actualEarned = rawBonesAdded > 0
-        ? Math.max(1, Math.floor(Math.max(0, Number(state.bones) || 0)) - displayedBonesBefore)
-        : 0;
-      const actualMagicEarned = rawMagicEarned > 0 ? addMagicBones(rawMagicEarned, false) : 0;
-      const moodBeforeRounded = Math.round(currentMood);
-      const moodAfterRounded = Math.round(state.packHappiness);
-
-      // Persist immediately so awarded rewards and the updated lastSaveTime commit atomically
-      saveGameAt(now);
-
-      if (actualEarned > 0 || actualMagicEarned > 0 || offlineXpTotal > 0 || foundTreasure) {
-        const incoming: AwayProgressSummary = {
-          actualEarned,
-          actualMagicEarned,
-          bonusMagicEarned: actualMagicEarned > 0 ? Math.min(actualMagicEarned, bonusMagicEarned) : 0,
-          estimatedDigs,
-          foundTreasures: foundTreasure ? [foundTreasure] : [],
-          moodBefore: moodBeforeRounded,
-          moodAfter: moodAfterRounded,
-          offlineXpTotal,
-          offlineLevelUps
-        };
-
-        updateUI();
-        renderRosterTab();
-        if (activeOfflineModalSummary || isModalCurrentlyOpen('offlineModal')) {
-          activeOfflineModalSummary = activeOfflineModalSummary
-            ? mergeAwayProgressSummary(activeOfflineModalSummary, incoming)
-            : incoming;
-          showOfflineModal(activeOfflineModalSummary);
-        } else if (state.isDraftingPerk || isModalCurrentlyOpen('perkModal')) {
-          queuedAwayProgress = queuedAwayProgress
-            ? mergeAwayProgressSummary(queuedAwayProgress, incoming)
-            : incoming;
-        } else {
-          showOfflineModal(incoming);
-        }
-        return true;
-      }
-
-      if (moodAfterRounded !== moodBeforeRounded) {
-        updateUI();
-      }
-
-      return false;
-    } finally {
-      isSettlingAwayProgress = false;
-    }
-  }
-
   let viewportW = 360;
   let viewportH = 640;
   let originX = 0;
@@ -4124,1317 +3490,139 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
-  function loadGame(): void {
-    const saved = localStorage.getItem('pupperpark_save');
-    let migratedBreedEconomy = false;
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        state = { ...state, ...parsed };
-        const sanitizedPrestige = sanitizePrestigeFields(state);
-        state.prestigeLevel = sanitizedPrestige.prestigeLevel;
-        state.totalPrestiges = sanitizedPrestige.totalPrestiges;
-        state.prestigeBonusTotal = sanitizedPrestige.prestigeBonusTotal;
-        const loadedBoneCap = getCurrentBoneCap();
-        state.magicChance = BASE_MAGIC_CHANCE;
-        if (typeof state.lifetimeBones !== 'number' || Number.isNaN(state.lifetimeBones)) {
-          state.lifetimeBones = Math.max(0, state.bones || 0);
-        }
-        if (typeof state.runBonesEarned !== 'number' || !Number.isFinite(state.runBonesEarned) || state.runBonesEarned < 0) {
-          state.runBonesEarned = state.prestigeLevel === 0
-            ? Math.max(state.lifetimeBones || 0, state.bones || 0)
-            : Math.max(0, state.bones || 0);
-        }
-        if (typeof state.boneCapEverShown !== 'boolean') {
-          state.boneCapEverShown = Boolean(state.boneCapReachedNotified);
-        }
-        if (typeof state.runBoneCapReached !== 'boolean') {
-          state.runBoneCapReached = (state.prestigeLevel === 0 && Boolean(state.boneCapEverShown)) || (state.bones || 0) >= loadedBoneCap;
-        }
-        if (typeof state.boneCapReachedNotified !== 'boolean') {
-          state.boneCapReachedNotified = state.boneCapEverShown || (state.bones || 0) >= loadedBoneCap;
-        } else if ((state.bones || 0) < loadedBoneCap) {
-          state.boneCapReachedNotified = false;
-        }
-        if (typeof state.showNameTags !== 'boolean') {
-          state.showNameTags = true;
-        }
-        if (typeof state.soundEnabled !== 'boolean') {
-          state.soundEnabled = true;
-        }
-        if (typeof state.ambientEnabled !== 'boolean') {
-          state.ambientEnabled = true;
-        }
-        state.textScale = normalizeTextScale(state.textScale);
-        applyTextScale(state.textScale);
-        const hasExistingProgress =
-          (Number(state.lifetimeBones) || 0) > 0 ||
-          (Array.isArray(state.roster) && state.roster.length > 1) ||
-          (Array.isArray(state.placedDecorations) && state.placedDecorations.length > 0);
-        if (typeof state.hasSeenHint !== 'boolean') {
-          state.hasSeenHint = hasExistingProgress;
-        } else if (!state.hasSeenHint && hasExistingProgress) {
-          state.hasSeenHint = true;
-        }
-        if (typeof state.hasSeenIntro !== 'boolean') {
-          state.hasSeenIntro = true;
-        } else if (!state.hasSeenIntro && hasExistingProgress) {
-          state.hasSeenIntro = true;
-        }
-        const rawParkName = typeof parsed.parkName === 'string' ? parsed.parkName.trim().slice(0, 24) : '';
-        state.parkName = rawParkName || 'PupperPark';
-        state.starterBreed =
-          typeof parsed.starterBreed === 'string' && parsed.starterBreed.trim()
-            ? normalizeBreedKey(parsed.starterBreed)
-            : 'aussie';
-        if (typeof state.cameraAngle !== 'number' || Number.isNaN(state.cameraAngle)) {
-          state.cameraAngle = 0;
-        }
-        if (typeof state.zoomLevel !== 'number' || Number.isNaN(state.zoomLevel)) {
-          state.zoomLevel = 1;
-        }
-        state.zoomLevel = Math.max(MIN_USER_ZOOM, Math.min(MAX_USER_ZOOM, state.zoomLevel));
-        if (typeof state.xpTreatTimer !== 'number' || Number.isNaN(state.xpTreatTimer)) {
-          state.xpTreatTimer = 0;
-        }
-        if (typeof state.feastTimer !== 'number' || Number.isNaN(state.feastTimer)) {
-          state.feastTimer = 0;
-        }
-        ['kongStacks', 'baconStacks', 'pupCupStacks', 'xpTreatStacks', 'feastStacks'].forEach(sk => {
-          const val = state[sk];
-          if (typeof val !== 'number' || Number.isNaN(val) || val < 0) {
-            state[sk] = 0;
-          } else {
-            state[sk] = Math.min(TIMED_TREAT_MAX_STACKS, Math.floor(val));
-          }
-        });
-        if (!state.shinyDogs) state.shinyDogs = [];
-        if (!state.perks) state.perks = [];
-        const rawPity = Number(state.treasurePityProgress);
-        state.treasurePityProgress = Number.isFinite(rawPity) && rawPity > 0
-          ? Math.min(TREASURE_PITY_HARD_CAP, rawPity)
-          : 0;
-        const rawDecorInv = (state.decorInventory && typeof state.decorInventory === 'object')
-          ? state.decorInventory as Record<string, unknown>
-          : {};
-        const mergedDecorInv = createEmptyDecorInventory();
-        DECOR_TYPES.forEach(type => {
-          const v = Number(rawDecorInv[type]);
-          mergedDecorInv[type] = Number.isFinite(v) && v > 0
-            ? Math.min(DECOR_CONFIG[type].max, Math.floor(v))
-            : 0;
-        });
-        // Migrate legacy Cozy Park Bench saves seamlessly into Dog Slide (max 1) + refund extra benches
-        const legacyBenches = Number(rawDecorInv.bench);
-        if (Number.isFinite(legacyBenches) && legacyBenches > 0) {
-          const legacyCount = Math.floor(legacyBenches);
-          if (mergedDecorInv.slide < 1) {
-            mergedDecorInv.slide = 1;
-            const extra = Math.max(0, legacyCount - 1);
-            if (extra > 0) {
-              state.magicBones = (state.magicBones || 0) + extra * 600;
-            }
-          } else {
-            state.magicBones = (state.magicBones || 0) + legacyCount * 600;
-          }
-        }
-        // Refund any retired Puppy Tunnel saves gracefully
-        const legacyTunnels = Number(rawDecorInv.tunnel);
-        if (Number.isFinite(legacyTunnels) && legacyTunnels > 0) {
-          state.magicBones = (state.magicBones || 0) + Math.floor(legacyTunnels) * 1250;
-        }
-        state.parkExpanded = Boolean(parsed.parkExpanded);
-        const activeGridSize = getGridSize();
-        state.decorInventory = mergedDecorInv;
-        if (!Array.isArray(state.placedDecorations)) {
-          state.placedDecorations = [];
-        } else {
-          state.placedDecorations = state.placedDecorations
-            .filter((d): d is PlacedDecor => {
-              if (!d || typeof d.type !== 'string' || !(d.type in DECOR_CONFIG)) return false;
-              if (d.type === 'doghouseManor') return true;
-              if (!Number.isInteger(d.gx) || !Number.isInteger(d.gy)) return false;
-              const footprint = getDecorFootprint(d.type, d.gx, d.gy);
-              return footprint.every(
-                t => t.gx >= 0 && t.gx < activeGridSize && t.gy >= 0 && t.gy < activeGridSize
-              );
-            })
-            .map(d => {
-              if (d.type === 'mushrooms') {
-                const validColor: MushroomColorId =
-                  typeof d.color === 'string' && d.color in MUSHROOM_COLOR_PALETTES
-                    ? (d.color as MushroomColorId)
-                    : 'lavender';
-                return { type: d.type, gx: d.gx, gy: d.gy, color: validColor };
-              }
-              return { type: d.type, gx: d.gx, gy: d.gy };
-            });
-        }
-        state.selectedMushroomColor =
-          typeof state.selectedMushroomColor === 'string' && state.selectedMushroomColor in MUSHROOM_COLOR_PALETTES
-            ? state.selectedMushroomColor
-            : 'lavender';
-        const rawStarterProps = (state.starterProps && typeof state.starterProps === 'object')
-          ? state.starterProps as Partial<StarterPropsState>
-          : {};
-        const rawShrooms = Array.isArray(rawStarterProps.showMushrooms) ? rawStarterProps.showMushrooms : [];
-        const resolvedShowTree = rawStarterProps.showTree !== false;
-        const resolvedShowMushrooms: [boolean, boolean, boolean, boolean] = [
-          rawShrooms[0] !== false,
-          rawShrooms[1] !== false,
-          rawShrooms[2] !== false,
-          rawShrooms[3] !== false
-        ];
-        const hasValidSavedSignCoords =
-          typeof rawStarterProps.signGx === 'number' &&
-          typeof rawStarterProps.signGy === 'number' &&
-          Number.isInteger(rawStarterProps.signGx) &&
-          Number.isInteger(rawStarterProps.signGy) &&
-          rawStarterProps.signGx >= 0 &&
-          rawStarterProps.signGx < activeGridSize &&
-          rawStarterProps.signGy >= 0 &&
-          rawStarterProps.signGy < activeGridSize &&
-          !(rawStarterProps.signGx === DOGHOUSE_TILE.gx && rawStarterProps.signGy === DOGHOUSE_TILE.gy) &&
-          !(resolvedShowTree && rawStarterProps.signGx === STARTER_TREE_TILE.gx && rawStarterProps.signGy === STARTER_TREE_TILE.gy) &&
-          !mushrooms.some((m, idx) => resolvedShowMushrooms[idx] && m.gx === rawStarterProps.signGx && m.gy === rawStarterProps.signGy);
-        const resolvedSignGx = hasValidSavedSignCoords ? (rawStarterProps.signGx as number) : STARTER_SIGN_TILE.gx;
-        const resolvedSignGy = hasValidSavedSignCoords ? (rawStarterProps.signGy as number) : STARTER_SIGN_TILE.gy;
-        const rawSignKey = `${resolvedSignGx},${resolvedSignGy}`;
-        const signTileBlockedByLegacySave =
-          (Array.isArray(state.placedDecorations) &&
-            state.placedDecorations.some(dec =>
-              getDecorFootprint(dec.type, dec.gx, dec.gy).some(
-                t => t.gx === resolvedSignGx && t.gy === resolvedSignGy
-              )
-            )) ||
-          (state.tileMap && typeof state.tileMap === 'object' && (state.tileMap as Record<string, unknown>)[rawSignKey] === 'water');
-        const resolvedShowSign =
-          typeof rawStarterProps.showSign === 'boolean'
-            ? (rawStarterProps.showSign && !signTileBlockedByLegacySave)
-            : !signTileBlockedByLegacySave;
-        state.starterProps = {
-          showTree: resolvedShowTree,
-          showSign: resolvedShowSign,
-          signGx: resolvedSignGx,
-          signGy: resolvedSignGy,
-          showMushrooms: resolvedShowMushrooms
-        };
-        const rawUnlockedTiles = (state.unlockedTiles && typeof state.unlockedTiles === 'object')
-          ? state.unlockedTiles as Partial<Record<CustomTileStyle, unknown>>
-          : {};
-        state.unlockedTiles = {
-          cobble: Boolean(rawUnlockedTiles.cobble),
-          sand: Boolean(rawUnlockedTiles.sand),
-          clover: Boolean(rawUnlockedTiles.clover),
-          moss: Boolean(rawUnlockedTiles.moss),
-          water: Boolean(rawUnlockedTiles.water)
-        };
-        const cleanTileMap: Record<string, CustomTileStyle> = {};
-        const occupiedForWaterSanitize = getOccupiedTileMap();
-        const bowlPosForSanitize = getWaterBowlPos();
-        const bowlTileKeyForSanitize = `${Math.floor(bowlPosForSanitize.gx)},${Math.floor(bowlPosForSanitize.gy)}`;
-        const maxWaterAllowed = getMaxWaterTiles(activeGridSize);
-        let keptWaterCount = 0;
-        if (state.tileMap && typeof state.tileMap === 'object') {
-          Object.entries(state.tileMap).forEach(([k, val]) => {
-            const parts = k.split(',');
-            if (parts.length !== 2) return;
-            const gx = Number(parts[0]);
-            const gy = Number(parts[1]);
-            if (
-              Number.isInteger(gx) && Number.isInteger(gy) &&
-              gx >= 0 && gx < activeGridSize && gy >= 0 && gy < activeGridSize &&
-              (val === 'cobble' || val === 'sand' || val === 'clover' || val === 'moss' || val === 'water')
-            ) {
-              if (val === 'water') {
-                const tileKey = `${gx},${gy}`;
-                if (
-                  isOuterEdgeTile(gx, gy, activeGridSize) ||
-                  occupiedForWaterSanitize.has(tileKey) ||
-                  tileKey === bowlTileKeyForSanitize ||
-                  keptWaterCount >= maxWaterAllowed
-                ) {
-                  return;
-                }
-                keptWaterCount += 1;
-              }
-              cleanTileMap[`${gx},${gy}`] = val;
-            }
-          });
-        }
-        state.tileMap = cleanTileMap;
-        const rawManorColors = (state.unlockedManorColors && typeof state.unlockedManorColors === 'object')
-          ? state.unlockedManorColors as Partial<Record<ManorColorUpgradeId, unknown>>
-          : {};
-        state.unlockedManorColors = {
-          ivory: Boolean(rawManorColors.ivory),
-          sage: Boolean(rawManorColors.sage),
-          rose: Boolean(rawManorColors.rose),
-          midnight: Boolean(rawManorColors.midnight)
-        };
-        const rawActiveManorColor = state.manorColor;
-        if (
-          rawActiveManorColor === 'classic' ||
-          (
-            (rawActiveManorColor === 'ivory' || rawActiveManorColor === 'sage' || rawActiveManorColor === 'rose' || rawActiveManorColor === 'midnight') &&
-            state.unlockedManorColors[rawActiveManorColor]
-          )
-        ) {
-          state.manorColor = rawActiveManorColor;
-        } else {
-          state.manorColor = 'classic';
-        }
-        const todayOfferKey = getLocalDateKey();
-        if (typeof parsed.manorOfferingsDateKey === 'string' && parsed.manorOfferingsDateKey === todayOfferKey) {
-          state.manorOfferingsDateKey = todayOfferKey;
-          const usedRaw = Number(parsed.manorOfferingsUsed);
-          state.manorOfferingsUsed = Number.isFinite(usedRaw) && usedRaw > 0
-            ? Math.min(MANOR_DAILY_OFFERINGS.length, Math.floor(usedRaw))
-            : 0;
-        } else {
-          state.manorOfferingsDateKey = todayOfferKey;
-          state.manorOfferingsUsed = 0;
-        }
-        if (typeof state.digPower !== 'number' || Number.isNaN(state.digPower)) {
-          state.digPower = BASE_DIG_POWER;
-        }
-        state.digPower = Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, state.digPower));
-        if (typeof state.speedMultiplier !== 'number' || Number.isNaN(state.speedMultiplier)) {
-          state.speedMultiplier = BASE_SPEED_MULTIPLIER;
-        }
-        state.speedMultiplier = Math.max(BASE_SPEED_MULTIPLIER, Math.min(MAX_SPEED_MULTIPLIER, state.speedMultiplier));
-        if (typeof state.idleMultiplier !== 'number' || Number.isNaN(state.idleMultiplier)) {
-          state.idleMultiplier = BASE_IDLE_MULTIPLIER;
-        }
-        state.idleMultiplier = Math.max(BASE_IDLE_MULTIPLIER, Math.min(MAX_IDLE_MULTIPLIER, state.idleMultiplier));
-        state.freshBallUntil =
-          typeof state.freshBallUntil === 'number' && Number.isFinite(state.freshBallUntil) && state.freshBallUntil > 0
-            ? state.freshBallUntil
-            : 0;
-        state.freshDuckUntil =
-          typeof state.freshDuckUntil === 'number' && Number.isFinite(state.freshDuckUntil) && state.freshDuckUntil > 0
-            ? state.freshDuckUntil
-            : 0;
-        state.freshFrisbeeUntil =
-          typeof state.freshFrisbeeUntil === 'number' && Number.isFinite(state.freshFrisbeeUntil) && state.freshFrisbeeUntil > 0
-            ? state.freshFrisbeeUntil
-            : 0;
-        state.doghouseChristmasLightsUnlocked = Boolean(parsed.doghouseChristmasLightsUnlocked);
-        state.doghouseChristmasLightsOn =
-          state.doghouseChristmasLightsUnlocked && Boolean(parsed.doghouseChristmasLightsOn);
-        state.isDraftingPerk = false;
-        state.isPlacingDecor = false;
-        state.isMovingParkSign = false;
-        state.activeDecorType = null;
-        state.isClearingDecor = false;
-        state.isPaintingTiles = false;
-        state.activeTileBrush = 'grass';
-        if (typeof state.lastWhistleBoostAt !== 'number' || Number.isNaN(state.lastWhistleBoostAt)) {
-          state.lastWhistleBoostAt = 0;
-        }
-        if (typeof state.lastFreeTreatAt !== 'number' || Number.isNaN(state.lastFreeTreatAt)) {
-          state.lastFreeTreatAt = 0;
-        }
-        if (typeof parsed.lastTreatAt !== 'number' || !Number.isFinite(parsed.lastTreatAt) || parsed.lastTreatAt <= 0) {
-          const fallbackSavedAt =
-            typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
-              ? parsed.lastSaveTime
-              : Date.now();
-          state.lastTreatAt = Math.max(state.lastFreeTreatAt || 0, fallbackSavedAt);
-        } else {
-          state.lastTreatAt = parsed.lastTreatAt;
-        }
-        if (typeof parsed.packHappiness !== 'number' || Number.isNaN(parsed.packHappiness)) {
-          state.packHappiness = getCozyFloor();
-        } else {
-          const minLoadedFloor = Math.min(getCozyFloor(), HAPPINESS_CRAVING_MIN_FLOOR);
-          state.packHappiness = Math.max(minLoadedFloor, Math.min(getPackHappinessCap(), parsed.packHappiness));
-        }
-        if (typeof parsed.startDate !== 'number' || !Number.isFinite(parsed.startDate) || parsed.startDate <= 0) {
-          state.startDate = typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
-            ? parsed.lastSaveTime
-            : Date.now();
-        } else {
-          state.startDate = parsed.startDate;
-        }
-        if (typeof parsed.activePlaySeconds !== 'number' || !Number.isFinite(parsed.activePlaySeconds) || parsed.activePlaySeconds < 0) {
-          state.activePlaySeconds = 0;
-        } else {
-          state.activePlaySeconds = parsed.activePlaySeconds;
-        }
-        const currentShinyCount = Array.isArray(state.roster) ? state.roster.filter(e => e && e.isShiny).length : 0;
-        const rosterDigSum = Array.isArray(state.roster)
-          ? state.roster.reduce((sum, e) => sum + (Number(e?.digsCompleted) || 0), 0)
-          : 0;
-        const rosterRerollSum = Array.isArray(state.roster)
-          ? state.roster.reduce((sum, e) => sum + (Number(e?.rerollCount) || 0), 0)
-          : 0;
-        state.lifetimeMagicBones =
-          typeof parsed.lifetimeMagicBones === 'number' && Number.isFinite(parsed.lifetimeMagicBones) && parsed.lifetimeMagicBones >= 0
-            ? Math.max(parsed.lifetimeMagicBones, Math.max(0, Number(state.magicBones) || 0))
-            : Math.max(0, Number(state.magicBones) || 0);
-        state.totalDigsCount =
-          typeof parsed.totalDigsCount === 'number' && Number.isFinite(parsed.totalDigsCount) && parsed.totalDigsCount >= 0
-            ? Math.max(parsed.totalDigsCount, rosterDigSum)
-            : rosterDigSum;
-        state.totalTapsCount =
-          typeof parsed.totalTapsCount === 'number' && Number.isFinite(parsed.totalTapsCount) && parsed.totalTapsCount >= 0
-            ? parsed.totalTapsCount
-            : 0;
-        state.totalPetsCount =
-          typeof parsed.totalPetsCount === 'number' && Number.isFinite(parsed.totalPetsCount) && parsed.totalPetsCount >= 0
-            ? parsed.totalPetsCount
-            : 0;
-        state.totalTreatsCount =
-          typeof parsed.totalTreatsCount === 'number' && Number.isFinite(parsed.totalTreatsCount) && parsed.totalTreatsCount >= 0
-            ? parsed.totalTreatsCount
-            : 0;
-        state.totalDogTreatsServed =
-          typeof parsed.totalDogTreatsServed === 'number' && Number.isFinite(parsed.totalDogTreatsServed) && parsed.totalDogTreatsServed >= 0
-            ? Math.max(parsed.totalDogTreatsServed, state.totalTreatsCount)
-            : state.totalTreatsCount;
-        const cleanUniqueTreats = new Set<string>();
-        if (Array.isArray(parsed.uniqueTreatsGiven)) {
-          parsed.uniqueTreatsGiven.forEach((t: unknown) => {
-            if (typeof t === 'string' && VALID_TREAT_VARIETIES.has(t)) {
-              cleanUniqueTreats.add(t);
-            }
-          });
-        }
-        if (state.pupCupTimer > 0) cleanUniqueTreats.add('cup');
-        if (state.xpTreatTimer > 0) cleanUniqueTreats.add('xp');
-        if (state.kongTimer > 0) cleanUniqueTreats.add('kong');
-        if (state.feastTimer > 0) cleanUniqueTreats.add('feast');
-        if (state.baconTimer > 0) cleanUniqueTreats.add('bacon');
-        if ((Number(state.lastFreeTreatAt) || 0) > 0) cleanUniqueTreats.add('free');
-        state.uniqueTreatsGiven = Array.from(cleanUniqueTreats);
-        state.totalFeastsGiven =
-          typeof parsed.totalFeastsGiven === 'number' && Number.isFinite(parsed.totalFeastsGiven) && parsed.totalFeastsGiven >= 0
-            ? parsed.totalFeastsGiven
-            : (state.feastTimer > 0 ? 1 : 0);
-        state.totalWhistlesCount =
-          typeof parsed.totalWhistlesCount === 'number' && Number.isFinite(parsed.totalWhistlesCount) && parsed.totalWhistlesCount >= 0
-            ? parsed.totalWhistlesCount
-            : 0;
-        state.totalRerollsCount =
-          typeof parsed.totalRerollsCount === 'number' && Number.isFinite(parsed.totalRerollsCount) && parsed.totalRerollsCount >= 0
-            ? Math.max(parsed.totalRerollsCount, rosterRerollSum)
-            : rosterRerollSum;
-        state.totalFreshToyBoosts =
-          typeof parsed.totalFreshToyBoosts === 'number' && Number.isFinite(parsed.totalFreshToyBoosts) && parsed.totalFreshToyBoosts >= 0
-            ? parsed.totalFreshToyBoosts
-            : 0;
-        state.totalShiniesFound =
-          typeof parsed.totalShiniesFound === 'number' && Number.isFinite(parsed.totalShiniesFound) && parsed.totalShiniesFound >= 0
-            ? Math.max(parsed.totalShiniesFound, currentShinyCount)
-            : currentShinyCount;
-        state.totalCheckInsCount =
-          typeof parsed.totalCheckInsCount === 'number' && Number.isFinite(parsed.totalCheckInsCount) && parsed.totalCheckInsCount >= 0
-            ? parsed.totalCheckInsCount
-            : 0;
-        state.totalCheckInDays =
-          typeof parsed.totalCheckInDays === 'number' && Number.isFinite(parsed.totalCheckInDays) && parsed.totalCheckInDays >= 0
-            ? parsed.totalCheckInDays
-            : 0;
-        state.lastCheckInDateKey = typeof parsed.lastCheckInDateKey === 'string' ? parsed.lastCheckInDateKey : '';
-        state.checkInStreak =
-          typeof parsed.checkInStreak === 'number' && Number.isFinite(parsed.checkInStreak) && parsed.checkInStreak >= 0
-            ? parsed.checkInStreak
-            : 0;
-        state.bestCheckInStreak =
-          typeof parsed.bestCheckInStreak === 'number' && Number.isFinite(parsed.bestCheckInStreak) && parsed.bestCheckInStreak >= 0
-            ? Math.max(parsed.bestCheckInStreak, state.checkInStreak)
-            : state.checkInStreak;
-        state.totalDailyGoalsClaimed =
-          typeof parsed.totalDailyGoalsClaimed === 'number' && Number.isFinite(parsed.totalDailyGoalsClaimed) && parsed.totalDailyGoalsClaimed >= 0
-            ? parsed.totalDailyGoalsClaimed
-            : 0;
-        state.totalDailyBonusesClaimed =
-          typeof parsed.totalDailyBonusesClaimed === 'number' && Number.isFinite(parsed.totalDailyBonusesClaimed) && parsed.totalDailyBonusesClaimed >= 0
-            ? parsed.totalDailyBonusesClaimed
-            : 0;
-        const ownedBreedsSet = new Set<string>();
-        if (Array.isArray(parsed.uniqueBreedsOwned)) {
-          parsed.uniqueBreedsOwned.forEach((b: unknown) => {
-            if (typeof b === 'string' && b.trim()) {
-              ownedBreedsSet.add(normalizeBreedKey(b));
-            }
-          });
-        }
-        if (Array.isArray(state.roster)) {
-          state.roster.forEach(e => {
-            if (e && e.breed) ownedBreedsSet.add(normalizeBreedKey(e.breed));
-          });
-        }
-        state.uniqueBreedsOwned = Array.from(ownedBreedsSet);
-        state.everFullPack = Boolean(parsed.everFullPack) || (Array.isArray(state.roster) && state.roster.length >= BASE_MAX_DOGS);
-        state.everExpandedPack = Boolean(parsed.everExpandedPack) || (Array.isArray(state.roster) && state.roster.length >= EXPANDED_MAX_DOGS);
-        state.everNamedPark = Boolean(parsed.everNamedPark) || getActiveParkName().toLowerCase() !== 'pupperpark';
-        state.everBuiltWaterPond =
-          Boolean(parsed.everBuiltWaterPond) ||
-          (Boolean(state.unlockedTiles?.water) && Object.values(state.tileMap || {}).some(t => t === 'water'));
-        state.everSwamInPond = Boolean(parsed.everSwamInPond);
-        state.everSkatedOnIce = Boolean(parsed.everSkatedOnIce);
-        state.everCampfireInSnow = Boolean(parsed.everCampfireInSnow);
-        state.everJoyful = Boolean(parsed.everJoyful) || state.packHappiness >= 70;
-        state.everEcstatic = Boolean(parsed.everEcstatic) || (state.packHappiness >= 90 && isEcstaticUnlocked());
-        state.runMaxHappinessReached =
-          Boolean(parsed.runMaxHappinessReached) ||
-          (getPackHappinessCap() >= 100 && state.packHappiness >= 99.5);
-        const cleanWeathersSeen = new Set<WeatherId>();
-        if (Array.isArray(parsed.weathersSeen)) {
-          parsed.weathersSeen.forEach((w: unknown) => {
-            if (typeof w === 'string' && VALID_WEATHER_IDS.has(w as WeatherId)) {
-              cleanWeathersSeen.add(w as WeatherId);
-            }
-          });
-        }
-        state.weathersSeen = Array.from(cleanWeathersSeen);
-        const cleanAuroraNights = new Set<string>();
-        if (Array.isArray(parsed.auroraNightsVisited)) {
-          parsed.auroraNightsVisited.forEach((k: unknown) => {
-            if (typeof k === 'string' && k.trim()) cleanAuroraNights.add(k.trim());
-          });
-        }
-        state.auroraNightsVisited = Array.from(cleanAuroraNights);
-        state.totalRainDigs =
-          typeof parsed.totalRainDigs === 'number' && Number.isFinite(parsed.totalRainDigs) && parsed.totalRainDigs >= 0
-            ? parsed.totalRainDigs
-            : 0;
-        state.totalSnowDigs =
-          typeof parsed.totalSnowDigs === 'number' && Number.isFinite(parsed.totalSnowDigs) && parsed.totalSnowDigs >= 0
-            ? parsed.totalSnowDigs
-            : 0;
-        state.auroraShiniesFound =
-          typeof parsed.auroraShiniesFound === 'number' && Number.isFinite(parsed.auroraShiniesFound) && parsed.auroraShiniesFound >= 0
-            ? parsed.auroraShiniesFound
-            : 0;
-        state.totalPrestigeLegacyMilestones =
-          typeof parsed.totalPrestigeLegacyMilestones === 'number' &&
-          Number.isFinite(parsed.totalPrestigeLegacyMilestones) &&
-          parsed.totalPrestigeLegacyMilestones >= 0
-            ? Math.floor(parsed.totalPrestigeLegacyMilestones)
-            : 0;
-        state.bestPrestigeLegacyMilestones =
-          typeof parsed.bestPrestigeLegacyMilestones === 'number' &&
-          Number.isFinite(parsed.bestPrestigeLegacyMilestones) &&
-          parsed.bestPrestigeLegacyMilestones >= 0
-            ? Math.min(5, Math.floor(parsed.bestPrestigeLegacyMilestones))
-            : 0;
-        state.maxShiniesCarriedPrestige =
-          typeof parsed.maxShiniesCarriedPrestige === 'number' &&
-          Number.isFinite(parsed.maxShiniesCarriedPrestige) &&
-          parsed.maxShiniesCarriedPrestige >= 0
-            ? Math.floor(parsed.maxShiniesCarriedPrestige)
-            : 0;
-        const cleanClaimedAch: Record<string, boolean> = {};
-        if (parsed.claimedAchievements && typeof parsed.claimedAchievements === 'object') {
-          Object.entries(parsed.claimedAchievements as Record<string, unknown>).forEach(([k, v]) => {
-            if (v === true) cleanClaimedAch[k] = true;
-          });
-        }
-        state.claimedAchievements = cleanClaimedAch;
-        const loadedBeauty = getParkBeautySnapshot();
-        const loadedHighest =
-          typeof parsed.highestParkScore === 'number' && Number.isFinite(parsed.highestParkScore) && parsed.highestParkScore >= 0
-            ? Math.min(MAX_PARK_SCORE, Math.round(parsed.highestParkScore))
-            : 0;
-        state.highestParkScore = loadedHighest;
-        state.highestParkScoreTier =
-          typeof parsed.highestParkScoreTier === 'string' && parsed.highestParkScoreTier.trim()
-            ? (parsed.highestParkScoreTier as ParkScoreTierId)
-            : getParkScoreTier(loadedHighest).id;
-        state.highestParkScoreWeekKey =
-          typeof parsed.highestParkScoreWeekKey === 'string' ? parsed.highestParkScoreWeekKey : '';
-        state.weeklyParkScore = sanitizeWeeklyParkScoreState(
-          parsed.weeklyParkScore,
-          Number(state.lastSaveTime) || Date.now(),
-          loadedBeauty
-        );
-        // Personal Best only reflects completed end-of-week scores, never the active in-progress week
-        if (state.highestParkScoreWeekKey === state.weeklyParkScore.weekKey) {
-          state.highestParkScore = 0;
-          state.highestParkScoreTier = 'starter';
-          state.highestParkScoreWeekKey = '';
-        }
-        const loadedStarterBreed = state.starterBreed ? normalizeBreedKey(state.starterBreed) : 'aussie';
-        const looksLikeShinyStarter =
-          Array.isArray(state.roster) &&
-          state.roster.length > 0 &&
-          Boolean(state.roster[0]?.isShiny) &&
-          (Number(state.roster[0]?.rerollCount) || 0) === 0 &&
-          normalizePrestigeLevel(state.prestigeLevel) === 0 &&
-          (!state.starterBreed || normalizeBreedKey(state.roster[0].breed) === loadedStarterBreed);
-        state.starterWasShiny =
-          Boolean(parsed.starterWasShiny) ||
-          Boolean(cleanClaimedAch.ach_shiny_starter) ||
-          looksLikeShinyStarter;
-        const hasNonStarterFieldBreed = Array.from(ownedBreedsSet).some(
-          k => k !== loadedStarterBreed && BREED_BY_KEY[k]?.tier === 'working'
-        );
-        const starterBreedCountNow = Array.isArray(state.roster)
-          ? state.roster.filter(e => e && normalizeBreedKey(e.breed) === loadedStarterBreed).length
-          : 0;
-        const starterBreedCfg = BREED_CONFIG[loadedStarterBreed];
-        const recruitedStarterFieldBefore =
-          BREED_BY_KEY[loadedStarterBreed]?.tier === 'working' &&
-          (starterBreedCountNow >= 2 ||
-            (Boolean(starterBreedCfg) &&
-              typeof state.costs?.[loadedStarterBreed] === 'number' &&
-              state.costs[loadedStarterBreed] > starterBreedCfg.cost));
-        state.everRecruitedFieldBreed =
-          Boolean(parsed.everRecruitedFieldBreed) ||
-          Boolean(cleanClaimedAch.ach_field_breed) ||
-          hasNonStarterFieldBreed ||
-          recruitedStarterFieldBefore;
-        const hasNonStarterRecruitedShiny =
-          Array.isArray(state.roster) &&
-          state.roster.some(
-            (e, idx) =>
-              Boolean(e?.isShiny) &&
-              (Number(e?.rerollCount) || 0) === 0 &&
-              (idx > 0 || !state.starterWasShiny)
-          );
-        state.everRecruitedShiny =
-          Boolean(parsed.everRecruitedShiny) ||
-          Boolean(cleanClaimedAch.ach_shiny_1) ||
-          hasNonStarterRecruitedShiny ||
-          (!state.starterWasShiny && state.totalShiniesFound > 0 && state.totalRerollsCount === 0);
-        const rawDaily = parsed.dailyGoals as Partial<DailyGoalsState> | undefined;
-        const todayKey = getLocalDateKey();
-        if (rawDaily && typeof rawDaily === 'object' && rawDaily.dateKey === todayKey) {
-          const cleanProgress: Record<string, number> = {};
-          if (rawDaily.progress && typeof rawDaily.progress === 'object') {
-            Object.entries(rawDaily.progress).forEach(([k, v]) => {
-              const num = Number(v);
-              if (Number.isFinite(num) && num > 0) cleanProgress[k] = num;
-            });
-          }
-          const cleanDailyClaimed: Record<string, boolean> = {};
-          if (rawDaily.claimed && typeof rawDaily.claimed === 'object') {
-            Object.entries(rawDaily.claimed).forEach(([k, v]) => {
-              if (v === true) cleanDailyClaimed[k] = true;
-            });
-          }
-          state.dailyGoals = {
-            dateKey: todayKey,
-            progress: cleanProgress,
-            claimed: cleanDailyClaimed,
-            bonusClaimed: Boolean(rawDaily.bonusClaimed),
-            lastCheckInAt:
-              typeof rawDaily.lastCheckInAt === 'number' && Number.isFinite(rawDaily.lastCheckInAt) && rawDaily.lastCheckInAt > 0
-                ? rawDaily.lastCheckInAt
-                : 0
-          };
-        } else {
-          state.dailyGoals = createEmptyDailyGoalsState(todayKey);
-        }
-        if (state.packHappiness >= 70) {
-          state.dailyGoals.progress.joyfulReached = 1;
-        }
-        if (!state.dogs) state.dogs = {};
-        if (!state.costs) state.costs = {};
-        const rawEconomyVersion = typeof parsed.breedEconomyVersion === 'number' && !Number.isNaN(parsed.breedEconomyVersion)
-          ? parsed.breedEconomyVersion
-          : 1;
-        const shouldResetBreedCosts = rawEconomyVersion < BREED_ECONOMY_VERSION;
-        if (shouldResetBreedCosts) {
-          migratedBreedEconomy = true;
-          if ((state.bones || 0) < getCurrentBoneCap()) {
-            state.boneCapEverShown = false;
-            state.boneCapReachedNotified = false;
-          }
-        }
-        state.breedEconomyVersion = BREED_ECONOMY_VERSION;
-        Object.keys(BREED_CONFIG).forEach(b => {
-          if (state.dogs[b] === undefined) state.dogs[b] = 0;
-          if (shouldResetBreedCosts || !state.costs[b]) {
-            state.costs[b] = BREED_CONFIG[b].cost;
-          } else {
-            state.costs[b] = Math.min(BREED_CONFIG[b].priceCap, state.costs[b]);
-          }
-        });
-        Object.keys(TOY_CONFIG).forEach(t => {
-          if (!state.costs[t]) state.costs[t] = TOY_CONFIG[t].baseCost;
-          else state.costs[t] = Math.max(TOY_CONFIG[t].baseCost, Math.min(TOY_CONFIG[t].priceCap, state.costs[t]));
-        });
-        Object.keys(TREAT_CONFIG).forEach(tr => {
-          state.costs[tr] = TREAT_CONFIG[tr].baseCost;
-        });
-      } catch (e) {
-        console.error('Failed to load save data, resetting save', e);
-        localStorage.removeItem('pupperpark_save');
-      }
-    }
-
-    if (saved && (!Array.isArray(state.roster) || state.roster.length === 0)) {
-      state.roster = [];
-      Object.keys(state.dogs || {}).forEach(rawBreed => {
-        const breed = normalizeBreedKey(rawBreed);
-        const count = state.dogs[rawBreed] || 0;
-        for (let i = 0; i < count; i++) {
-          const isStarterSlot = state.roster.length === 0 && breed === 'aussie';
-          state.roster.push(createRosterEntry(breed, false, null, isStarterSlot ? 'Biscuit' : null));
-        }
-      });
-      (state.shinyDogs || []).forEach(shiny => {
-        state.roster.push(createRosterEntry(normalizeBreedKey(shiny.breed), true, shiny.color));
-      });
-    }
-
-    const activeBoneCap = getCurrentBoneCap();
-    if (typeof state.bones !== 'number' || Number.isNaN(state.bones) || state.bones < 0) {
-      state.bones = 0;
-    } else if (state.bones > activeBoneCap) {
-      state.bones = activeBoneCap;
-    }
-    if (typeof state.magicBones !== 'number' || Number.isNaN(state.magicBones) || state.magicBones < 0) {
-      state.magicBones = 0;
-    }
-
-    const activeMaxDogs = getMaxDogs();
-    if (state.roster.length > activeMaxDogs) {
-      state.roster = state.roster.slice(0, activeMaxDogs);
-    }
-
-    if (!Array.isArray(state.dogBox)) {
-      state.dogBox = [];
-    } else {
-      state.dogBox = state.dogBox.filter((d): d is RosterEntry => Boolean(d && typeof d === 'object'));
-      if (state.dogBox.length > DOG_BOX_MAX) {
-        state.dogBox = state.dogBox.slice(0, DOG_BOX_MAX);
-      }
-    }
-
-    if (state.roster.length === 0 && state.hasSeenIntro) {
-      const starterShinyRoll = rollStarterShiny();
-      state.roster.push(createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit'));
-      state.starterBreed = 'aussie';
-      state.starterWasShiny = starterShinyRoll.isShiny;
-      state.namePool = buildShuffledNamePool(new Set(['biscuit']));
-    }
-
-    const activeNamesNow = new Set(
-      [...state.roster, ...state.dogBox]
-        .map(d => (typeof d.name === 'string' ? d.name.trim().toLowerCase() : ''))
-        .filter(Boolean)
-    );
-    if (!Array.isArray(state.namePool)) {
-      state.namePool = buildShuffledNamePool(activeNamesNow);
-    } else {
-      state.namePool = state.namePool.filter(n => typeof n === 'string' && n.trim().toLowerCase() !== 'biscuit');
-      const hasExpandedNames = state.namePool.some(n => EXPANDED_PUP_NAMES_SET.has(n.trim().toLowerCase()));
-      if (!hasExpandedNames) {
-        const existingPoolSet = new Set(state.namePool.map(n => n.trim().toLowerCase()));
-        EXPANDED_PUP_NAMES_100.forEach(name => {
-          const lower = name.toLowerCase();
-          if (!activeNamesNow.has(lower) && !existingPoolSet.has(lower)) {
-            state.namePool!.push(name);
-            existingPoolSet.add(lower);
-          }
-        });
-        for (let i = state.namePool.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const tmp = state.namePool[i];
-          state.namePool[i] = state.namePool[j];
-          state.namePool[j] = tmp;
-        }
-      }
-    }
-
-    if (typeof state.nextNameIndex !== 'number' || Number.isNaN(state.nextNameIndex) || state.nextNameIndex < 0) {
-      state.nextNameIndex = state.roster.length % DEFAULT_PUP_NAMES.length;
-    } else {
-      state.nextNameIndex = Math.floor(state.nextNameIndex) % DEFAULT_PUP_NAMES.length;
-    }
-
-    const seenDogIds = new Set<string>();
-    const sanitizeRosterEntry = (entry: RosterEntry, idx: number, idPrefix: string): void => {
-      entry.breed = normalizeBreedKey(entry.breed);
-      if (!entry.id || seenDogIds.has(entry.id)) {
-        entry.id = `${idPrefix}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
-      }
-      seenDogIds.add(entry.id);
-      if (!entry.name) entry.name = generateDefaultName(entry.breed, idx + 1);
-      if (typeof entry.level !== 'number' || entry.level < 1) entry.level = 1;
-      if (entry.level >= MAX_DOG_LEVEL) {
-        entry.level = MAX_DOG_LEVEL;
-        entry.xp = 0;
-      } else {
-        if (typeof entry.xp !== 'number' || Number.isNaN(entry.xp) || entry.xp < 0) entry.xp = 0;
-        const maxCarryXp = Math.max(0, getXpNeededForLevel(entry.level) - 1);
-        if (entry.xp > maxCarryXp) entry.xp = maxCarryXp;
-      }
-      if (typeof entry.bonesEarned !== 'number' || Number.isNaN(entry.bonesEarned) || entry.bonesEarned < 0) entry.bonesEarned = 0;
-      if (typeof entry.digsCompleted !== 'number' || Number.isNaN(entry.digsCompleted) || entry.digsCompleted < 0) entry.digsCompleted = 0;
-      if (typeof entry.isFavorite !== 'boolean') entry.isFavorite = false;
-      if (typeof entry.isShiny !== 'boolean') entry.isShiny = false;
-      if (entry.shinyColor !== null && typeof entry.shinyColor !== 'string') entry.shinyColor = null;
-      if (
-        typeof entry.bonusPayout !== 'number' ||
-        typeof entry.bonusScaling !== 'number' ||
-        typeof entry.bonusXp !== 'number' ||
-        !entry.rollGrade
-      ) {
-        const rolled = rollDogBonusStats();
-        entry.bonusPayout = rolled.bonusPayout;
-        entry.bonusScaling = rolled.bonusScaling;
-        entry.bonusXp = rolled.bonusXp;
-        entry.rollGrade = rolled.rollGrade;
-      }
-      if (typeof entry.rerollCount !== 'number' || Number.isNaN(entry.rerollCount) || entry.rerollCount < 0) {
-        entry.rerollCount = 0;
-      }
-      if (typeof entry.lastPetHappinessAt !== 'number' || Number.isNaN(entry.lastPetHappinessAt) || entry.lastPetHappinessAt < 0) {
-        entry.lastPetHappinessAt = 0;
-      }
-    };
-
-    state.roster.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'dog'));
-    state.dogBox.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'boxdog'));
-
-    cameraAngle = typeof state.cameraAngle === 'number' && !Number.isNaN(state.cameraAngle)
-      ? state.cameraAngle
-      : 0;
-    userZoom = typeof state.zoomLevel === 'number' && !Number.isNaN(state.zoomLevel)
-      ? state.zoomLevel
-      : 1;
-
-    if (typeof state.lifetimeBones !== 'number' || Number.isNaN(state.lifetimeBones) || state.lifetimeBones < 0) {
-      state.lifetimeBones = Math.max(0, state.bones || 0);
-    }
-
-    if (!Array.isArray(state.uniqueBreedsOwned)) {
-      state.uniqueBreedsOwned = [];
-    }
-    state.roster.forEach(entry => {
-      if (entry && entry.breed) recordOwnedBreed(entry.breed);
-    });
-    state.dogBox.forEach(entry => {
-      if (entry && entry.breed) recordOwnedBreed(entry.breed);
-    });
-
-    rebuildTileDetails();
-    syncBreedCountsFromRoster();
-    rebuildCanvasDogsFromRoster();
-    resize(true);
-
-    hasLoadedGame = true;
-    loadedFromExistingSave = Boolean(saved);
-    if (!document.hidden) {
-      handleReturnToGame(Date.now());
-    }
-    if (migratedBreedEconomy) {
-      requestSave();
-    }
-  }
-
-  const SAVE_COOLDOWN_MS = 1200;
-  let pendingSaveTimeout: ReturnType<typeof setTimeout> | null = null;
-  let lastWrittenSaveAt = 0;
-
-  function saveGameAt(timestampMs = Date.now()): void {
-    state.cameraAngle = cameraAngle;
-    state.zoomLevel = userZoom;
-    state.lastSaveTime = timestampMs;
-    lastWrittenSaveAt = timestampMs;
-    if (pendingSaveTimeout) {
-      clearTimeout(pendingSaveTimeout);
-      pendingSaveTimeout = null;
-    }
-    try {
-      localStorage.setItem('pupperpark_save', JSON.stringify(state));
-    } catch {
-      // Ignore storage quota/restriction errors
-    }
-  }
-
-  function saveGame(): void {
-    saveGameAt(Date.now());
-  }
-
-  function requestSave(): void {
-    if (!hasLoadedGame || !hasSettledInitialReturn || document.hidden || isSettlingAwayProgress) {
-      return;
-    }
-    const now = Date.now();
-    if (
-      typeof state.lastSaveTime === 'number' &&
-      !Number.isNaN(state.lastSaveTime) &&
-      (now - state.lastSaveTime) / 1000 > AWAY_MIN_SECONDS
-    ) {
-      handleReturnToGame(now);
-      return;
-    }
-    state.cameraAngle = cameraAngle;
-    state.zoomLevel = userZoom;
-    state.lastSaveTime = now;
-    const elapsed = now - lastWrittenSaveAt;
-    if (elapsed >= SAVE_COOLDOWN_MS) {
-      saveGameAt(now);
-    } else if (!pendingSaveTimeout) {
-      pendingSaveTimeout = setTimeout(() => {
-        pendingSaveTimeout = null;
-        if (!hasLoadedGame || !hasSettledInitialReturn || document.hidden || isSettlingAwayProgress) {
-          return;
-        }
-        saveGame();
-      }, SAVE_COOLDOWN_MS - elapsed);
-    }
-  }
-
-  function handleLeaveGame(now = Date.now()): void {
-    if (!hasLoadedGame || !hasSettledInitialReturn || isSettlingAwayProgress) {
-      return;
-    }
-    saveGameAt(now);
-  }
-
   let parkSignBounce = 0;
-  const parkArrivalBannerEl = document.getElementById('parkArrivalBanner');
-  const parkArrivalTitleEl = document.getElementById('parkArrivalTitle');
-  const parkArrivalMetaEl = document.getElementById('parkArrivalMeta');
-  let parkArrivalDelayTimer: number | null = null;
-  let parkArrivalHideTimer: number | null = null;
-  let pendingParkArrivalBanner = false;
-  let lastParkArrivalShownAt = 0;
-
-  function isArrivalBlockedByModal(): boolean {
-    return (
-      isModalCurrentlyOpen('introModal') ||
-      isModalCurrentlyOpen('offlineModal') ||
-      isModalCurrentlyOpen('weeklyScoreModal') ||
-      isModalCurrentlyOpen('helpModal') ||
-      Boolean(activeOfflineModalSummary)
-    );
-  }
-
-  function showParkArrivalBanner(force = false): void {
-    if (!parkArrivalBannerEl) return;
-    if (!force && (document.hidden || isArrivalBlockedByModal())) {
-      pendingParkArrivalBanner = true;
-      return;
-    }
-    const now = Date.now();
-    if (!force && now - lastParkArrivalShownAt < 4000) return;
-    lastParkArrivalShownAt = now;
-    pendingParkArrivalBanner = false;
-
-    if (parkArrivalDelayTimer !== null) {
-      window.clearTimeout(parkArrivalDelayTimer);
-      parkArrivalDelayTimer = null;
-    }
-    if (parkArrivalHideTimer !== null) {
-      window.clearTimeout(parkArrivalHideTimer);
-      parkArrivalHideTimer = null;
-    }
-
-    const parkLabel = getActiveParkName();
-    const weather = getCurrentWeather();
-    const tod = getTimeOfDayInfo();
-    if (parkArrivalTitleEl) parkArrivalTitleEl.textContent = parkLabel;
-    if (parkArrivalMetaEl) parkArrivalMetaEl.textContent = `${weather.name} • ${tod.name}`;
-
-    parkArrivalBannerEl.classList.remove('is-visible', 'is-fading');
-    // Force reflow so rapid re-triggers (e.g. tapping signpost) replay the entrance smoothly
-    void parkArrivalBannerEl.offsetWidth;
-    parkArrivalBannerEl.classList.add('is-visible');
-
-    parkArrivalHideTimer = window.setTimeout(() => {
-      parkArrivalHideTimer = null;
-      parkArrivalBannerEl.classList.remove('is-visible');
-      parkArrivalBannerEl.classList.add('is-fading');
-    }, 2650);
-  }
-
-  function scheduleParkArrivalBanner(delayMs = 450): void {
-    if (!parkArrivalBannerEl) return;
-    if (parkArrivalDelayTimer !== null) {
-      window.clearTimeout(parkArrivalDelayTimer);
-      parkArrivalDelayTimer = null;
-    }
-    parkArrivalDelayTimer = window.setTimeout(() => {
-      parkArrivalDelayTimer = null;
-      showParkArrivalBanner(false);
-    }, Math.max(0, delayMs));
-  }
-
-  function flushPendingArrivalBanner(delayMs = 240): void {
-    if (!pendingParkArrivalBanner) return;
-    if (isArrivalBlockedByModal()) return;
-    scheduleParkArrivalBanner(delayMs);
-  }
-
-  function handleReturnToGame(now = Date.now()): void {
-    if (!hasLoadedGame || document.hidden || isSettlingAwayProgress) {
-      return;
-    }
-
-    // Deduplicate overlapping lifecycle events (load, visibilitychange, pageshow)
-    // firing within the same return session.
-    if (hasSettledInitialReturn && now - lastReturnHandledAt < 500) {
-      return;
-    }
-    lastReturnHandledAt = now;
-
-    lastTime = performance.now();
-    audioEngine.resumeIfAllowed();
-
-    if (!hasSettledInitialReturn && !loadedFromExistingSave) {
-      recordCheckInIfEligible(now);
-      state.lastSaveTime = now;
-      hasSettledInitialReturn = true;
-      refreshGoalBadges();
-      refreshParkScoreHUD(now, false);
-      saveGameAt(now);
-      return;
-    }
-
-    const prevSaveMs = Number(state.lastSaveTime) || 0;
-    const awaySeconds = prevSaveMs > 0 ? Math.max(0, (now - prevSaveMs) / 1000) : 0;
-    const isInitialEntry = !hasSettledInitialReturn;
-    const settled = settleAwayProgressSinceLastSave(now);
-    hasSettledInitialReturn = true;
-    const recordedCheckIn = recordCheckInIfEligible(now);
-    syncTodayCheckInToWeeklyParkScore(now);
-    syncDailyGoalsToWeeklyParkScore(now);
-    refreshParkScoreHUD(now, false);
-    if (recordedCheckIn) {
-      refreshGoalBadges();
-    }
-    if (!settled) {
-      saveGameAt(now);
-      maybeShowWeeklyScoreModal();
-    } else if (recordedCheckIn) {
-      saveGameAt(now);
-    }
-    if ((isInitialEntry && state.hasSeenIntro) || awaySeconds >= 10) {
-      scheduleParkArrivalBanner(settled ? 260 : 520);
-    }
-  }
-
-  setInterval(() => {
-    if (!hasLoadedGame || document.hidden || isSettlingAwayProgress) {
-      return;
-    }
-    const now = Date.now();
-    if (!hasSettledInitialReturn) {
-      handleReturnToGame(now);
-      return;
-    }
-    if (
-      typeof state.lastSaveTime === 'number' &&
-      !Number.isNaN(state.lastSaveTime) &&
-      (now - state.lastSaveTime) / 1000 > AWAY_MIN_SECONDS
-    ) {
-      handleReturnToGame(now);
-      return;
-    }
-    saveGameAt(now);
-  }, 10000);
-
   let lastTime = performance.now();
 
-  const isAppleTouchDevice =
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isStandalonePwa =
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    (typeof window.matchMedia === 'function' && (
-      window.matchMedia('(display-mode: standalone)').matches ||
-      window.matchMedia('(display-mode: fullscreen)').matches
-    ));
-  document.documentElement.classList.toggle('ios-device', isAppleTouchDevice);
-  document.documentElement.classList.toggle('pwa-standalone', isStandalonePwa);
-
-  const iosTopEdgeCapEl = document.getElementById('iosTopEdgeCap');
-  if (isAppleTouchDevice && isStandalonePwa && iosTopEdgeCapEl) {
-    const flushIosTopEdgeCap = (): void => {
-      window.requestAnimationFrame(() => {
-        void iosTopEdgeCapEl.offsetHeight;
-      });
-    };
-    window.addEventListener('load', flushIosTopEdgeCap, { once: true });
-    window.addEventListener('pageshow', flushIosTopEdgeCap);
-  }
-
-  const pwaSnapshotCoverEl = document.getElementById('pwaSnapshotCover');
-  let pwaResumeTimer: number | null = null;
-  let pwaRevealRafId: number | null = null;
-  let pwaRevealDeadline = 0;
-  let pwaRevealStableFrames = 0;
-  let pwaRevealLastKey = '';
-
-  function cancelPendingPwaReveal(): void {
-    if (pwaRevealRafId !== null) {
-      window.cancelAnimationFrame(pwaRevealRafId);
-      pwaRevealRafId = null;
-    }
-    pwaRevealStableFrames = 0;
-    pwaRevealLastKey = '';
-  }
-
-  function showPwaSnapshotCover(): void {
-    if (!isStandalonePwa || !pwaSnapshotCoverEl) return;
-    if (isSplashOverlayOpaque()) return;
-    cancelPendingPwaReveal();
-    if (pwaResumeTimer !== null) {
-      window.clearTimeout(pwaResumeTimer);
-      pwaResumeTimer = null;
-    }
-    const root = document.documentElement;
-    root.classList.remove('pwa-resuming');
-    root.classList.add('pwa-backgrounded');
-    syncRootBackgroundColor();
-    // Force a synchronous layout/style flush so iOS WebKit paints the dark branded
-    // cover before capturing its Home Screen app snapshot.
-    void pwaSnapshotCoverEl.offsetHeight;
-  }
-
-  function finishHidePwaSnapshotCover(): void {
-    cancelPendingPwaReveal();
-    const root = document.documentElement;
-    if (!root.classList.contains('pwa-backgrounded') && !root.classList.contains('pwa-resuming')) {
-      return;
-    }
-    if (pwaResumeTimer !== null) {
-      window.clearTimeout(pwaResumeTimer);
-      pwaResumeTimer = null;
-    }
-    root.classList.remove('pwa-backgrounded');
-    root.classList.add('pwa-resuming');
-    syncRootBackgroundColor();
-    pwaResumeTimer = window.setTimeout(() => {
-      pwaResumeTimer = null;
-      root.classList.remove('pwa-resuming');
-    }, 180);
-  }
-
-  function hidePwaSnapshotCover(): void {
-    const root = document.documentElement;
-    if (!root.classList.contains('pwa-backgrounded') && !root.classList.contains('pwa-resuming')) {
-      return;
-    }
-    if (!root.classList.contains('pwa-backgrounded')) {
-      finishHidePwaSnapshotCover();
-      return;
-    }
-    // Hold the dark snapshot cover across the first few animation frames on resume until
-    // iOS/WebKit finishes settling its viewport & canvas box (eliminates transient stretched frames).
-    cancelPendingPwaReveal();
-    pwaRevealDeadline = performance.now() + 420;
-    const waitUntilViewportSettled = (): void => {
-      pwaRevealRafId = null;
-      if (document.hidden || !root.classList.contains('pwa-backgrounded')) {
-        return;
-      }
-      resetPhantomScroll();
-      resize(true);
-      const rect = canvas.getBoundingClientRect();
-      const cw = Math.round(rect.width || 0);
-      const ch = Math.round(rect.height || 0);
-      const winW = Math.round(window.innerWidth || 0);
-      const winH = Math.round(window.innerHeight || 0);
-      const vvScale = window.visualViewport ? window.visualViewport.scale : 1;
-      const vvW = window.visualViewport ? Math.round(window.visualViewport.width) : winW;
-      const key = `${cw}x${ch}|${winW}x${winH}|${vvW}`;
-      const layoutSynced =
-        cw > 0 &&
-        ch > 0 &&
-        Math.abs(cw - viewportW) <= 2 &&
-        Math.abs(ch - viewportH) <= 2 &&
-        Math.abs(cw - winW) <= 4 &&
-        Math.abs(vvScale - 1) <= 0.03;
-
-      if (layoutSynced && key === pwaRevealLastKey) {
-        pwaRevealStableFrames += 1;
-      } else {
-        pwaRevealStableFrames = 0;
-        pwaRevealLastKey = key;
-      }
-
-      if (pwaRevealStableFrames >= 2 || performance.now() >= pwaRevealDeadline) {
-        finishHidePwaSnapshotCover();
-        return;
-      }
-      pwaRevealRafId = window.requestAnimationFrame(waitUntilViewportSettled);
-    };
-    pwaRevealRafId = window.requestAnimationFrame(waitUntilViewportSettled);
-  }
-
-  document.addEventListener('visibilitychange', () => {
-    const now = Date.now();
-    if (document.hidden) {
-      showPwaSnapshotCover();
-      updateAmbientBed();
-      handleLeaveGame(now);
-    } else {
-      handleReturnToGame(now);
-      resetPhantomScroll();
-      resize(true);
-      hidePwaSnapshotCover();
-      scheduleViewportSettle();
-    }
+  const saveManager = createSaveManager({
+    getState: () => state,
+    setState: next => {
+      state = next;
+    },
+    getNav: () => nav,
+    getDogs: () => dogs,
+    getViewport: () => ({ w: viewportW, h: viewportH }),
+    getCamera: () => ({ angle: cameraAngle, zoom: userZoom }),
+    setCamera: (angle, zoom) => {
+      cameraAngle = angle;
+      userZoom = zoom;
+    },
+    onResetFrameClock: () => {
+      lastTime = performance.now();
+    },
+    config: {
+      BASE_DIG_POWER,
+      BASE_IDLE_MULTIPLIER,
+      BASE_MAGIC_CHANCE,
+      BASE_SPEED_MULTIPLIER,
+      DECOR_CONFIG,
+      DECOR_TYPES,
+      DEFAULT_PUP_NAMES,
+      EXPANDED_PUP_NAMES_100,
+      EXPANDED_PUP_NAMES_SET,
+      FREE_TREAT_COOLDOWN_MS,
+      FRESH_BALL_POWER_BONUS,
+      FRESH_DUCK_TREASURE_BONUS,
+      FRESH_FRISBEE_SPEED_BONUS,
+      HAPPINESS_AWAY_FULL_DECAY_HOURS,
+      HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
+      HAPPINESS_FLOOR_RECOVERY_PER_SEC,
+      HAPPINESS_TREAT_TRICKLE_PER_SEC,
+      MANOR_DAILY_OFFERINGS,
+      MAX_USER_ZOOM,
+      MIN_USER_ZOOM,
+      MUSHROOM_COLOR_PALETTES,
+      TIMED_TREAT_MAX_STACKS,
+      TOY_CONFIG,
+      TREAT_CONFIG,
+      TREAT_CRAVING_DECAY_MULT,
+      TREAT_HUNGRY_AWAY_MS,
+      TREAT_HUNGRY_DECAY_MULT,
+      TREAT_SATISFIED_AWAY_MS
+    },
+    mushrooms,
+    canvas,
+    audioEngine,
+    sfx,
+    helpModal: document.getElementById('helpModal'),
+    introModal: document.getElementById('introModal'),
+    initAudio,
+    createDog: (gx, gy, rosterId, breed, isShiny, shinyColor) =>
+      new Dog(gx, gy, rosterId, breed, isShiny, shinyColor),
+    addMagicBones,
+    addRegularBones,
+    applyParkScoreHappinessSegment,
+    applyTextScale,
+    normalizeTextScale,
+    buildShuffledNamePool,
+    createRosterEntry,
+    generateDefaultName,
+    getActiveParkName,
+    getCozyFloor,
+    getCurrentBoneCap,
+    getCurrentPrestigeBonus,
+    getCurrentWeather,
+    getDecorBonuses,
+    getDecorFootprint,
+    getEcstaticDecorDecayMult,
+    getEffectiveWeatherConfig,
+    getEstimatedPackRates,
+    getGridSize,
+    getMaxDogs,
+    getMaxOfflineSeconds,
+    getOccupiedTileMap,
+    getPackHappinessCap,
+    getPackTraitBonuses,
+    getParkBeautySnapshot,
+    getTotalOfflineRate,
+    getWaterBowlPos,
+    getXpNeededForLevel,
+    grantDogXp,
+    isEcstaticUnlocked,
+    isSplashOverlayOpaque: () => isSplashOverlayOpaque(),
+    performReset: (b, m, showIntro) => performReset(b, m, showIntro),
+    rebuildCanvasDogsFromRoster,
+    rebuildTileDetails,
+    recordCheckInIfEligible,
+    recordOwnedBreed,
+    renderDogsShop: () => renderDogsShop(),
+    resetPhantomScroll: () => resetPhantomScroll(),
+    resize: force => resize(force),
+    rollDogBonusStats,
+    rollStarterShiny,
+    scheduleViewportSettle: () => scheduleViewportSettle(),
+    syncBreedCountsFromRoster,
+    syncDailyGoalsToWeeklyParkScore,
+    syncRootBackgroundColor: () => syncRootBackgroundColor(),
+    syncTodayCheckInToWeeklyParkScore,
+    updateAmbientBed,
+    updateUI: () => updateUI(),
+    refreshGoalBadges: () => refreshGoalBadges(),
+    refreshParkScoreHUD: (nowMs, animatePop) => refreshParkScoreHUD(nowMs, animatePop),
+    maybeShowWeeklyScoreModal: () => maybeShowWeeklyScoreModal(),
+    openIntroModal: () => openIntroModal(),
+    renderRosterTab: () => renderRosterTab(),
+    renderTreasuresTab: () => renderTreasuresTab(),
+    renderGoalsTab: force => renderGoalsTab(force)
   });
 
-  window.addEventListener('pageshow', (e: PageTransitionEvent) => {
-    if (!document.hidden) {
-      if (e.persisted) {
-        handleReturnToGame(Date.now());
-      }
-      resetPhantomScroll();
-      resize(true);
-      hidePwaSnapshotCover();
-      scheduleViewportSettle();
-    }
-  });
-
-  window.addEventListener('focus', () => {
-    if (!document.hidden) {
-      resetPhantomScroll();
-      resize(true);
-      hidePwaSnapshotCover();
-      scheduleViewportSettle();
-    }
-  });
-
-  window.addEventListener('pagehide', () => {
-    showPwaSnapshotCover();
-    handleLeaveGame(Date.now());
-  });
-
-  window.addEventListener('beforeunload', () => {
-    handleLeaveGame(Date.now());
-  });
-
-  function formatAwardedBones(amount: number): string {
-    const safe = Math.max(0, Number(amount) || 0);
-    return Math.round(safe).toLocaleString();
-  }
-
-  function showOfflineModal(summary: AwayProgressSummary): void {
-    activeOfflineModalSummary = {
-      actualEarned: summary.actualEarned,
-      actualMagicEarned: summary.actualMagicEarned || 0,
-      bonusMagicEarned: summary.bonusMagicEarned || 0,
-      estimatedDigs: summary.estimatedDigs,
-      foundTreasures: [...summary.foundTreasures],
-      moodBefore: summary.moodBefore,
-      moodAfter: summary.moodAfter,
-      offlineXpTotal: summary.offlineXpTotal || 0,
-      offlineLevelUps: summary.offlineLevelUps || 0
-    };
-
-    const modal = document.getElementById('offlineModal');
-    const text = document.getElementById('offlineEarnings');
-    const closeBtn = document.getElementById('btnCloseOffline');
-    if (closeBtn) {
-      closeBtn.textContent =
-        (summary.actualMagicEarned || 0) > 0 ||
-        (summary.offlineXpTotal || 0) > 0 ||
-        summary.foundTreasures.length > 0
-          ? 'Claim Rewards'
-          : 'Claim Bones';
-    }
-    if (text) {
-      text.innerHTML = '';
-
-      if (summary.actualEarned > 0 || ((summary.actualMagicEarned || 0) <= 0 && (summary.offlineXpTotal || 0) <= 0)) {
-        const bonesLine = document.createElement('div');
-        bonesLine.innerHTML = `<span class="pp-inline-pair"><span>+${formatAwardedBones(summary.actualEarned)}</span>${uiIconHtml('hudBone')}</span>`;
-        text.appendChild(bonesLine);
-      }
-
-      if ((summary.actualMagicEarned || 0) > 0) {
-        const magicLine = document.createElement('div');
-        magicLine.className = 'offline-magic-line';
-        const bonusSuffix = (summary.bonusMagicEarned || 0) > 0
-          ? ` <span class="offline-magic-bonus">(+${summary.bonusMagicEarned!.toLocaleString()} pack bonus)</span>`
-          : '';
-        magicLine.innerHTML = `<span class="pp-inline-pair"><span>+${summary.actualMagicEarned.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}<span>Magic Bones</span></span>${bonusSuffix}`;
-        text.appendChild(magicLine);
-      }
-
-      if ((summary.offlineXpTotal || 0) > 0) {
-        const xpLine = document.createElement('div');
-        xpLine.className = 'offline-xp-line';
-        const lvlSuffix = (summary.offlineLevelUps || 0) > 0
-          ? ` (${summary.offlineLevelUps} Level Up${summary.offlineLevelUps === 1 ? '' : 's'}!)`
-          : '';
-        xpLine.textContent = `+${summary.offlineXpTotal!.toLocaleString()} Pack XP${lvlSuffix}`;
-        text.appendChild(xpLine);
-      }
-
-      if (
-        typeof summary.moodBefore === 'number' &&
-        typeof summary.moodAfter === 'number' &&
-        summary.moodBefore - summary.moodAfter >= 2
-      ) {
-        const moodLine = document.createElement('div');
-        moodLine.className = 'offline-mood-note';
-        moodLine.textContent = `Your pups missed you — Pack Happiness cooled from ${summary.moodBefore}% to ${summary.moodAfter}%. Pet or treat them to perk them right back up!`;
-        text.appendChild(moodLine);
-      }
-
-      summary.foundTreasures.forEach(foundTreasure => {
-        const card = document.createElement('div');
-        card.className = 'offline-treasure-card';
-        if (foundTreasure.kind === 'jackpot') {
-          card.innerHTML = `
-            <div class="offline-treasure-info">
-              <div class="offline-treasure-kicker">Treasure Found While Away | Vault Mastered</div>
-              <div class="offline-treasure-name">Treasure Jackpot: ${magicInlineHtml(`+${foundTreasure.magicBones.toLocaleString()}`)} Magic Bones</div>
-              <div class="offline-treasure-meta">All 16 relics are already at Rank V (MAX). See details in the Treasures tab.</div>
-            </div>
-          `;
-        } else {
-          const { def, prevRank, newRank, completedSetName } = foundTreasure;
-          const meta = RARITY_META[def.rarity];
-          const progressTag = prevRank <= 0
-            ? 'New Discovery | Rank I'
-            : `Rank ${getRankRoman(prevRank)} → Rank ${getRankRoman(newRank)}`;
-
-          const thumbCanvas = document.createElement('canvas');
-          thumbCanvas.className = 'offline-treasure-thumb';
-          thumbCanvas.setAttribute('role', 'img');
-          thumbCanvas.setAttribute('aria-label', def.name);
-          renderTreasureCanvasFrame(thumbCanvas, def.id, def.rarity, 64);
-
-          const info = document.createElement('div');
-          info.className = 'offline-treasure-info';
-          info.innerHTML = `
-            <div class="offline-treasure-kicker">Treasure Found While Away | ${progressTag}</div>
-            <div class="offline-treasure-name">${def.name}</div>
-            <div class="offline-treasure-meta"><span style="color: ${meta.color};">${def.rarity}</span> | See details in the Treasures tab.</div>
-            ${completedSetName ? `<div class="offline-treasure-meta" style="color: #55efc4;">Set Bonus Activated: ${completedSetName}!</div>` : ''}
-          `;
-
-          card.appendChild(thumbCanvas);
-          card.appendChild(info);
-        }
-        text.appendChild(card);
-      });
-    }
-    if (modal) {
-      modal.style.display = 'flex';
-    }
-    syncRootBackgroundColor();
-  }
-
-  function closeOfflineModal(): void {
-    const modal = document.getElementById('offlineModal');
-    if (modal) modal.style.display = 'none';
-    activeOfflineModalSummary = null;
-    syncRootBackgroundColor();
-    flushQueuedAwayProgressIfReady();
-    if (!maybeShowWeeklyScoreModal()) {
-      flushPendingArrivalBanner(220);
-    }
-  }
-
-  document.getElementById('btnCloseOffline')?.addEventListener('click', () => {
-    closeOfflineModal();
-  });
+  const {
+    isModalCurrentlyOpen,
+    flushQueuedAwayProgressIfReady,
+    loadGame,
+    saveGameAt,
+    saveGame,
+    requestSave,
+    showParkArrivalBanner,
+    scheduleParkArrivalBanner,
+    flushPendingArrivalBanner,
+    markPendingArrivalBanner,
+    closeOfflineModal,
+    hasActiveOfflineModal,
+    resetSessionTracking,
+    isAppleTouchDevice,
+    isStandalonePwa,
+    iosTopEdgeCapEl
+  } = saveManager;
 
   const gameModal = document.getElementById('gameModal');
   const drawerWindow = document.getElementById('drawerWindow');
@@ -5515,7 +3703,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     gameModal.style.display = 'none';
   }
 
-  type DrawerSnapState = 'half' | 'expanded';
   let drawerSnapState: DrawerSnapState = 'half';
 
   function bindReliableCloseButton(btn: HTMLElement | null, onClose: () => void): void {
@@ -5716,6 +3903,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     stopTilePaintMode();
     stopSingleClearMode();
     openMenu('half');
+    ensureRosterSubtabActive();
     updateUI();
     renderRosterTab();
     renderDogBoxTab();
@@ -5840,6 +4028,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       updateUI();
       if (tabId === 'tab-roster') {
+        ensureRosterSubtabActive();
         renderRosterTab();
         renderDogBoxTab();
       } else {
@@ -5870,6 +4059,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
+  function ensureRosterSubtabActive(): void {
+    const packPanel = document.getElementById('roster-sub-pack');
+    const boxPanel = document.getElementById('roster-sub-box');
+    const packActive = Boolean(packPanel?.classList.contains('active'));
+    const boxActive = Boolean(boxPanel?.classList.contains('active'));
+    if (!packActive && !boxActive) {
+      setActiveRosterSubtab('roster-sub-pack');
+    } else {
+      const activeTarget = boxActive ? 'roster-sub-box' : 'roster-sub-pack';
+      rosterSubtabBtns.forEach(btn => {
+        const isMatch = btn.dataset.rosterSubtab === activeTarget;
+        btn.classList.toggle('active', isMatch);
+        btn.setAttribute('aria-selected', String(isMatch));
+      });
+    }
+  }
+
   rosterSubtabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       initAudio();
@@ -5891,1606 +4097,67 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     dismissOnboardingHint();
   });
 
-  function findDogAnywhere(dogId: string): {
-    entry: RosterEntry;
-    location: 'roster' | 'box';
-    index: number;
-  } | null {
-    const rosterIdx = state.roster.findIndex(d => d.id === dogId);
-    if (rosterIdx !== -1) {
-      return { entry: state.roster[rosterIdx], location: 'roster', index: rosterIdx };
-    }
-    const boxIdx = state.dogBox.findIndex(d => d.id === dogId);
-    if (boxIdx !== -1) {
-      return { entry: state.dogBox[boxIdx], location: 'box', index: boxIdx };
-    }
-    return null;
-  }
-
-  function getDogEntryPortraitUrl(entry: RosterEntry): string {
-    const normBreed = normalizeBreedKey(entry.breed);
-    const tier = BREED_BY_KEY[normBreed]?.tier || 'small';
-    return getDogPortraitDataUrl(normBreed, tier, Boolean(entry.isShiny), entry.shinyColor || null);
-  }
-
-  function syncRosterSubtabCounts(): void {
-    const packCountEl = document.getElementById('rosterPackTabCount');
-    if (packCountEl) {
-      packCountEl.textContent = `${state.roster.length}/${getMaxDogs()}`;
-    }
-    const boxCountEl = document.getElementById('rosterBoxTabCount');
-    if (boxCountEl) {
-      boxCountEl.textContent = `${state.dogBox.length}/${DOG_BOX_MAX}`;
-    }
-    const boxBadgeEl = document.getElementById('dogBoxCountBadge');
-    if (boxBadgeEl) {
-      boxBadgeEl.textContent = `${state.dogBox.length} / ${DOG_BOX_MAX} Stored`;
-    }
-  }
-
-  function toggleFavoriteDog(dogId: string): void {
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    found.entry.isFavorite = !found.entry.isFavorite;
-    if (found.entry.isFavorite) {
-      sfx.gather();
-    } else {
-      sfx.collect();
-    }
-    renderRosterTab();
-    renderDogBoxTab();
-    if (activeDogManageState) {
-      renderDogManageModal();
-    }
-    saveGame();
-  }
-
-  const rerollModal = document.getElementById('rerollModal');
-  const rerollDogSummary = document.getElementById('rerollDogSummary');
-  const rerollCurrentStats = document.getElementById('rerollCurrentStats');
-  const rerollRulesText = document.getElementById('rerollRulesText');
-  const rerollResultBanner = document.getElementById('rerollResultBanner');
-  const rerollCostLabel = document.getElementById('rerollCostLabel');
-  const btnConfirmReroll = document.getElementById('btnConfirmReroll') as HTMLButtonElement | null;
-  const btnCloseRerollModal = document.getElementById('btnCloseRerollModal');
-
-  interface RerollResultInfo {
-    keptPrevious: boolean;
-    becameShiny: boolean;
-    rolledShinyOdds: number;
-    rolledGrade: string;
-    rolledPayout: number;
-    rolledScaling: number;
-    rolledXp: number;
-  }
-
-  function formatRerollRulesText(entry: RosterEntry): string {
-    const dogRerolls = getDogRerollCount(entry);
-    const manorActive = hasGrandDoghousePlaced();
-    const auroraActive = getCurrentWeather().shinyMult > 1;
-    const shinyOddsLabel = formatRerollShinyOddsLabel(getEffectiveRerollShinyOdds());
-    const bonusParts: string[] = [];
-    if (manorActive) bonusParts.push('Manor');
-    if (auroraActive) bonusParts.push(`Aurora ${getCurrentWeather().shinyMult}×`);
-    const bonusNote = bonusParts.length > 0 ? ` (${bonusParts.join(' + ')} bonus)` : '';
-    return `Rerolls for ${entry.name} cost 25 → 50 → 75 → … up to ${REROLL_MAX_COST} Magic max (+${REROLL_STEP_COST} per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${bonusNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
-  }
-
-  function renderRerollModalContent(dogId: string, resultInfo: RerollResultInfo | null = null): void {
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    const entry = found.entry;
-
-    const stats = getEffectiveBreedStats(entry);
-    const breedName = BREED_LABELS[entry.breed] || entry.breed;
-    const cost = getRerollCost(entry);
-    const canAfford = (state.magicBones || 0) >= cost;
-
-    if (rerollDogSummary) {
-      const nameEl = document.createElement('strong');
-      nameEl.textContent = entry.name;
-
-      const breedMetaEl = document.createElement('span');
-      breedMetaEl.className = 'reroll-meta-text';
-      breedMetaEl.textContent = `${breedName} | Lv. ${entry.level}`;
-
-      const coatMetaEl = document.createElement('span');
-      coatMetaEl.className = entry.isShiny ? 'reroll-meta-text is-shiny' : 'reroll-meta-text';
-      if (entry.isShiny) {
-        coatMetaEl.innerHTML = `${uiIconHtml('spark')} <span>Shiny (+${SHINY_MAGIC_BONE_BONUS}</span> ${uiIconHtml('magicBone')}<span>/drop)</span>`;
-      } else {
-        coatMetaEl.textContent = 'Standard Coat';
-      }
-
-      rerollDogSummary.replaceChildren(nameEl, breedMetaEl, coatMetaEl);
-    }
-
-    if (rerollCurrentStats) {
-      const statRows: Array<{ label: string; text?: string; html?: string }> = [
-        { label: 'Roll Grade', html: formatRollGradeHtml(stats.rollGrade) },
-        { label: 'Bone Yield', text: `+${stats.bonusPayout.toFixed(2)} (${stats.boneYield.toFixed(2)}x)` },
-        { label: 'Pack Growth', text: `+${stats.bonusScaling.toFixed(2)} (${stats.packGrowth.toFixed(2)}x)` },
-        { label: 'Quick Learner', text: `+${stats.bonusXp.toFixed(2)} (${stats.quickLearner.toFixed(2)}x)` }
-      ];
-      const statNodes = statRows.map(row => {
-        const line = document.createElement('div');
-        line.className = 'reroll-stat-line';
-        const labelEl = document.createElement('span');
-        labelEl.textContent = row.label;
-        const valueEl = document.createElement('strong');
-        if (row.html !== undefined) {
-          valueEl.innerHTML = row.html;
-        } else {
-          valueEl.textContent = row.text || '';
-        }
-        line.append(labelEl, valueEl);
-        return line;
-      });
-      rerollCurrentStats.replaceChildren(...statNodes);
-    }
-
-    if (rerollRulesText) {
-      rerollRulesText.textContent = formatRerollRulesText(entry);
-    }
-
-    if (rerollResultBanner) {
-      if (!resultInfo) {
-        rerollResultBanner.style.display = 'none';
-        rerollResultBanner.className = 'reroll-result-banner';
-        rerollResultBanner.replaceChildren();
-      } else {
-        rerollResultBanner.style.display = 'block';
-        rerollResultBanner.className = `reroll-result-banner ${resultInfo.keptPrevious ? 'kept' : 'upgraded'}${resultInfo.becameShiny ? ' shiny-hit' : ''}`;
-
-        const rolledGradeLabel = formatRollGradeText(resultInfo.rolledGrade);
-        const currentGradeLabel = formatRollGradeText(stats.rollGrade);
-        const statMsg = resultInfo.keptPrevious
-          ? `Rolled ${rolledGradeLabel} (+${resultInfo.rolledPayout.toFixed(2)} Yield / +${resultInfo.rolledScaling.toFixed(2)} Growth / +${resultInfo.rolledXp.toFixed(2)} XP) — previous higher-rated stats (${currentGradeLabel}) were kept!`
-          : `New roll applied! Now ${currentGradeLabel} (+${stats.bonusPayout.toFixed(2)} Yield / +${stats.bonusScaling.toFixed(2)} Growth / +${stats.bonusXp.toFixed(2)} XP).`;
-
-        const statLine = document.createElement('div');
-        statLine.textContent = statMsg;
-
-        const bannerNodes: HTMLElement[] = [statLine];
-        if (resultInfo.becameShiny) {
-          const shinyCallout = document.createElement('div');
-          shinyCallout.className = 'reroll-shiny-callout';
-          const rollOddsLabel = formatRerollShinyOddsLabel(resultInfo.rolledShinyOdds);
-          shinyCallout.innerHTML = `${uiIconHtml('spark')} <span>JACKPOT! ${rollOddsLabel} Shiny roll hit — ${entry.name} is now Shiny!</span>`;
-          bannerNodes.push(shinyCallout);
-        }
-
-        rerollResultBanner.replaceChildren(...bannerNodes);
-      }
-    }
-
-    if (rerollCostLabel) {
-      setHtmlIfChanged(rerollCostLabel, magicInlineHtml(cost.toLocaleString()));
-    }
-
-    if (btnConfirmReroll) {
-      btnConfirmReroll.disabled = !canAfford;
-      btnConfirmReroll.style.touchAction = 'manipulation';
-    }
-  }
-
-  function openRerollModal(dogId: string): void {
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    pendingRerollDogId = dogId;
-    renderRerollModalContent(dogId, null);
-    if (rerollModal) {
-      rerollModal.style.display = 'flex';
-    }
-  }
-
-  function closeRerollModal(): void {
-    pendingRerollDogId = null;
-    if (rerollModal) {
-      rerollModal.style.display = 'none';
-    }
-  }
-
-  let lastRerollActionAt = 0;
-  function executeDogReroll(dogId: string): void {
-    const now = performance.now();
-    if (now - lastRerollActionAt < 140) return;
-    lastRerollActionAt = now;
-
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    const entry = found.entry;
-
-    const cost = getRerollCost(entry);
-    if ((state.magicBones || 0) < cost) return;
-
-    state.magicBones -= cost;
-    entry.rerollCount = getDogRerollCount(entry) + 1;
-    state.totalRerollsCount = (Number(state.totalRerollsCount) || 0) + 1;
-
-    if (
-      typeof entry.bonusPayout !== 'number' ||
-      typeof entry.bonusScaling !== 'number' ||
-      typeof entry.bonusXp !== 'number' ||
-      !entry.rollGrade
-    ) {
-      const initialRoll = rollDogBonusStats();
-      entry.bonusPayout = initialRoll.bonusPayout;
-      entry.bonusScaling = initialRoll.bonusScaling;
-      entry.bonusXp = initialRoll.bonusXp;
-      entry.rollGrade = initialRoll.rollGrade;
-    }
-
-    const oldRating = getRollRating(entry);
-    const candidate = rollDogBonusStats();
-    const newRating = getRollRating(candidate);
-
-    let keptPrevious = true;
-    if (newRating > oldRating) {
-      entry.bonusPayout = candidate.bonusPayout;
-      entry.bonusScaling = candidate.bonusScaling;
-      entry.bonusXp = candidate.bonusXp;
-      entry.rollGrade = candidate.rollGrade;
-      keptPrevious = false;
-    }
-
-    let becameShiny = false;
-    const effectiveShinyOdds = getEffectiveRerollShinyOdds();
-    if (!entry.isShiny && Math.random() < effectiveShinyOdds) {
-      entry.isShiny = true;
-      if (!entry.shinyColor) {
-        entry.shinyColor = SHINY_PALETTES[Math.floor(Math.random() * SHINY_PALETTES.length)];
-      }
-      becameShiny = true;
-      state.totalShiniesFound = (Number(state.totalShiniesFound) || 0) + 1;
-      if (getCurrentWeather().id === 'aurora') {
-        state.auroraShiniesFound = (Number(state.auroraShiniesFound) || 0) + 1;
-      }
-
-      const canvasDog = dogs.find(d => d.rosterId === entry.id);
-      if (canvasDog) {
-        canvasDog.isShiny = true;
-        canvasDog.shinyColor = entry.shinyColor;
-      }
-
-      syncBreedCountsFromRoster();
-      sfx.shiny();
-    } else {
-      sfx.upgrade();
-    }
-
-    updateUI();
-    renderRosterTab();
-    renderDogBoxTab();
-    if (activeDogManageState) {
-      renderDogManageModal();
-    }
-    saveGame();
-    renderRerollModalContent(dogId, {
-      keptPrevious,
-      becameShiny,
-      rolledShinyOdds: effectiveShinyOdds,
-      rolledGrade: candidate.rollGrade,
-      rolledPayout: candidate.bonusPayout,
-      rolledScaling: candidate.bonusScaling,
-      rolledXp: candidate.bonusXp
-    });
-  }
-
-  if (btnConfirmReroll) {
-    btnConfirmReroll.style.touchAction = 'manipulation';
-    btnConfirmReroll.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (pendingRerollDogId) {
-        executeDogReroll(pendingRerollDogId);
-      }
-    });
-  }
-
-  if (btnCloseRerollModal) {
-    btnCloseRerollModal.style.touchAction = 'manipulation';
-    bindReliableCloseButton(btnCloseRerollModal, () => {
-      initAudio();
-      closeRerollModal();
-    });
-  }
-
-  rerollModal?.addEventListener('click', (e) => {
-    if (e.target === rerollModal) {
-      closeRerollModal();
-    }
+  const rosterManager = createRosterManagerUI({
+    getState: () => state,
+    getDogs: () => dogs,
+    getNav: () => nav,
+    createDog: (gx, gy, rosterId, breed, isShiny, shinyColor) =>
+      new Dog(gx, gy, rosterId, breed, isShiny, shinyColor),
+    sfx,
+    initAudio,
+    bindReliableCloseButton,
+    getGridSize,
+    getMaxDogs,
+    getTotalDogs,
+    getCurrentWeather,
+    hasGrandDoghousePlaced,
+    getDogLevelBonusMult,
+    getXpNeededForLevel,
+    getDogRerollCount,
+    getRerollCost,
+    getEffectiveRerollShinyOdds,
+    formatRerollShinyOddsLabel,
+    getRollRating,
+    rollDogBonusStats,
+    isMaxRollGrade,
+    formatRollGradeText,
+    formatRollGradeHtml,
+    formatBreedTraitHtml,
+    getEffectiveBreedStats,
+    awardRetirementBones,
+    syncBreedCountsFromRoster,
+    rebuildCanvasDogsFromRoster,
+    resetPhantomScroll,
+    resize,
+    scheduleResize,
+    saveGame,
+    requestSave,
+    updateUI
   });
 
-  const retireConfirmModal = document.getElementById('retireConfirmModal');
-  const retireConfirmText = document.getElementById('retireConfirmText');
-
-  function getDogRetirementRefund(entry: RosterEntry): {
-    refund: number;
-    basis: 'earned' | 'cost';
-    baseCost: number;
-    bonesEarned: number;
-  } {
-    const bonesEarned = Math.max(0, Math.floor(entry.bonesEarned || 0));
-    const earnedRefund = Math.floor(bonesEarned * RETIRE_REFUND_RATE);
-    const cfg = BREED_CONFIG[normalizeBreedKey(entry.breed)];
-    const baseCost = Math.max(0, Math.floor(cfg?.cost || 0));
-    const costRefund = Math.floor(baseCost * RETIRE_REFUND_RATE);
-    if (costRefund > earnedRefund) {
-      return { refund: costRefund, basis: 'cost', baseCost, bonesEarned };
-    }
-    return { refund: earnedRefund, basis: 'earned', baseCost, bonesEarned };
-  }
-
-  function openRetireConfirm(dogId: string): void {
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    if (found.location === 'roster' && state.roster.length <= 1) return;
-    const target = found.entry;
-    if (target.isFavorite) return;
-
-    pendingRetireDogId = dogId;
-    const refundPct = Math.round(RETIRE_REFUND_RATE * 100);
-    const info = getDogRetirementRefund(target);
-    if (retireConfirmText) {
-      const reason = info.basis === 'cost'
-        ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
-        : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
-      retireConfirmText.textContent = `Retire ${target.name} and receive +${info.refund.toLocaleString()} Bones (${reason})?`;
-    }
-    if (retireConfirmModal) {
-      retireConfirmModal.style.display = 'flex';
-    }
-  }
-
-  document.getElementById('btnCancelRetire')?.addEventListener('click', () => {
-    initAudio();
-    pendingRetireDogId = null;
-    if (retireConfirmModal) retireConfirmModal.style.display = 'none';
-  });
-
-  document.getElementById('btnConfirmRetire')?.addEventListener('click', () => {
-    const idToRetire = pendingRetireDogId;
-    pendingRetireDogId = null;
-    if (retireConfirmModal) retireConfirmModal.style.display = 'none';
-    if (idToRetire) {
-      retireDog(idToRetire);
-    }
-  });
-
-  const RETIRE_NOTICE_DURATION_MS = 4000;
-  const RETIRE_NOTICE_FADE_MS = 250;
-  let retireNoticeFadeTimer: number | null = null;
-  let retireNoticeHideTimer: number | null = null;
-  let dogBoxNoticeFadeTimer: number | null = null;
-  let dogBoxNoticeHideTimer: number | null = null;
-
-  function clearRetireNoticeTimers(): void {
-    if (retireNoticeFadeTimer !== null) {
-      window.clearTimeout(retireNoticeFadeTimer);
-      retireNoticeFadeTimer = null;
-    }
-    if (retireNoticeHideTimer !== null) {
-      window.clearTimeout(retireNoticeHideTimer);
-      retireNoticeHideTimer = null;
-    }
-  }
-
-  function hideRetireNotice(): void {
-    clearRetireNoticeTimers();
-    const noticeEl = document.getElementById('retireNotice');
-    if (noticeEl) {
-      noticeEl.classList.remove('is-fading-out');
-      noticeEl.style.display = 'none';
-      noticeEl.textContent = '';
-    }
-  }
-
-  function showRetireNotice(message: string): void {
-    clearRetireNoticeTimers();
-    const noticeEl = document.getElementById('retireNotice');
-    if (!noticeEl) return;
-
-    noticeEl.classList.remove('is-fading-out');
-    noticeEl.textContent = message;
-    noticeEl.style.display = 'block';
-
-    retireNoticeFadeTimer = window.setTimeout(() => {
-      retireNoticeFadeTimer = null;
-      noticeEl.classList.add('is-fading-out');
-      retireNoticeHideTimer = window.setTimeout(() => {
-        retireNoticeHideTimer = null;
-        noticeEl.classList.remove('is-fading-out');
-        noticeEl.style.display = 'none';
-        noticeEl.textContent = '';
-      }, RETIRE_NOTICE_FADE_MS);
-    }, RETIRE_NOTICE_DURATION_MS);
-  }
-
-  function clearDogBoxNoticeTimers(): void {
-    if (dogBoxNoticeFadeTimer !== null) {
-      window.clearTimeout(dogBoxNoticeFadeTimer);
-      dogBoxNoticeFadeTimer = null;
-    }
-    if (dogBoxNoticeHideTimer !== null) {
-      window.clearTimeout(dogBoxNoticeHideTimer);
-      dogBoxNoticeHideTimer = null;
-    }
-  }
-
-  function hideDogBoxNotice(): void {
-    clearDogBoxNoticeTimers();
-    const noticeEl = document.getElementById('dogBoxNotice');
-    if (noticeEl) {
-      noticeEl.classList.remove('is-fading-out');
-      noticeEl.style.display = 'none';
-      noticeEl.textContent = '';
-    }
-  }
-
-  function showDogBoxNotice(message: string): void {
-    clearDogBoxNoticeTimers();
-    const noticeEl = document.getElementById('dogBoxNotice');
-    if (!noticeEl) return;
-
-    noticeEl.classList.remove('is-fading-out');
-    noticeEl.textContent = message;
-    noticeEl.style.display = 'block';
-
-    dogBoxNoticeFadeTimer = window.setTimeout(() => {
-      dogBoxNoticeFadeTimer = null;
-      noticeEl.classList.add('is-fading-out');
-      dogBoxNoticeHideTimer = window.setTimeout(() => {
-        dogBoxNoticeHideTimer = null;
-        noticeEl.classList.remove('is-fading-out');
-        noticeEl.style.display = 'none';
-        noticeEl.textContent = '';
-      }, RETIRE_NOTICE_FADE_MS);
-    }, RETIRE_NOTICE_DURATION_MS);
-  }
-
-  function findClearParkSpawnSpot(): { gx: number; gy: number } {
-    const gridSize = getGridSize();
-    const baseRaw = hasGrandDoghousePlaced() ? { gx: 2.22, gy: 2.22 } : { gx: 2.18, gy: 1.92 };
-    const base = pushOutsideAllObstacles(baseRaw.gx, baseRaw.gy, 0.08);
-    const minClearance = 0.48;
-
-    const minDistToDogs = (gx: number, gy: number): number => {
-      let best = Infinity;
-      for (let i = 0; i < dogs.length; i++) {
-        const other = dogs[i];
-        if (other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
-        const d = Math.hypot(other.gx - gx, other.gy - gy);
-        if (d < best) best = d;
-      }
-      return best;
-    };
-
-    if (!isPointBlockedByObstacle(base.gx, base.gy, 0.06) && minDistToDogs(base.gx, base.gy) >= minClearance) {
-      return base;
-    }
-
-    const radii = [0.52, 0.80, 1.10, 1.42, 1.76, 2.12];
-    const angleSteps = 16;
-    let bestClearSpot: { gx: number; gy: number } | null = null;
-    let bestClearScore = Infinity;
-    let bestFallbackSpot: { gx: number; gy: number } = base;
-    let bestFallbackClearance = minDistToDogs(base.gx, base.gy);
-
-    for (let rIdx = 0; rIdx < radii.length; rIdx++) {
-      const radius = radii[rIdx];
-      for (let aIdx = 0; aIdx < angleSteps; aIdx++) {
-        const ang = (aIdx / angleSteps) * Math.PI * 2 + rIdx * 0.21;
-        const cx = base.gx + Math.cos(ang) * radius;
-        const cy = base.gy + Math.sin(ang) * radius;
-        if (cx < 0.44 || cx > gridSize - 0.44 || cy < 0.44 || cy > gridSize - 0.44) continue;
-        if (isPointBlockedByObstacle(cx, cy, 0.08) || isNearSlideZone(cx, cy)) continue;
-
-        const dogClearance = minDistToDogs(cx, cy);
-        if (dogClearance > bestFallbackClearance) {
-          bestFallbackClearance = dogClearance;
-          bestFallbackSpot = { gx: cx, gy: cy };
-        }
-        if (dogClearance >= minClearance) {
-          const frontPenalty = (cx < base.gx - 0.30 || cy < base.gy - 0.30) ? 0.26 : 0;
-          const score = radius + frontPenalty;
-          if (score < bestClearScore) {
-            bestClearScore = score;
-            bestClearSpot = { gx: cx, gy: cy };
-          }
-        }
-      }
-      if (bestClearSpot) break;
-    }
-
-    return bestClearSpot || bestFallbackSpot;
-  }
-
-  function spawnEntryOnCanvas(entry: RosterEntry): void {
-    const spawnPos = findClearParkSpawnSpot();
-    const spawnedDog = new Dog(
-      spawnPos.gx,
-      spawnPos.gy,
-      entry.id,
-      normalizeBreedKey(entry.breed),
-      Boolean(entry.isShiny),
-      entry.shinyColor || null
-    );
-    if (!spawnedDog.isNightSleep) {
-      spawnedDog.petBounce = 0.24;
-      spawnedDog.timer = 0.45 + Math.random() * 0.85;
-    }
-    dogs.push(spawnedDog);
-  }
-
-  function storeDogToBox(rosterDogId: string): boolean {
-    initAudio();
-    if (state.roster.length <= 1) {
-      showRetireNotice('Keep at least 1 pup active in the park!');
-      return false;
-    }
-    if (state.dogBox.length >= DOG_BOX_MAX) {
-      showRetireNotice(`Dog Box is full (${DOG_BOX_MAX}/${DOG_BOX_MAX}). Swap or retire a boxed pup first.`);
-      return false;
-    }
-    const idx = state.roster.findIndex(d => d.id === rosterDogId);
-    if (idx === -1) return false;
-
-    const [movedDog] = state.roster.splice(idx, 1);
-    state.dogBox.push(movedDog);
-
-    const canvasIdx = dogs.findIndex(d => d.rosterId === movedDog.id);
-    if (canvasIdx !== -1) {
-      dogs.splice(canvasIdx, 1);
-    }
-
-    syncBreedCountsFromRoster();
-    sfx.collect();
-    showRetireNotice(`${movedDog.name} moved to Dog Box (${state.dogBox.length}/${DOG_BOX_MAX}).`);
-    updateUI();
-    renderRosterTab();
-    renderDogBoxTab();
-    saveGame();
-    return true;
-  }
-
-  function addBoxDogToPack(boxDogId: string): boolean {
-    initAudio();
-    if (!canRecruitNewDog(state.parkExpanded, getTotalDogs(), BASE_MAX_DOGS, EXPANDED_MAX_DOGS)) {
-      return false;
-    }
-    const boxIdx = state.dogBox.findIndex(d => d.id === boxDogId);
-    if (boxIdx === -1) return false;
-
-    const [movedDog] = state.dogBox.splice(boxIdx, 1);
-    state.roster.push(movedDog);
-    syncBreedCountsFromRoster();
-    spawnEntryOnCanvas(movedDog);
-
-    if (state.roster.length >= BASE_MAX_DOGS) {
-      state.everFullPack = true;
-    }
-    if (state.roster.length >= EXPANDED_MAX_DOGS) {
-      state.everExpandedPack = true;
-    }
-
-    sfx.upgrade();
-    closeDogManageModal();
-    showDogBoxNotice(`${movedDog.name} joined your active park pack!`);
-    showRetireNotice(`${movedDog.name} joined your active park pack!`);
-    updateUI();
-    renderRosterTab();
-    renderDogBoxTab();
-    saveGame();
-    return true;
-  }
-
-  function swapPackAndBoxDogs(rosterDogId: string, boxDogId: string): boolean {
-    initAudio();
-    const rosterIdx = state.roster.findIndex(d => d.id === rosterDogId);
-    const boxIdx = state.dogBox.findIndex(d => d.id === boxDogId);
-    if (rosterIdx === -1 || boxIdx === -1) return false;
-
-    const outgoingDog = state.roster[rosterIdx];
-    const incomingDog = state.dogBox[boxIdx];
-
-    state.roster[rosterIdx] = incomingDog;
-    state.dogBox[boxIdx] = outgoingDog;
-
-    const canvasIdx = dogs.findIndex(d => d.rosterId === outgoingDog.id);
-    if (canvasIdx !== -1) {
-      dogs.splice(canvasIdx, 1);
-    }
-    syncBreedCountsFromRoster();
-    spawnEntryOnCanvas(incomingDog);
-
-    sfx.gather();
-    closeDogManageModal();
-    const swapMsg = `Swapped ${incomingDog.name} into the park and stored ${outgoingDog.name} in the Dog Box!`;
-    showRetireNotice(swapMsg);
-    showDogBoxNotice(swapMsg);
-    updateUI();
-    renderRosterTab();
-    renderDogBoxTab();
-    saveGame();
-    return true;
-  }
-
-  const dogManageModal = document.getElementById('dogManageModal');
-  const dogManageWindow = document.getElementById('dogManageWindow');
-  const dogManageTitle = document.getElementById('dogManageTitle');
-  const dogManageBody = document.getElementById('dogManageBody');
-  const btnDogManageBack = document.getElementById('btnDogManageBack') as HTMLButtonElement | null;
-  const btnCloseDogManage = document.getElementById('btnCloseDogManage');
-
-  type DogBoxSortMode = 'default' | 'weather' | 'level' | 'breed' | 'tier';
-  let dogBoxSortMode: DogBoxSortMode = 'default';
-  let dogBoxSortAsc = true;
-
-  const DOG_BOX_TIER_ORDER: Record<BreedTier, number> = {
-    small: 0,
-    working: 1,
-    athletic: 2,
-    giant: 3
-  };
-
-  function hasActiveWeatherPackAura(breedKey: string, weatherId: WeatherId = getCurrentWeather().id): boolean {
-    return Boolean(getMatchingPackWeatherAura(getBreedTrait(breedKey), weatherId));
-  }
-
-  function getSortedDogBoxEntries(prioritizeWeatherInDefault = false): RosterEntry[] {
-    const activeWeatherId = getCurrentWeather().id;
-    const effectiveMode: DogBoxSortMode =
-      prioritizeWeatherInDefault && dogBoxSortMode === 'default' ? 'weather' : dogBoxSortMode;
-    const effectiveAsc =
-      prioritizeWeatherInDefault && dogBoxSortMode === 'default' ? false : dogBoxSortAsc;
-
-    if (effectiveMode === 'default') {
-      return state.dogBox.slice();
-    }
-    const dir = effectiveAsc ? 1 : -1;
-    return state.dogBox.slice().sort((a, b) => {
-      if (effectiveMode === 'weather') {
-        const matchA = hasActiveWeatherPackAura(a.breed, activeWeatherId) ? 1 : 0;
-        const matchB = hasActiveWeatherPackAura(b.breed, activeWeatherId) ? 1 : 0;
-        if (matchA !== matchB) return (matchA - matchB) * dir;
-        const specA = BREED_BY_KEY[normalizeBreedKey(a.breed)];
-        const specB = BREED_BY_KEY[normalizeBreedKey(b.breed)];
-        const tierA = DOG_BOX_TIER_ORDER[specA?.tier || 'small'];
-        const tierB = DOG_BOX_TIER_ORDER[specB?.tier || 'small'];
-        if (tierA !== tierB) return tierB - tierA;
-        const rankA = specA?.rank ?? 0;
-        const rankB = specB?.rank ?? 0;
-        if (rankA !== rankB) return rankB - rankA;
-        if (a.level !== b.level) return b.level - a.level;
-        return a.name.localeCompare(b.name);
-      }
-      if (effectiveMode === 'level') {
-        if (a.level !== b.level) return (a.level - b.level) * dir;
-        if (a.xp !== b.xp) return (a.xp - b.xp) * dir;
-        const breedCmp = (BREED_LABELS[a.breed] || a.breed).localeCompare(BREED_LABELS[b.breed] || b.breed);
-        if (breedCmp !== 0) return breedCmp;
-        return a.name.localeCompare(b.name);
-      }
-      if (effectiveMode === 'breed') {
-        const labelA = BREED_LABELS[a.breed] || a.breed;
-        const labelB = BREED_LABELS[b.breed] || b.breed;
-        const breedCmp = labelA.localeCompare(labelB) * dir;
-        if (breedCmp !== 0) return breedCmp;
-        if (a.level !== b.level) return b.level - a.level;
-        return a.name.localeCompare(b.name);
-      }
-      // 'tier': Companion (small) -> Field (working) -> Noble (athletic) -> Legend (giant)
-      const specA = BREED_BY_KEY[normalizeBreedKey(a.breed)];
-      const specB = BREED_BY_KEY[normalizeBreedKey(b.breed)];
-      const tierA = DOG_BOX_TIER_ORDER[specA?.tier || 'small'];
-      const tierB = DOG_BOX_TIER_ORDER[specB?.tier || 'small'];
-      if (tierA !== tierB) return (tierA - tierB) * dir;
-      const rankA = specA?.rank ?? 0;
-      const rankB = specB?.rank ?? 0;
-      if (rankA !== rankB) return (rankA - rankB) * dir;
-      if (a.level !== b.level) return b.level - a.level;
-      return a.name.localeCompare(b.name);
-    });
-  }
-
-  function updateDogBoxSortButtonsUI(): void {
-    const sortButtons = document.querySelectorAll<HTMLButtonElement>('#dogBoxSortBar .dog-box-sort-btn');
-    sortButtons.forEach(btn => {
-      const mode = (btn.dataset.boxSort || 'default') as DogBoxSortMode;
-      const isActive = mode === dogBoxSortMode;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-pressed', String(isActive));
-      const baseLabel =
-        mode === 'default'
-          ? 'Default'
-          : mode === 'weather'
-            ? 'Weather'
-            : mode === 'level'
-              ? 'Level'
-              : mode === 'breed'
-                ? 'Breed'
-                : 'Tier';
-      if (isActive && mode !== 'default') {
-        btn.textContent = `${baseLabel} ${dogBoxSortAsc ? '↑' : '↓'}`;
-      } else {
-        btn.textContent = baseLabel;
-      }
-    });
-  }
-
-  document.querySelectorAll<HTMLButtonElement>('#dogBoxSortBar .dog-box-sort-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      initAudio();
-      const clicked = (btn.dataset.boxSort || 'default') as DogBoxSortMode;
-      if (clicked === dogBoxSortMode) {
-        if (clicked !== 'default') {
-          dogBoxSortAsc = !dogBoxSortAsc;
-        }
-      } else {
-        dogBoxSortMode = clicked;
-        // Intuitive defaults: Weather active-first (desc), Level highest-first (desc), Breed A-Z (asc), Tier Companion->Legend (asc)
-        dogBoxSortAsc = clicked !== 'level' && clicked !== 'weather';
-      }
-      updateDogBoxSortButtonsUI();
-      renderDogBoxTab();
-    });
-  });
-  updateDogBoxSortButtonsUI();
-
-  type DogManageView = 'menu' | 'stats' | 'swap-to-pack' | 'swap-from-roster';
-  interface DogManageState {
-    dogId: string;
-    view: DogManageView;
-  }
-  let activeDogManageState: DogManageState | null = null;
-
-  function openDogManageModal(dogId: string, view: DogManageView = 'menu'): void {
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    activeDogManageState = { dogId, view };
-    renderDogManageModal();
-    if (dogManageModal) {
-      dogManageModal.style.display = 'flex';
-    }
-  }
-
-  function openRosterSwapPicker(rosterDogId: string): void {
-    initAudio();
-    if (state.dogBox.length === 0) return;
-    const exists = state.roster.some(d => d.id === rosterDogId);
-    if (!exists) return;
-    activeDogManageState = { dogId: rosterDogId, view: 'swap-from-roster' };
-    renderDogManageModal();
-    if (dogManageModal) {
-      dogManageModal.style.display = 'flex';
-    }
-  }
-
-  function closeDogManageModal(): void {
-    if (dogManageModal && document.activeElement instanceof HTMLElement && dogManageModal.contains(document.activeElement)) {
-      document.activeElement.blur();
-      resetPhantomScroll();
-      scheduleResize();
-    }
-    activeDogManageState = null;
-    if (dogManageModal) {
-      dogManageModal.style.display = 'none';
-    }
-  }
-
-  if (btnDogManageBack) {
-    btnDogManageBack.addEventListener('click', (e) => {
-      e.stopPropagation();
-      initAudio();
-      if (!activeDogManageState) return;
-      if (activeDogManageState.view === 'stats' || activeDogManageState.view === 'swap-to-pack') {
-        activeDogManageState.view = 'menu';
-        renderDogManageModal();
-      } else {
-        closeDogManageModal();
-      }
-    });
-  }
-
-  if (btnCloseDogManage) {
-    btnCloseDogManage.style.touchAction = 'manipulation';
-    bindReliableCloseButton(btnCloseDogManage, () => {
-      initAudio();
-      closeDogManageModal();
-    });
-  }
-
-  dogManageModal?.addEventListener('click', (e) => {
-    if (e.target === dogManageModal) {
-      closeDogManageModal();
-    }
-  });
-
-  function buildDogManageHero(entry: RosterEntry, editableName: boolean): HTMLElement {
-    const breedName = BREED_LABELS[entry.breed] || entry.breed;
-    const stats = getEffectiveBreedStats(entry);
-    const gradeClass = isMaxRollGrade(stats.rollGrade)
-      ? 'grade-max'
-      : stats.rollGrade === 'Prime'
-        ? 'grade-prime'
-        : stats.rollGrade === 'Sharp'
-          ? 'grade-sharp'
-          : 'grade-standard';
-
-    const hero = document.createElement('div');
-    hero.className = `dog-manage-hero${entry.isShiny ? ' is-shiny' : ''}`;
-
-    const avatar = document.createElement('div');
-    avatar.className = 'dog-manage-avatar';
-    const img = document.createElement('img');
-    img.src = getDogEntryPortraitUrl(entry);
-    img.alt = entry.name;
-    avatar.appendChild(img);
-
-    const info = document.createElement('div');
-    info.className = 'dog-manage-hero-info';
-
-    if (editableName) {
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'dog-manage-name-input';
-      nameInput.value = entry.name;
-      nameInput.maxLength = 24;
-      nameInput.enterKeyHint = 'done';
-      nameInput.autocomplete = 'off';
-      nameInput.setAttribute('aria-label', `Name for ${breedName}`);
-      const commitName = () => {
-        const cleaned = nameInput.value.trim();
-        entry.name = cleaned || breedName;
-        nameInput.value = entry.name;
-        renderRosterTab();
-        renderDogBoxTab();
-        requestSave();
-      };
-      const recoverViewportAfterInput = () => {
-        resetPhantomScroll();
-        scheduleResize();
-        window.setTimeout(() => {
-          resetPhantomScroll();
-          resize(true);
-        }, 80);
-        window.setTimeout(() => {
-          resetPhantomScroll();
-          resize(true);
-        }, 260);
-        window.setTimeout(() => {
-          resetPhantomScroll();
-          resize(true);
-        }, 480);
-      };
-      nameInput.addEventListener('change', commitName);
-      nameInput.addEventListener('keydown', (ev: KeyboardEvent) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          nameInput.blur();
-        }
-      });
-      nameInput.addEventListener('blur', () => {
-        commitName();
-        recoverViewportAfterInput();
-      });
-      info.appendChild(nameInput);
-    } else {
-      const nameHeading = document.createElement('div');
-      nameHeading.style.fontWeight = '800';
-      nameHeading.style.fontSize = '0.94rem';
-      nameHeading.style.color = '#fff';
-      nameHeading.textContent = entry.name;
-      info.appendChild(nameHeading);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'dog-manage-meta';
-    meta.innerHTML = `
-      <span>${breedName}${entry.isShiny ? ` ${uiIconHtml('spark')}` : ''}</span>
-      <span>•</span>
-      <span>Lv. <strong>${entry.level}</strong>${entry.level >= MAX_DOG_LEVEL ? ' (MAX)' : ''}</span>
-      <span>•</span>
-      <strong class="${gradeClass}">${formatRollGradeHtml(stats.rollGrade)}</strong>
-      ${entry.isFavorite ? `<span>•</span><span style="color: var(--gold);">${uiIconHtml('starFilled')}</span>` : ''}
-    `;
-    info.appendChild(meta);
-
-    hero.append(avatar, info);
-    return hero;
-  }
-
-  function renderDogManageModal(): void {
-    if (!activeDogManageState || !dogManageBody) return;
-    const found = findDogAnywhere(activeDogManageState.dogId);
-    if (!found) {
-      closeDogManageModal();
-      return;
-    }
-
-    const { entry, location } = found;
-    const view = activeDogManageState.view;
-    const breedName = BREED_LABELS[entry.breed] || entry.breed;
-    const breedSpec = BREED_BY_KEY[normalizeBreedKey(entry.breed)];
-    const stats = getEffectiveBreedStats(entry);
-    const hasOpenPackSlot = canRecruitNewDog(state.parkExpanded, getTotalDogs(), BASE_MAX_DOGS, EXPANDED_MAX_DOGS);
-
-    dogManageWindow?.classList.toggle('is-menu-view', view === 'menu');
-
-    if (btnDogManageBack) {
-      btnDogManageBack.style.display = (view === 'stats' || view === 'swap-to-pack') ? 'inline-flex' : 'none';
-    }
-
-    dogManageBody.innerHTML = '';
-
-    if (view === 'swap-from-roster') {
-      const activeWeather = getCurrentWeather();
-      if (dogManageTitle) dogManageTitle.textContent = `Swap ${entry.name}`;
-      dogManageBody.appendChild(buildDogManageHero(entry, false));
-
-      const hint = document.createElement('p');
-      hint.className = 'dog-swap-hint';
-      hint.textContent = `Pick a boxed pup to swap into the park for ${entry.name} (${activeWeather.name} matches glow first):`;
-      dogManageBody.appendChild(hint);
-
-      const boxGrid = document.createElement('div');
-      boxGrid.className = 'dog-box-grid';
-      getSortedDogBoxEntries(true).forEach(boxDog => {
-        const isWeatherMatch = hasActiveWeatherPackAura(boxDog.breed, activeWeather.id);
-        const slot = document.createElement('button');
-        slot.type = 'button';
-        slot.className = `dog-box-slot is-occupied${boxDog.isShiny ? ' is-shiny' : ''}${boxDog.isFavorite ? ' is-favorite' : ''}${isWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
-        slot.setAttribute('aria-label', `Swap ${entry.name} with ${boxDog.name}${isWeatherMatch ? `, Active ${activeWeather.name} Pack Aura` : ''}`);
-        slot.title = `Swap with ${boxDog.name} (${BREED_LABELS[boxDog.breed] || boxDog.breed}, Lv. ${boxDog.level}${isWeatherMatch ? ` • Active ${activeWeather.name} Pack Aura` : ''})`;
-
-        if (boxDog.isFavorite) {
-          const favBadge = document.createElement('span');
-          favBadge.className = 'dog-box-slot-fav';
-          favBadge.innerHTML = uiIconHtml('starFilled');
-          slot.appendChild(favBadge);
-        }
-        if (boxDog.isShiny) {
-          const shinyBadge = document.createElement('span');
-          shinyBadge.className = 'dog-box-slot-shiny';
-          shinyBadge.innerHTML = uiIconHtml('spark');
-          slot.appendChild(shinyBadge);
-        }
-        if (isWeatherMatch) {
-          const weatherBadge = document.createElement('span');
-          weatherBadge.className = 'dog-box-slot-weather';
-          weatherBadge.setAttribute('aria-hidden', 'true');
-          weatherBadge.innerHTML = uiIconHtml(activeWeather.icon);
-          slot.appendChild(weatherBadge);
-        }
-
-        const img = document.createElement('img');
-        img.className = 'dog-box-portrait';
-        img.src = getDogEntryPortraitUrl(boxDog);
-        img.alt = boxDog.name;
-        slot.appendChild(img);
-
-        const lvlBadge = document.createElement('span');
-        lvlBadge.className = 'dog-box-slot-lvl';
-        lvlBadge.textContent = `Lv.${boxDog.level}`;
-        slot.appendChild(lvlBadge);
-
-        const nameEl = document.createElement('span');
-        nameEl.className = 'dog-box-slot-name';
-        nameEl.textContent = boxDog.name;
-        slot.appendChild(nameEl);
-
-        slot.addEventListener('click', (e) => {
-          e.stopPropagation();
-          swapPackAndBoxDogs(entry.id, boxDog.id);
-        });
-        boxGrid.appendChild(slot);
-      });
-      dogManageBody.appendChild(boxGrid);
-      return;
-    }
-
-    if (view === 'swap-to-pack') {
-      const activeWeather = getCurrentWeather();
-      if (dogManageTitle) dogManageTitle.textContent = `Swap Into Pack`;
-      dogManageBody.appendChild(buildDogManageHero(entry, false));
-
-      const hint = document.createElement('p');
-      hint.className = 'dog-swap-hint';
-      hint.textContent = `Pack full (${state.roster.length}/${getMaxDogs()}). Choose an active pup to swap with ${entry.name}:`;
-      dogManageBody.appendChild(hint);
-
-      const list = document.createElement('div');
-      list.className = 'dog-swap-list';
-      state.roster.forEach(packDog => {
-        const packBreedName = BREED_LABELS[packDog.breed] || packDog.breed;
-        const packStats = getEffectiveBreedStats(packDog);
-        const packWeatherMatch = hasActiveWeatherPackAura(packDog.breed, activeWeather.id);
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.className = `dog-swap-option${packWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
-        option.setAttribute('aria-label', `Swap ${entry.name} with ${packDog.name}${packWeatherMatch ? `, Active ${activeWeather.name} Pack Aura` : ''}`);
-
-        const avatar = document.createElement('div');
-        avatar.className = `dog-swap-option-avatar${packDog.isShiny ? ' is-shiny' : ''}`;
-        const img = document.createElement('img');
-        img.src = getDogEntryPortraitUrl(packDog);
-        img.alt = packDog.name;
-        avatar.appendChild(img);
-
-        const optInfo = document.createElement('div');
-        optInfo.className = 'dog-swap-option-info';
-        const optName = document.createElement('div');
-        optName.className = 'dog-swap-option-name';
-        optName.innerHTML = `<span>${packDog.name}</span>${packDog.isShiny ? uiIconHtml('spark') : ''}${packDog.isFavorite ? `<span style="color:var(--gold);">${uiIconHtml('starFilled')}</span>` : ''}${packWeatherMatch ? `<span class="roster-weather-badge weather-${activeWeather.id}">${uiIconHtml(activeWeather.icon)} <span>${activeWeather.name}</span></span>` : ''}`;
-        const optSub = document.createElement('div');
-        optSub.className = 'dog-swap-option-sub';
-        optSub.textContent = `${packBreedName} • Lv. ${packDog.level} • ${packStats.boneYield.toFixed(2)}x Yield`;
-        optInfo.append(optName, optSub);
-
-        const tag = document.createElement('span');
-        tag.className = 'dog-swap-option-tag';
-        tag.textContent = 'Swap';
-
-        option.append(avatar, optInfo, tag);
-        option.addEventListener('click', (e) => {
-          e.stopPropagation();
-          swapPackAndBoxDogs(packDog.id, entry.id);
-        });
-        list.appendChild(option);
-      });
-      dogManageBody.appendChild(list);
-      return;
-    }
-
-    if (view === 'stats') {
-      if (dogManageTitle) dogManageTitle.textContent = `${entry.name} — Stats`;
-      dogManageBody.appendChild(buildDogManageHero(entry, true));
-
-      const xpNeeded = getXpNeededForLevel(entry.level);
-      const isMaxLevel = entry.level >= MAX_DOG_LEVEL;
-      const pct = isMaxLevel ? 100 : Math.min(100, Math.max(0, (entry.xp / xpNeeded) * 100));
-      const levelBonusPct = Math.round((getDogLevelBonusMult(entry) - 1) * 100);
-
-      const xpWrap = document.createElement('div');
-      xpWrap.style.display = 'flex';
-      xpWrap.style.flexDirection = 'column';
-      xpWrap.style.gap = '3px';
-      const xpLabel = document.createElement('div');
-      xpLabel.className = 'dog-stat-label';
-      xpLabel.style.display = 'flex';
-      xpLabel.style.justifyContent = 'space-between';
-      xpLabel.innerHTML = `<span>Level ${entry.level}${isMaxLevel ? ' (MAX)' : ''}</span><span>${isMaxLevel ? 'Max Level' : `${Math.floor(entry.xp).toLocaleString()} / ${xpNeeded.toLocaleString()} XP`}</span>`;
-      const xpTrack = document.createElement('div');
-      xpTrack.className = 'roster-xp-track';
-      const xpFill = document.createElement('div');
-      xpFill.className = 'roster-xp-fill';
-      xpFill.style.width = `${pct}%`;
-      xpTrack.appendChild(xpFill);
-      xpWrap.append(xpLabel, xpTrack);
-      dogManageBody.appendChild(xpWrap);
-
-      const statsGrid = document.createElement('div');
-      statsGrid.className = 'dog-stats-grid';
-      const statCells: Array<{ label: string; html: string }> = [
-        { label: 'Bone Yield', html: `${stats.boneYield.toFixed(2)}x <em>(+${stats.bonusPayout.toFixed(2)}, +${levelBonusPct}% Lv.)</em>` },
-        { label: 'Pack Growth', html: `${stats.packGrowth.toFixed(2)}x <em>(+${stats.bonusScaling.toFixed(2)})</em>` },
-        { label: 'Quick Learner', html: `${stats.quickLearner.toFixed(2)}x <em>(+${stats.bonusXp.toFixed(2)})</em>` },
-        { label: 'Walk & Dig', html: `${stats.walkMult.toFixed(2)}x • ${stats.digSec.toFixed(2)}s` },
-        { label: 'Magic / Treasure', html: `+${Math.round((stats.magicBonus || 0) * 100)}% • ${((stats.treasureChance || 0) * 100).toFixed(1)}%` },
-        { label: 'Digs / Bones', html: `${Math.floor(entry.digsCompleted || 0).toLocaleString()} • ${boneInlineHtml(Math.floor(entry.bonesEarned || 0).toLocaleString())}` },
-        { label: 'Coat', html: entry.isShiny ? `${uiIconHtml('spark')} Shiny (+${SHINY_MAGIC_BONE_BONUS} ${uiIconHtml('magicBone')})` : 'Standard Coat' },
-        {
-          label: 'Tier',
-          html: ({ small: 'Companion', working: 'Field', athletic: 'Noble', giant: 'Legend' } as Record<BreedTier, string>)[breedSpec?.tier || 'small']
-        }
-      ];
-      statCells.forEach(cell => {
-        const el = document.createElement('div');
-        el.className = 'dog-stat-cell';
-        const l = document.createElement('span');
-        l.className = 'dog-stat-label';
-        l.textContent = cell.label;
-        const v = document.createElement('span');
-        v.className = 'dog-stat-val';
-        v.innerHTML = cell.html;
-        el.append(l, v);
-        statsGrid.appendChild(el);
-      });
-      dogManageBody.appendChild(statsGrid);
-
-      const traitWrap = document.createElement('div');
-      traitWrap.innerHTML = formatBreedTraitHtml(entry.breed, true);
-      if (traitWrap.firstElementChild) {
-        dogManageBody.appendChild(traitWrap.firstElementChild);
-      }
-
-      const rerollAction = document.createElement('button');
-      rerollAction.type = 'button';
-      rerollAction.className = 'dog-manage-btn is-stats';
-      rerollAction.style.width = '100%';
-      rerollAction.innerHTML = `<span>Reroll Stats &amp; Shiny Chance</span><span class="dog-manage-btn-sub">${magicInlineHtml(getRerollCost(entry).toLocaleString())} Magic Bones</span>`;
-      rerollAction.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openRerollModal(entry.id);
-      });
-      dogManageBody.appendChild(rerollAction);
-      return;
-    }
-
-    // Default view: 'menu' (compact, zero-scroll, no top title bar)
-    if (dogManageTitle) dogManageTitle.textContent = '';
-    dogManageBody.appendChild(buildDogManageHero(entry, true));
-
-    const traitWrap = document.createElement('div');
-    traitWrap.innerHTML = formatBreedTraitHtml(entry.breed, true);
-    if (traitWrap.firstElementChild) {
-      dogManageBody.appendChild(traitWrap.firstElementChild);
-    }
-
-    const actions = document.createElement('div');
-    actions.className = 'dog-manage-actions';
-
-    if (location === 'box') {
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'dog-manage-btn is-primary';
-      if (hasOpenPackSlot) {
-        addBtn.innerHTML = `<span>Add to Pack</span><span class="dog-manage-btn-sub">Open slot (${state.roster.length}/${getMaxDogs()})</span>`;
-        addBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          addBoxDogToPack(entry.id);
-        });
-      } else {
-        addBtn.innerHTML = `<span>Swap Into Pack</span><span class="dog-manage-btn-sub">Pack full (${state.roster.length}/${getMaxDogs()}) — pick pup</span>`;
-        addBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (activeDogManageState) {
-            activeDogManageState.view = 'swap-to-pack';
-            renderDogManageModal();
-          }
-        });
-      }
-      actions.appendChild(addBtn);
-    }
-
-    const isFav = Boolean(entry.isFavorite);
-    const favBtn = document.createElement('button');
-    favBtn.type = 'button';
-    favBtn.className = `dog-manage-btn${isFav ? ' is-fav-active' : ''}`;
-    favBtn.setAttribute('aria-pressed', String(isFav));
-    favBtn.innerHTML = `<span>${uiIconHtml(isFav ? 'starFilled' : 'starOutline')} ${isFav ? 'Favorited' : 'Favorite'}</span><span class="dog-manage-btn-sub">${isFav ? 'Retire locked' : 'Lock retire'}</span>`;
-    favBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleFavoriteDog(entry.id);
-    });
-    actions.appendChild(favBtn);
-
-    const statsBtn = document.createElement('button');
-    statsBtn.type = 'button';
-    statsBtn.className = 'dog-manage-btn is-stats';
-    statsBtn.innerHTML = `<span>Stats Page</span><span class="dog-manage-btn-sub">Stats &amp; Reroll</span>`;
-    statsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (activeDogManageState) {
-        activeDogManageState.view = 'stats';
-        renderDogManageModal();
-      }
-    });
-    actions.appendChild(statsBtn);
-
-    const refundPreview = getDogRetirementRefund(entry).refund;
-    const retireBtn = document.createElement('button');
-    retireBtn.type = 'button';
-    retireBtn.className = 'dog-manage-btn is-retire';
-    const retireBlockedByLastDog = location === 'roster' && state.roster.length <= 1;
-    retireBtn.disabled = isFav || retireBlockedByLastDog;
-    if (isFav) {
-      retireBtn.setAttribute('aria-disabled', 'true');
-      retireBtn.title = 'Unfavorite pup before retiring';
-      retireBtn.innerHTML = `<span>Retire (Locked)</span><span class="dog-manage-btn-sub">Unfavorite to retire</span>`;
-    } else if (retireBlockedByLastDog) {
-      retireBtn.setAttribute('aria-disabled', 'true');
-      retireBtn.innerHTML = `<span>Retire</span><span class="dog-manage-btn-sub">Last active pup</span>`;
-    } else {
-      retireBtn.innerHTML = `<span>Retire Pup</span><span class="dog-manage-btn-sub">Refund ${boneInlineHtml(`+${refundPreview.toLocaleString()}`)}</span>`;
-    }
-    retireBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!retireBtn.disabled) {
-        openRetireConfirm(entry.id);
-      }
-    });
-    actions.appendChild(retireBtn);
-
-    dogManageBody.appendChild(actions);
-  }
-
-  function renderDogBoxTab(): void {
-    syncRosterSubtabCounts();
-    const grid = document.getElementById('dogBoxGrid');
-    if (!grid) return;
-
-    grid.innerHTML = '';
-    const activeWeather = getCurrentWeather();
-    const sortedBoxDogs = getSortedDogBoxEntries();
-
-    for (let i = 0; i < DOG_BOX_MAX; i++) {
-      const entry = sortedBoxDogs[i];
-      if (!entry) {
-        const emptySlot = document.createElement('div');
-        emptySlot.className = 'dog-box-slot is-empty';
-        emptySlot.setAttribute('role', 'gridcell');
-        emptySlot.setAttribute('aria-label', `Empty box slot ${i + 1}`);
-        grid.appendChild(emptySlot);
-        continue;
-      }
-
-      const breedName = BREED_LABELS[entry.breed] || entry.breed;
-      const isWeatherMatch = hasActiveWeatherPackAura(entry.breed, activeWeather.id);
-      const slot = document.createElement('button');
-      slot.type = 'button';
-      slot.className = `dog-box-slot is-occupied${entry.isShiny ? ' is-shiny' : ''}${entry.isFavorite ? ' is-favorite' : ''}${isWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
-      slot.setAttribute('role', 'gridcell');
-      slot.setAttribute(
-        'aria-label',
-        `${entry.name}, ${entry.isShiny ? 'Shiny ' : ''}${breedName}, Level ${entry.level}${entry.isFavorite ? ', Favorited' : ''}${isWeatherMatch ? `, Active ${activeWeather.name} Pack Aura` : ''}. Tap to view options.`
-      );
-      slot.title = `${entry.name} (${breedName}, Lv. ${entry.level}${isWeatherMatch ? ` • Active ${activeWeather.name} Pack Aura` : ''})`;
-
-      if (entry.isFavorite) {
-        const favBadge = document.createElement('span');
-        favBadge.className = 'dog-box-slot-fav';
-        favBadge.setAttribute('aria-hidden', 'true');
-        favBadge.innerHTML = uiIconHtml('starFilled');
-        slot.appendChild(favBadge);
-      }
-
-      if (entry.isShiny) {
-        const shinyBadge = document.createElement('span');
-        shinyBadge.className = 'dog-box-slot-shiny';
-        shinyBadge.setAttribute('aria-hidden', 'true');
-        shinyBadge.innerHTML = uiIconHtml('spark');
-        slot.appendChild(shinyBadge);
-      }
-
-      if (isWeatherMatch) {
-        const weatherBadge = document.createElement('span');
-        weatherBadge.className = 'dog-box-slot-weather';
-        weatherBadge.setAttribute('aria-hidden', 'true');
-        weatherBadge.innerHTML = uiIconHtml(activeWeather.icon);
-        slot.appendChild(weatherBadge);
-      }
-
-      const img = document.createElement('img');
-      img.className = 'dog-box-portrait';
-      img.src = getDogEntryPortraitUrl(entry);
-      img.alt = entry.name;
-      slot.appendChild(img);
-
-      const lvlBadge = document.createElement('span');
-      lvlBadge.className = 'dog-box-slot-lvl';
-      lvlBadge.textContent = `Lv.${entry.level}`;
-      slot.appendChild(lvlBadge);
-
-      const nameEl = document.createElement('span');
-      nameEl.className = 'dog-box-slot-name';
-      nameEl.textContent = entry.name;
-      slot.appendChild(nameEl);
-
-      slot.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openDogManageModal(entry.id, 'menu');
-      });
-
-      grid.appendChild(slot);
-    }
-  }
-
-  function retireDog(dogId: string): void {
-    initAudio();
-    const found = findDogAnywhere(dogId);
-    if (!found) return;
-    if (found.location === 'roster' && state.roster.length <= 1) return;
-    if (found.entry.isFavorite) return;
-
-    const retiredDog = found.location === 'roster'
-      ? state.roster.splice(found.index, 1)[0]
-      : state.dogBox.splice(found.index, 1)[0];
-
-    const refundPct = Math.round(RETIRE_REFUND_RATE * 100);
-    const info = getDogRetirementRefund(retiredDog);
-
-    const actualRefund = info.refund > 0 ? awardRetirementBones(info.refund) : 0;
-
-    if (found.location === 'roster') {
-      syncBreedCountsFromRoster();
-      rebuildCanvasDogsFromRoster();
-    }
-    if (activeDogManageState && activeDogManageState.dogId === retiredDog.id) {
-      closeDogManageModal();
-    }
-    sfx.thud();
-
-    const reason = info.basis === 'cost'
-      ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
-      : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
-    const msg = `${retiredDog.name} retired! You received ${actualRefund.toLocaleString()} Bones (${reason}).`;
-    if (found.location === 'box') {
-      showDogBoxNotice(msg);
-    } else {
-      showRetireNotice(msg);
-    }
-
-    updateUI();
-    renderRosterTab();
-    renderDogBoxTab();
-    saveGame();
-  }
-
-  function renderRosterTab(): void {
-    syncRosterSubtabCounts();
-    const container = document.getElementById('rosterListContainer');
-    if (!container) return;
-
-    if (container.querySelector('button:active')) {
-      return;
-    }
-
-    const canRetire = state.roster.length > 1;
-    const canSendToBox = state.roster.length > 1 && state.dogBox.length < DOG_BOX_MAX;
-    const canSwapWithBox = state.dogBox.length > 0;
-    container.innerHTML = '';
-
-    state.roster.forEach(entry => {
-      if (
-        typeof entry.bonusPayout !== 'number' ||
-        typeof entry.bonusScaling !== 'number' ||
-        typeof entry.bonusXp !== 'number' ||
-        !entry.rollGrade
-      ) {
-        const rolled = rollDogBonusStats();
-        entry.bonusPayout = rolled.bonusPayout;
-        entry.bonusScaling = rolled.bonusScaling;
-        entry.bonusXp = rolled.bonusXp;
-        entry.rollGrade = rolled.rollGrade;
-      }
-
-      const stats = getEffectiveBreedStats(entry);
-      const xpNeeded = getXpNeededForLevel(entry.level);
-      const isMaxLevel = entry.level >= MAX_DOG_LEVEL;
-      const pct = isMaxLevel ? 100 : Math.min(100, Math.max(0, (entry.xp / xpNeeded) * 100));
-      const levelBonusPct = Math.round((getDogLevelBonusMult(entry) - 1) * 100);
-      const refundPreview = getDogRetirementRefund(entry).refund;
-      const breedName = BREED_LABELS[entry.breed] || entry.breed;
-      const isFav = Boolean(entry.isFavorite);
-
-      const gradeClass = isMaxRollGrade(stats.rollGrade)
-        ? 'grade-max'
-        : stats.rollGrade === 'Prime'
-          ? 'grade-prime'
-          : stats.rollGrade === 'Sharp'
-            ? 'grade-sharp'
-            : 'grade-standard';
-
-      const activeWeather = getCurrentWeather();
-      const isWeatherMatch = hasActiveWeatherPackAura(entry.breed, activeWeather.id);
-
-      const card = document.createElement('div');
-      card.className = `roster-card${isFav ? ' is-favorite' : ''}${isWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
-
-      const mainCol = document.createElement('div');
-      mainCol.className = 'roster-main';
-
-      const topRow = document.createElement('div');
-      topRow.className = 'roster-top';
-
-      const nameInput = document.createElement('input');
-      nameInput.type = 'text';
-      nameInput.className = 'roster-name-input';
-      nameInput.value = entry.name;
-      nameInput.maxLength = 24;
-      nameInput.enterKeyHint = 'done';
-      nameInput.autocomplete = 'off';
-      nameInput.setAttribute('aria-label', `Name for ${breedName}`);
-
-      const commitName = () => {
-        const cleaned = nameInput.value.trim();
-        entry.name = cleaned || breedName;
-        nameInput.value = entry.name;
-        requestSave();
-      };
-      const recoverViewportAfterInput = () => {
-        resetPhantomScroll();
-        scheduleResize();
-        window.setTimeout(() => {
-          resetPhantomScroll();
-          resize(true);
-        }, 80);
-        window.setTimeout(() => {
-          resetPhantomScroll();
-          resize(true);
-        }, 260);
-      };
-      nameInput.addEventListener('change', commitName);
-      nameInput.addEventListener('keydown', (ev: KeyboardEvent) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          nameInput.blur();
-        }
-      });
-      nameInput.addEventListener('blur', () => {
-        commitName();
-        recoverViewportAfterInput();
-      });
-
-      topRow.appendChild(nameInput);
-
-      if (isWeatherMatch) {
-        const wBadge = document.createElement('span');
-        wBadge.className = `roster-weather-badge weather-${activeWeather.id}`;
-        wBadge.title = `Active ${activeWeather.name} Pack Aura`;
-        wBadge.innerHTML = `${uiIconHtml(activeWeather.icon)} <span>${activeWeather.name}</span>`;
-        topRow.appendChild(wBadge);
-      }
-
-      const xpBarOuter = document.createElement('div');
-      xpBarOuter.className = 'roster-xp-track';
-
-      const xpBarInner = document.createElement('div');
-      xpBarInner.className = 'roster-xp-fill';
-      xpBarInner.style.width = `${pct}%`;
-      xpBarOuter.appendChild(xpBarInner);
-
-      const metaRow = document.createElement('div');
-      metaRow.className = 'roster-meta-row';
-      metaRow.innerHTML = `
-        <span>${breedName}${entry.isShiny ? ` ${uiIconHtml('spark')}` : ''}</span>
-        <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span>Lv. <strong>${entry.level}</strong>${entry.level >= MAX_DOG_LEVEL ? ' (MAX)' : ''}</span>
-        <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <strong class="${gradeClass}">${formatRollGradeHtml(stats.rollGrade)}</strong>
-        <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span><strong>${Math.floor(entry.digsCompleted || 0).toLocaleString()}</strong> Digs</span>
-        <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span>${boneInlineHtml(`<strong>${Math.floor(entry.bonesEarned).toLocaleString()}</strong>`)}</span>
-      `;
-
-      const bonusRow = document.createElement('div');
-      bonusRow.className = 'roster-bonus-row';
-      bonusRow.innerHTML = `
-        <span>Bone Yield <strong>${stats.boneYield.toFixed(2)}x</strong> <em>(+${stats.bonusPayout.toFixed(2)})</em> <span class="lvl-bonus">(+${levelBonusPct}% Lv.)</span></span>
-        <span>Pack Growth <strong>${stats.packGrowth.toFixed(2)}x</strong> <em>(+${stats.bonusScaling.toFixed(2)})</em></span>
-        <span>XP <strong>${stats.quickLearner.toFixed(2)}x</strong> <em>(+${stats.bonusXp.toFixed(2)})</em></span>
-        ${entry.isShiny ? `<span class="lvl-bonus">Shiny ${magicInlineHtml(`<strong>+${SHINY_MAGIC_BONE_BONUS}</strong>`)}</span>` : ''}
-        <span>${isMaxLevel ? `<strong>Max Lv.</strong>` : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`}</span>
-      `;
-
-      const traitBlock = document.createElement('div');
-      traitBlock.innerHTML = formatBreedTraitHtml(entry.breed, true);
-
-      mainCol.appendChild(topRow);
-      mainCol.appendChild(xpBarOuter);
-      mainCol.appendChild(metaRow);
-      mainCol.appendChild(bonusRow);
-      if (traitBlock.firstElementChild) {
-        mainCol.appendChild(traitBlock.firstElementChild);
-      }
-      card.appendChild(mainCol);
-
-      const rightAction = document.createElement('div');
-      rightAction.className = 'roster-right-action';
-
-      const iconRow = document.createElement('div');
-      iconRow.className = 'roster-icon-row';
-
-      const favBtn = document.createElement('button');
-      favBtn.type = 'button';
-      favBtn.className = `fav-star-btn${isFav ? ' active' : ''}`;
-      favBtn.setAttribute('aria-pressed', String(isFav));
-      favBtn.setAttribute('aria-label', isFav ? `Unfavorite ${entry.name}` : `Favorite ${entry.name}`);
-      favBtn.innerHTML = uiIconHtml(isFav ? 'starFilled' : 'starOutline');
-      favBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleFavoriteDog(entry.id);
-      });
-      iconRow.appendChild(favBtn);
-
-      const rerollBtn = document.createElement('button');
-      rerollBtn.type = 'button';
-      rerollBtn.className = 'reroll-dice-btn';
-      rerollBtn.setAttribute('aria-label', `Reroll stats for ${entry.name}`);
-      rerollBtn.title = `Reroll Stats & Shiny Chance (${getRerollCost(entry)} Magic Bones)`;
-      rerollBtn.innerHTML = `<img class="reroll-dice-img" src="${getGoalIconDataUrl('dice')}" alt="" aria-hidden="true" />`;
-      rerollBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openRerollModal(entry.id);
-      });
-      iconRow.appendChild(rerollBtn);
-
-      rightAction.appendChild(iconRow);
-
-      const boxActions = document.createElement('div');
-      boxActions.className = 'roster-box-actions';
-
-      const toBoxBtn = document.createElement('button');
-      toBoxBtn.type = 'button';
-      toBoxBtn.className = 'roster-box-btn';
-      toBoxBtn.textContent = 'To Box';
-      toBoxBtn.disabled = !canSendToBox;
-      toBoxBtn.setAttribute('aria-label', `Store ${entry.name} in Dog Box`);
-      toBoxBtn.title = state.roster.length <= 1
-        ? 'Keep at least 1 pup active in the park'
-        : state.dogBox.length >= DOG_BOX_MAX
-          ? `Dog Box is full (${DOG_BOX_MAX}/${DOG_BOX_MAX})`
-          : `Move ${entry.name} to Dog Box`;
-      toBoxBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (canSendToBox) {
-          storeDogToBox(entry.id);
-        }
-      });
-      boxActions.appendChild(toBoxBtn);
-
-      const swapBtn = document.createElement('button');
-      swapBtn.type = 'button';
-      swapBtn.className = 'roster-box-btn is-swap';
-      swapBtn.textContent = 'Swap';
-      swapBtn.disabled = !canSwapWithBox;
-      swapBtn.setAttribute('aria-label', `Swap ${entry.name} with a boxed pup`);
-      swapBtn.title = canSwapWithBox
-        ? `Swap ${entry.name} with a pup in your Dog Box`
-        : 'Store a pup in the Dog Box first to swap';
-      swapBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (canSwapWithBox) {
-          openRosterSwapPicker(entry.id);
-        }
-      });
-      boxActions.appendChild(swapBtn);
-
-      rightAction.appendChild(boxActions);
-
-      if (canRetire) {
-        const retireBtn = document.createElement('button');
-        retireBtn.type = 'button';
-        retireBtn.className = 'retire-pill-btn retire-pill-two-line';
-        retireBtn.disabled = isFav;
-        if (isFav) {
-          retireBtn.setAttribute('aria-disabled', 'true');
-          retireBtn.setAttribute('aria-label', `Cannot retire ${entry.name} while favorited`);
-          retireBtn.title = 'Unfavorite pup before retiring';
-        } else {
-          retireBtn.setAttribute('aria-label', `Retire ${entry.name}`);
-          retireBtn.title = '';
-        }
-        retireBtn.innerHTML = `
-          <span class="retire-line-top">Retire</span>
-          <span class="retire-line-sub">${boneInlineHtml(`+${refundPreview.toLocaleString()}`)}</span>
-        `;
-        retireBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!isFav) {
-            openRetireConfirm(entry.id);
-          }
-        });
-        rightAction.appendChild(retireBtn);
-      }
-
-      card.appendChild(rightAction);
-      container.appendChild(card);
-    });
-  }
+  const {
+    syncRosterSubtabCounts,
+    closeRerollModal,
+    closeRetireConfirmModal,
+    clearPendingDialogs,
+    refreshOpenRerollModal,
+    hideRetireNotice,
+    hideDogBoxNotice,
+    showDogBoxNotice,
+    spawnEntryOnCanvas,
+    closeDogManageModal,
+    renderDogManageModal,
+    hasActiveDogManageModal,
+    renderDogBoxTab,
+    renderRosterTab
+  } = rosterManager;
 
   const DECOR_LABELS: Record<DecorType, string> = {
     flowers: 'Flower Patch',
     mushrooms: 'Glowing Mushrooms',
     hydrant: 'Fire Hydrant',
     tree: 'Park Tree',
+    pineTree: 'Pine Tree',
     lamp: 'Lamp Post',
     campfire: 'Cozy Campfire',
     windmill: 'Park Windmill',
@@ -7725,18 +4392,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   });
 
-  // Decor Sub-Tab Switcher (Park Decor | Ground Tiles)
-  document.querySelectorAll<HTMLButtonElement>('.decor-subtab-btn').forEach(btn => {
+  // Decor Sub-Tab Switcher (Park Decor | Ground Tiles) — scoped strictly to #tab-decor so Roster subtabs are never affected
+  const decorSubtabBtns = document.querySelectorAll<HTMLButtonElement>('#tab-decor [data-decor-subtab]');
+  const decorSubtabPanels = document.querySelectorAll<HTMLElement>('#tab-decor .decor-subtab-panel');
+  decorSubtabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       initAudio();
       const targetId = btn.dataset.decorSubtab;
       if (!targetId) return;
-      document.querySelectorAll<HTMLButtonElement>('.decor-subtab-btn').forEach(b => {
+      decorSubtabBtns.forEach(b => {
         const isActive = b === btn;
         b.classList.toggle('active', isActive);
         b.setAttribute('aria-selected', isActive ? 'true' : 'false');
       });
-      document.querySelectorAll<HTMLElement>('.decor-subtab-panel').forEach(panel => {
+      decorSubtabPanels.forEach(panel => {
         panel.classList.toggle('active', panel.id === targetId);
       });
     });
@@ -8000,6 +4669,51 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     } else {
       sfx.collect();
       addFloatingText(housePos.x, housePos.y - 44 * scale, 'Christmas Lights Off', '#cbd5e1');
+    }
+    updateUI();
+    saveGame();
+  });
+
+  document.getElementById('btnPineTreeLights')?.addEventListener('click', () => {
+    initAudio();
+    if (!state.doghouseChristmasLightsUnlocked) return;
+    state.pineTreeChristmasLightsOn = !state.pineTreeChristmasLightsOn;
+    const placedPines = state.placedDecorations.filter(d => d.type === 'pineTree');
+    const scale = getScale();
+
+    if (state.pineTreeChristmasLightsOn) {
+      sfx.gather();
+      const lightColors = ['#ff5252', '#ffd93d', '#2ecc71', '#48dbfb'];
+      if (placedPines.length > 0) {
+        const firstPos = getCenteredTilePos(placedPines[0].gx, placedPines[0].gy);
+        addFloatingText(firstPos.x, firstPos.y - 48 * scale, 'Pine Lights On!', '#ffeaa7');
+        placedPines.forEach(pine => {
+          const pPos = getCenteredTilePos(pine.gx, pine.gy);
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.3;
+            const spd = 16 + Math.random() * 22;
+            particles.push({
+              x: pPos.x + (Math.random() - 0.5) * 18 * scale,
+              y: pPos.y - (18 + Math.random() * 26) * scale,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 16,
+              life: 0.65 + Math.random() * 0.25,
+              maxLife: 0.9,
+              color: lightColors[i % lightColors.length],
+              size: 2.6
+            });
+          }
+        });
+      } else {
+        const centerPos = gridToScreen(getGridSize() * 0.5, getGridSize() * 0.5);
+        addFloatingText(centerPos.x, centerPos.y - 30 * scale, 'Pine Lights On!', '#ffeaa7');
+      }
+    } else {
+      sfx.collect();
+      if (placedPines.length > 0) {
+        const firstPos = getCenteredTilePos(placedPines[0].gx, placedPines[0].gy);
+        addFloatingText(firstPos.x, firstPos.y - 48 * scale, 'Pine Lights Off', '#cbd5e1');
+      }
     }
     updateUI();
     saveGame();
@@ -8825,7 +5539,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     refreshGoalBadges();
     saveGameAt(Date.now());
     if (openGuideAfter) {
-      pendingParkArrivalBanner = true;
+      markPendingArrivalBanner();
       openHelpModal();
     } else {
       scheduleParkArrivalBanner(360);
@@ -8986,19 +5700,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function performReset(startingBones = 0, startingMagicBones = 0, showIntroOnReset = false): void {
     initAudio();
     localStorage.removeItem('pupperpark_save');
-    pendingRetireDogId = null;
-    pendingRerollDogId = null;
+    clearPendingDialogs();
     closeDogManageModal();
-    queuedAwayProgress = null;
-    activeOfflineModalSummary = null;
     cameraAngle = 0;
     cameraVelocity = 0;
     userZoom = 1;
     const starterShinyRoll = showIntroOnReset ? { isShiny: false, shinyColor: null } : rollStarterShiny();
     const resetNow = Date.now();
-    hasSettledInitialReturn = true;
-    loadedFromExistingSave = true;
-    lastReturnHandledAt = resetNow;
+    resetSessionTracking(resetNow, true);
     const clampedBones = Math.max(0, Math.min(MAX_BONES, Math.floor(startingBones)));
     const clampedMagic = Math.max(0, Math.floor(startingMagicBones));
 
@@ -9032,6 +5741,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       manorColor: 'classic',
       doghouseChristmasLightsUnlocked: false,
       doghouseChristmasLightsOn: false,
+      pineTreeChristmasLightsOn: false,
       manorOfferingsDateKey: getLocalDateKey(resetNow),
       manorOfferingsUsed: 0,
       isPaintingTiles: false,
@@ -9153,8 +5863,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     hideRetireNotice();
 
     if (resetConfirmModal) resetConfirmModal.style.display = 'none';
-    if (retireConfirmModal) retireConfirmModal.style.display = 'none';
-    if (rerollModal) rerollModal.style.display = 'none';
+    clearPendingDialogs();
     const prestigeModalEl = document.getElementById('prestigeModal');
     if (prestigeModalEl) prestigeModalEl.style.display = 'none';
     const perkModalEl = document.getElementById('perkModal');
@@ -9189,143 +5898,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
   }
 
-  function closePrestigeModal(): void {
-    const modal = document.getElementById('prestigeModal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  function renderPrestigeLegacyList(container: HTMLElement | null, milestones: PrestigeLegacyMilestone[]): void {
-    if (!container) return;
-    const sig = milestones.map(m => `${m.id}:${m.completed ? 1 : 0}:${m.progressLabel}`).join('|');
-    if (container.dataset.legacySig === sig) return;
-    container.dataset.legacySig = sig;
-    container.replaceChildren();
-    milestones.forEach(m => {
-      const row = document.createElement('div');
-      row.className = m.completed ? 'prestige-legacy-row is-done' : 'prestige-legacy-row';
-      const labelSpan = document.createElement('span');
-      labelSpan.className = 'prestige-legacy-label';
-      labelSpan.textContent = m.label;
-      const progressEl = document.createElement('strong');
-      progressEl.className = 'prestige-legacy-progress';
-      progressEl.textContent = m.progressLabel;
-      row.append(labelSpan, progressEl);
-      container.appendChild(row);
-    });
-  }
-
-  function renderPrestigeModal(): void {
-    const preview = getPrestigePreview(state);
-    const titleEl = document.getElementById('prestigeModalTitle');
-    if (titleEl) titleEl.textContent = `Prestige to Rank ★ ${preview.nextLevel}`;
-
-    const basePct = Math.round(preview.runBonus.baseBonus * 100);
-    const legacyPct = Math.round(preview.runBonus.legacyBonus * 100);
-    const totalPct = Math.round(preview.runBonus.totalRunBonus * 100);
-
-    const setEl = (id: string, text: string) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
-    setEl(
-      'prestigeModalSub',
-      `Locking in +${totalPct}% permanent Star Park bonus (+${basePct}% base + ${legacyPct}% Park Legacy).`
-    );
-    setEl('prestigeNowBones', `${preview.currentBonuses.boneMult.toFixed(2)}×`);
-    setEl('prestigeNextBones', `${preview.nextBonuses.boneMult.toFixed(2)}×`);
-    setEl('prestigeNowMagic', `${preview.currentBonuses.magicMult.toFixed(2)}×`);
-    setEl('prestigeNextMagic', `${preview.nextBonuses.magicMult.toFixed(2)}×`);
-    setEl('prestigeNowCap', formatCompactBoneCap(preview.currentBonuses.boneCap));
-    setEl('prestigeNextCap', formatCompactBoneCap(preview.nextBonuses.boneCap));
-    const curShinyMaxed = preview.currentBonuses.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6;
-    const nextShinyMaxed = preview.nextBonuses.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6;
-    setEl('prestigeNowShiny', curShinyMaxed ? `${preview.currentBonuses.shinyBoost.toFixed(2)}× (MAX)` : `${preview.currentBonuses.shinyBoost.toFixed(2)}×`);
-    setEl('prestigeNextShiny', nextShinyMaxed ? `${preview.nextBonuses.shinyBoost.toFixed(2)}× (MAX)` : `${preview.nextBonuses.shinyBoost.toFixed(2)}×`);
-    setEl(
-      'prestigeModalLegacySummary',
-      `${preview.runBonus.completedCount} / ${preview.runBonus.totalCount} (+${legacyPct}%)`
-    );
-    renderPrestigeLegacyList(
-      document.getElementById('prestigeModalLegacyList'),
-      preview.runBonus.milestones
-    );
-    setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel} (+${totalPct}%)`);
-
-    const shinyHeading = document.getElementById('prestigeShinyHeading');
-    const shinyList = document.getElementById('prestigeShinyList');
-    if (shinyHeading) {
-      shinyHeading.textContent = preview.shinyDogsToKeep.length > 0
-        ? `Shiny Dogs Carrying Over at Level 1 (${preview.shinyDogsToKeep.length})`
-        : 'Starting Pack for Next Prestige';
-    }
-    if (shinyList) {
-      shinyList.replaceChildren();
-      if (preview.shinyDogsToKeep.length > 0) {
-        preview.shinyDogsToKeep.forEach(dog => {
-          const breedLabel = BREED_BY_KEY[dog.breed]?.name || dog.breed;
-          const row = document.createElement('div');
-          row.className = 'prestige-shiny-item';
-          const nameSpan = document.createElement('span');
-          nameSpan.textContent = `★ ${dog.name} (${breedLabel})`;
-          const metaSpan = document.createElement('span');
-          metaSpan.className = 'prestige-shiny-meta';
-          metaSpan.textContent = 'Level 1 · Kept';
-          row.append(nameSpan, metaSpan);
-          shinyList.appendChild(row);
-        });
-      } else {
-        const row = document.createElement('div');
-        row.className = 'prestige-shiny-item';
-        const span = document.createElement('span');
-        span.textContent = 'No Shiny Dogs in pack yet — you will start fresh with Level 1 Biscuit (Australian Shepherd).';
-        row.appendChild(span);
-        shinyList.appendChild(row);
-      }
-    }
-
-    const confirmBtn = document.getElementById('btnConfirmPrestige') as HTMLButtonElement | null;
-    if (confirmBtn) {
-      confirmBtn.disabled = !preview.eligibility.canPrestige;
-    }
-  }
-
-  function openPrestigeModal(): void {
-    initAudio();
-    if (!canPrestigePark(state).canPrestige) {
-      sfx.thud();
-      return;
-    }
-    renderPrestigeModal();
-    const modal = document.getElementById('prestigeModal');
-    if (modal) modal.style.display = 'flex';
-  }
-
-  function executeParkPrestige(): void {
-    initAudio();
-    if (!canPrestigePark(state).canPrestige) {
-      sfx.thud();
-      return;
-    }
-    const now = Date.now();
-    cancelDecorPlacement();
-    stopTilePaintMode();
-    stopSingleClearMode();
-    closePrestigeModal();
-    closeManorOfferingModal();
-    closeDogManageModal();
-    closeTreasureInspector();
-    stopDraftTreasureAnimations();
-
-    pendingRetireDogId = null;
-    pendingRerollDogId = null;
-    queuedAwayProgress = null;
-    activeOfflineModalSummary = null;
-    cameraAngle = 0;
-    cameraVelocity = 0;
-    userZoom = 1;
-    lastReturnHandledAt = now;
-
-    const buildDefaultCostsMap = (): Record<string, number> => {
+  const treasuresAndPrestige = createTreasuresAndPrestigeUI({
+    getState: () => state,
+    getViewport: () => ({ w: viewportW, h: viewportH }),
+    particles,
+    sfx,
+    baseDigPower: BASE_DIG_POWER,
+    baseSpeedMultiplier: BASE_SPEED_MULTIPLIER,
+    baseIdleMultiplier: BASE_IDLE_MULTIPLIER,
+    baseMagicChance: BASE_MAGIC_CHANCE,
+    buildDefaultCostsMap: () => {
       const costs: Record<string, number> = {};
       Object.keys(BREED_CONFIG).forEach(b => {
         costs[b] = BREED_CONFIG[b].cost;
@@ -9337,270 +5919,70 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         costs[tr] = TREAT_CONFIG[tr].baseCost;
       });
       return costs;
-    };
-
-    state = buildPrestigedState<GameState, RosterEntry>({
-      nowMs: now,
-      todayDateKey: getLocalDateKey(now),
-      baseDigPower: BASE_DIG_POWER,
-      baseSpeedMultiplier: BASE_SPEED_MULTIPLIER,
-      baseIdleMultiplier: BASE_IDLE_MULTIPLIER,
-      baseMagicChance: BASE_MAGIC_CHANCE,
-      baseHappinessFloor: HAPPINESS_BASE_FLOOR,
-      createStarterPup: () => {
-        const starterShinyRoll = rollStarterShiny();
-        return createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit');
-      },
-      createEmptyDecorInventory: () => createEmptyDecorInventory(),
-      createInitialDogCounts: () => createInitialDogCounts(),
-      createDefaultStarterProps: () => createDefaultStarterProps(),
-      createDefaultCosts: buildDefaultCostsMap,
-      rebuildNamePool: usedNames => buildShuffledNamePool(usedNames),
-      prevState: state
-    });
-
-    rebuildTileDetails();
-    syncBreedCountsFromRoster();
-    rebuildCanvasDogsFromRoster();
-    resize(true);
-    droppedBones.length = 0;
-    worldTreats.length = 0;
-    particles.length = 0;
-    barkPopups.length = 0;
-    floatingTexts.length = 0;
-    tileRipples.length = 0;
-
-    closeMenu();
-    sfx.shiny();
-    for (let i = 0; i < 32; i++) {
-      const ang = (Math.PI * 2 * i) / 32 + Math.random() * 0.15;
-      const spd = 48 + Math.random() * 95;
-      particles.push({
-        x: viewportW * 0.5,
-        y: viewportH * 0.44,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 30,
-        life: 0.9 + Math.random() * 0.45,
-        maxLife: 1.35,
-        color: i % 3 === 0 ? '#ffeaa7' : (i % 3 === 1 ? '#fdcb6e' : '#55efc4'),
-        size: 3.2 + Math.random() * 2.4
-      });
-    }
-    addFloatingText(
-      viewportW * 0.5,
-      viewportH * 0.36,
-      `Park Prestiged! ★ ${state.prestigeLevel}`,
-      '#ffeaa7',
-      'center'
-    );
-    addFloatingText(
-      viewportW * 0.5,
-      viewportH * 0.42,
-      `Star Park Active! (${getPrestigeBoneMult(getCurrentPrestigeBonus()).toFixed(2)}×)`,
-      '#55efc4',
-      'center'
-    );
-
-    updateUI();
-    renderRosterTab();
-    saveGameAt(now);
-  }
-
-  document.getElementById('btnOpenPrestigeModal')?.addEventListener('click', openPrestigeModal);
-  document.getElementById('btnClosePrestigeModal')?.addEventListener('click', () => {
-    initAudio();
-    closePrestigeModal();
-  });
-  document.getElementById('btnCancelPrestige')?.addEventListener('click', () => {
-    initAudio();
-    closePrestigeModal();
-  });
-  document.getElementById('btnConfirmPrestige')?.addEventListener('click', executeParkPrestige);
-  document.getElementById('prestigeModal')?.addEventListener('click', e => {
-    if (e.target === e.currentTarget) {
-      closePrestigeModal();
-    }
+    },
+    applyPrestigedState: (nextState, now) => {
+      clearPendingDialogs();
+      resetSessionTracking(now, false);
+      cameraAngle = 0;
+      cameraVelocity = 0;
+      userZoom = 1;
+      state = nextState;
+      rebuildTileDetails();
+      syncBreedCountsFromRoster();
+      rebuildCanvasDogsFromRoster();
+      resize(true);
+      droppedBones.length = 0;
+      worldTreats.length = 0;
+      particles.length = 0;
+      barkPopups.length = 0;
+      floatingTexts.length = 0;
+      tileRipples.length = 0;
+    },
+    initAudio,
+    bindReliableCloseButton,
+    formatCompactBoneCap,
+    formatTraitPct,
+    getCurrentBoneCap,
+    getCurrentPrestigeBonus,
+    getCurrentWeather,
+    getActiveTreatTypeCount: () => getActiveTreatTypeCount(),
+    getPackHappinessCap,
+    getPackHappinessInfo,
+    getTotalOfflineRate,
+    getPerkMultipliers,
+    getWaterBowlPos,
+    gridToScreen: (gx, gy) => gridToScreen(gx, gy),
+    getScale,
+    isModalCurrentlyOpen,
+    createInitialDogCounts,
+    createRosterEntry,
+    rollStarterShiny,
+    buildShuffledNamePool,
+    addMagicBones,
+    addFloatingText,
+    cancelDecorPlacement,
+    stopTilePaintMode,
+    stopSingleClearMode,
+    closeManorOfferingModal,
+    closeDogManageModal,
+    closeMenu,
+    renderRosterTab,
+    flushQueuedAwayProgressIfReady,
+    updateUI,
+    saveGame,
+    saveGameAt
   });
 
-  function formatReportVal(val: number, unit: 'pct' | 'flat' | 'decay' | 'lucky'): string {
-    if (unit === 'flat') return `+${Math.round(val)}`;
-    if (unit === 'decay') return `-${formatTraitPct(val)}%`;
-    if (unit === 'lucky') return `${formatTraitPct(val)}%`;
-    return `+${formatTraitPct(val)}%`;
-  }
-
-  function renderPackAuraReportModal(): void {
-    const subEl = document.getElementById('packAuraModalSub');
-    const bodyEl = document.getElementById('packAuraModalBody');
-    if (!bodyEl) return;
-
-    const weather = getCurrentWeather();
-    const moodInfo = getPackHappinessInfo();
-    const isMaxHappiness = getPackHappinessCap() >= 100 && moodInfo.roundedPct >= 100;
-    const anyTreatActive = getActiveTreatTypeCount() > 0;
-    const currentOfflineRate = getTotalOfflineRate();
-    const ctx: PackAuraContext = {
-      weatherId: weather.id,
-      anyTreatActive,
-      moodTier: moodInfo.tier,
-      isMaxHappiness,
-      currentOfflineRate
-    };
-    const report = buildPackSynergyReport(state.roster || [], ctx);
-
-    if (subEl) {
-      const moodLabel = isMaxHappiness ? '100% Max Happiness' : `${moodInfo.name} (${moodInfo.roundedPct}%)`;
-      const treatLabel = anyTreatActive ? 'Treats Active' : 'No Treats';
-      subEl.textContent = `${state.roster.length} Pup${state.roster.length === 1 ? '' : 's'} • ${formatWeatherLabel(weather.id)} • ${moodLabel} • ${treatLabel}`;
-    }
-
-    const gradeClass =
-      report.grade.startsWith('S')
-        ? 'grade-s'
-        : report.grade.startsWith('A')
-          ? 'grade-a'
-          : report.grade.startsWith('B')
-            ? 'grade-b'
-            : 'grade-c';
-
-    const capSummaryText =
-      report.overcapCount > 0
-        ? `${report.overcapCount} stat${report.overcapCount === 1 ? '' : 's'} over cap (+${report.totalOvercapPctPoints}% wasted)`
-        : 'Zero wasted overcap';
-
-    const pillarHtml = (label: string, score: number) => `
-      <div class="pack-pillar-card">
-        <div class="pack-pillar-row"><span>${label}</span><strong>${score}</strong></div>
-        <div class="pack-pillar-track"><div class="pack-pillar-fill" style="width:${Math.max(4, Math.min(100, score))}%;"></div></div>
-      </div>
-    `;
-
-    const capCardsHtml = report.rows.length > 0
-      ? report.rows
-          .map(row => {
-            const isOver = row.overcapValue > 0.005;
-            const fillPct = row.cap && row.cap > 0 ? Math.min(100, Math.round((row.activeValue / row.cap) * 100)) : 100;
-            const activeStr = formatReportVal(row.activeValue, row.unit);
-            const capStr = row.cap !== null ? formatReportVal(row.cap, row.unit) : 'No Cap';
-            const contribStr = row.contributors
-              .map(c => {
-                const vStr = formatReportVal(c.totalValue, row.unit);
-                const cond = c.conditionLabel ? ` [${c.conditionLabel}]` : '';
-                return `${c.count}× ${c.breedName} (${vStr}${cond})`;
-              })
-              .join(' · ');
-            const overWarnHtml = isOver
-              ? `<div class="pack-cap-warn">Over cap by +${formatTraitPct(row.overcapValue)}% (${formatReportVal(row.rawValue, row.unit)} stacked)</div>`
-              : '';
-            const cardCls = isOver ? 'is-overcap' : row.atCap ? 'is-capped' : '';
-            const extraHtml = row.extraLabel ? `<span class="pack-cap-extra">(${row.extraLabel})</span>` : '';
-            return `
-              <div class="pack-cap-card ${cardCls}">
-                <div class="pack-cap-row-top">
-                  <span class="pack-cap-name">${row.label}${extraHtml}</span>
-                  <span class="pack-cap-nums">${activeStr} / ${capStr}${row.atCap ? ' MAX' : ''}</span>
-                </div>
-                <div class="pack-cap-bar-track"><div class="pack-cap-bar-fill" style="width:${fillPct}%;"></div></div>
-                <div class="pack-cap-contribs">${contribStr}</div>
-                ${overWarnHtml}
-              </div>
-            `;
-          })
-          .join('')
-      : '<div class="pack-aura-empty">No Pack Auras active yet — recruit pups with Pack Aura traits to build team synergies!</div>';
-
-    const condCardsHtml = report.conditionals.length > 0
-      ? `
-        <div class="pack-report-section">
-          <div class="pack-report-section-title">Conditional Auras (Weather, Treats &amp; Mood)</div>
-          <div class="pack-cond-list">
-            ${report.conditionals
-              .map(c => `
-                <div class="pack-cond-card ${c.isActive ? 'is-active' : ''}">
-                  <div class="pack-cond-top">
-                    <span class="pack-cond-breed">${c.count}× ${c.breedName}</span>
-                    <span class="pack-cond-state ${c.isActive ? 'is-active' : 'is-standby'}">${c.isActive ? 'Active Now' : 'Standby'}</span>
-                  </div>
-                  <div class="pack-cond-detail"><strong>${c.triggerLabel}:</strong> ${c.effectLabel}</div>
-                  ${c.note ? `<div class="pack-cond-note">${c.note}</div>` : ''}
-                </div>
-              `)
-              .join('')}
-          </div>
-        </div>
-      `
-      : '';
-
-    const tipsHtml = report.tips.length > 0
-      ? `
-        <div class="pack-report-section">
-          <div class="pack-report-section-title">Pack Optimization Notes</div>
-          <div class="pack-tips-list">
-            ${report.tips.map(tip => `<div class="pack-tip-item">${tip}</div>`).join('')}
-          </div>
-        </div>
-      `
-      : '';
-
-    const html = `
-      <div class="pack-report-hero">
-        <div class="pack-grade-badge ${gradeClass}">
-          <span class="pack-grade-letter">${report.grade}</span>
-          <span class="pack-grade-score">${report.totalScore}/100</span>
-        </div>
-        <div class="pack-hero-meta">
-          <div class="pack-hero-top">
-            <span class="pack-hero-archetype">${report.archetype}</span>
-            <span class="pack-hero-status ${report.overcapCount > 0 ? 'is-warn' : ''}">${capSummaryText}</span>
-          </div>
-          <div class="pack-pillars-grid">
-            ${pillarHtml('Coverage', report.pillars.coverage)}
-            ${pillarHtml('Efficiency', report.pillars.efficiency)}
-            ${pillarHtml('Synergy', report.pillars.synergy)}
-            ${pillarHtml('Pack Power', report.pillars.power)}
-          </div>
-        </div>
-      </div>
-
-      <div class="pack-report-section">
-        <div class="pack-report-section-title">Active Stacking Auras &amp; Caps</div>
-        <div class="pack-cap-list">${capCardsHtml}</div>
-      </div>
-
-      ${condCardsHtml}
-      ${tipsHtml}
-    `;
-
-    setHtmlIfChanged(bodyEl, html);
-  }
-
-  function openPackAuraModal(): void {
-    const modal = document.getElementById('packAuraModal');
-    if (!modal) return;
-    initAudio();
-    renderPackAuraReportModal();
-    modal.style.display = 'flex';
-  }
-
-  function closePackAuraModal(): void {
-    const modal = document.getElementById('packAuraModal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  document.getElementById('btnPackAuraInfo')?.addEventListener('click', openPackAuraModal);
-  document.getElementById('btnClosePackAuraModal')?.addEventListener('click', () => {
-    initAudio();
-    closePackAuraModal();
-  });
-  document.getElementById('btnDonePackAuraModal')?.addEventListener('click', () => {
-    initAudio();
-    closePackAuraModal();
-  });
-  document.getElementById('packAuraModal')?.addEventListener('click', e => {
-    if (e.target === e.currentTarget) {
-      closePackAuraModal();
-    }
-  });
+  const {
+    closePrestigeModal,
+    renderPrestigeLegacyList,
+    renderPackAuraReportModal,
+    closePackAuraModal,
+    stopDraftTreasureAnimations,
+    triggerPerkDraft,
+    closeTreasureInspector,
+    renderTreasuresTab
+  } = treasuresAndPrestige;
 
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
     performReset(0, 0, true);
@@ -9635,140 +6017,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (devTestStatusEl) devTestStatusEl.style.display = 'none';
       }, 3000);
     }
-  });
-
-  const saveBackupStatusEl = document.getElementById('saveBackupStatus');
-  let saveBackupStatusTimer: number | null = null;
-  function showSaveBackupStatus(message: string, isError = false): void {
-    if (!saveBackupStatusEl) return;
-    saveBackupStatusEl.textContent = message;
-    saveBackupStatusEl.classList.toggle('is-error', isError);
-    saveBackupStatusEl.style.display = 'block';
-    if (saveBackupStatusTimer !== null) {
-      window.clearTimeout(saveBackupStatusTimer);
-    }
-    saveBackupStatusTimer = window.setTimeout(() => {
-      saveBackupStatusEl.style.display = 'none';
-      saveBackupStatusTimer = null;
-    }, 6500);
-  }
-
-  function exportSaveToFile(): void {
-    initAudio();
-    const exportNow = Date.now();
-    saveGameAt(exportNow);
-    const payload = {
-      app: 'PupperPark',
-      formatVersion: 1,
-      exportedAt: exportNow,
-      save: state
-    };
-    try {
-      const json = JSON.stringify(payload, null, 2);
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `pupperpark-save-${getLocalDateKey(exportNow)}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      sfx.collect();
-      showSaveBackupStatus(`Save exported! (${state.roster.length} pups, ${Math.floor(state.bones).toLocaleString()} Bones)`);
-    } catch {
-      sfx.thud();
-      showSaveBackupStatus('Could not export save file on this device.', true);
-    }
-  }
-
-  function importSaveFromJsonText(rawText: string): void {
-    let parsedRoot: unknown;
-    try {
-      parsedRoot = JSON.parse(rawText);
-    } catch {
-      sfx.thud();
-      showSaveBackupStatus('Invalid file — please choose a valid PupperPark .json backup.', true);
-      return;
-    }
-
-    if (!parsedRoot || typeof parsedRoot !== 'object' || Array.isArray(parsedRoot)) {
-      sfx.thud();
-      showSaveBackupStatus('Invalid save structure — file is not a PupperPark backup.', true);
-      return;
-    }
-
-    const rootObj = parsedRoot as Record<string, unknown>;
-    const candidate = (rootObj.app === 'PupperPark' && rootObj.save && typeof rootObj.save === 'object' && !Array.isArray(rootObj.save))
-      ? rootObj.save as Record<string, unknown>
-      : rootObj;
-
-    const looksValid =
-      Array.isArray(candidate.roster) ||
-      typeof candidate.bones === 'number' ||
-      typeof candidate.magicBones === 'number' ||
-      Array.isArray(candidate.perks);
-
-    if (!looksValid) {
-      sfx.thud();
-      showSaveBackupStatus('This JSON file does not look like a PupperPark save backup.', true);
-      return;
-    }
-
-    const importNow = Date.now();
-    const sanitizedImport: Record<string, unknown> = {
-      ...candidate,
-      lastSaveTime: importNow,
-      isDraftingPerk: false,
-      isPlacingDecor: false,
-      isMovingParkSign: false,
-      activeDecorType: null,
-      isClearingDecor: false,
-      isPaintingTiles: false
-    };
-
-    try {
-      // Reset live state cleanly first so no fields from the previous park leak into the import
-      performReset(0, 0);
-      localStorage.setItem('pupperpark_save', JSON.stringify(sanitizedImport));
-      loadGame();
-      invalidateNavCache();
-      renderDogsShop();
-      renderRosterTab();
-      renderTreasuresTab();
-      renderGoalsTab();
-      updateUI();
-      saveGameAt(importNow);
-      sfx.shiny();
-      showSaveBackupStatus(
-        `Save imported! Restored ${state.roster.length} pups, ${Math.floor(state.bones).toLocaleString()} Bones & ${Math.floor(state.magicBones).toLocaleString()} Magic.`
-      );
-    } catch {
-      sfx.thud();
-      showSaveBackupStatus('Failed to load imported save file.', true);
-    }
-  }
-
-  document.getElementById('btnExportSave')?.addEventListener('click', exportSaveToFile);
-  const importSaveInput = document.getElementById('importSaveInput') as HTMLInputElement | null;
-  document.getElementById('btnImportSave')?.addEventListener('click', () => {
-    initAudio();
-    if (!importSaveInput) return;
-    importSaveInput.value = '';
-    importSaveInput.click();
-  });
-  importSaveInput?.addEventListener('change', () => {
-    const file = importSaveInput.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      importSaveFromJsonText(typeof reader.result === 'string' ? reader.result : '');
-    };
-    reader.onerror = () => {
-      sfx.thud();
-      showSaveBackupStatus('Could not read the selected save file.', true);
-    };
-    reader.readAsText(file);
   });
 
   let orientationRecoveryTimers: number[] = [];
@@ -10982,7 +7230,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     getDogPetHappinessCooldownMs,
     getEffectiveBreedStats,
     getActiveXpBoostMult,
-    getActiveTreatTypeCount,
+    getActiveTreatTypeCount: () => getActiveTreatTypeCount(),
     getActiveBaconPaceMult,
     getActiveCupMult,
     grantDogXp,
@@ -10999,7 +7247,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     recordDailyProgress,
     recordWeeklyParkCare,
     triggerPerkDraft,
-    refreshGoalBadges,
+    refreshGoalBadges: () => refreshGoalBadges(),
     requestSave,
     updateUI
   });
@@ -11028,169 +7276,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     requestSave,
     updateUI
   });
-
-  let draftArtStops: Array<() => void> = [];
-
-  function stopDraftTreasureAnimations(): void {
-    for (const stop of draftArtStops) {
-      stop();
-    }
-    draftArtStops = [];
-  }
-
-  function triggerPerkDraft(): void {
-    state.isDraftingPerk = true;
-    sfx.treasure();
-    const modal = document.getElementById('perkModal');
-    const subtitleEl = document.getElementById('perkModalSubtitle');
-    const choicesContainer = document.getElementById('perkChoices');
-    if (!modal || !choicesContainer) return;
-
-    stopDraftTreasureAnimations();
-    choicesContainer.innerHTML = '';
-
-    const counts = getTreasureCounts(state.perks);
-    const options = rollWeightedTreasureOptions(state.perks, 3);
-
-    if (options.length === 0) {
-      if (subtitleEl) {
-        subtitleEl.textContent = 'Every relic in your gallery has reached Rank V (MAX)!';
-      }
-      const jackpotCard = document.createElement('div');
-      const scaledJackpotMagic = scaleMagicReward(MAXED_TREASURE_JACKPOT_MAGIC, getCurrentPrestigeBonus());
-      jackpotCard.className = 'perk-jackpot-card';
-      jackpotCard.innerHTML = `
-        <h3>Master Collector Jackpot</h3>
-        <p>Your pack unearthed a golden vault chest overflowing with <strong>${magicInlineHtml(`+${scaledJackpotMagic.toLocaleString()}`)} Magic Bones</strong>!</p>
-      `;
-      const claimBtn = document.createElement('button');
-      claimBtn.type = 'button';
-      claimBtn.className = 'action-btn';
-      claimBtn.style.cssText = 'width: 100%; max-width: 240px; padding: 11px;';
-      claimBtn.innerHTML = `<span class="pp-inline-pair"><span>Claim +${scaledJackpotMagic.toLocaleString()}</span>${uiIconHtml('magicBone')}</span>`;
-      claimBtn.addEventListener('click', () => {
-        stopDraftTreasureAnimations();
-        addMagicBones(scaledJackpotMagic, false);
-        state.isDraftingPerk = false;
-        modal.style.display = 'none';
-        sfx.shiny();
-        addFloatingText(viewportW / 2, viewportH * 0.34, `+${scaledJackpotMagic.toLocaleString()} Vault Jackpot!`, '#ffeaa7', 'center', 'magic');
-        updateUI();
-        saveGame();
-        flushQueuedAwayProgressIfReady();
-      });
-      jackpotCard.appendChild(claimBtn);
-      choicesContainer.appendChild(jackpotCard);
-      modal.style.display = 'flex';
-      return;
-    }
-
-    if (subtitleEl) {
-      subtitleEl.textContent = options.length === 1
-        ? 'Your pack uncovered the final relic needed to finish your collection!'
-        : `Your pack uncovered a buried chest! Choose 1 of ${options.length} relics to claim:`;
-    }
-
-    options.forEach(relic => {
-      const meta = RARITY_META[relic.rarity];
-      const setDef = getTreasureSetById(relic.setId);
-      const currentRank = getRelicRank(counts, relic.id);
-      const nextRank = Math.min(MAX_RELIC_RANK, currentRank + 1);
-      const setProg = getSetProgress(counts, relic.setId);
-      const willCompleteSet = currentRank === 0 && setProg.owned === setProg.total - 1;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `perk-choice-btn ${meta.cssClass}`;
-
-      const artWrap = document.createElement('div');
-      artWrap.className = 'perk-choice-art-wrap';
-      const artCanvas = document.createElement('canvas');
-      artCanvas.className = 'perk-choice-img';
-      artCanvas.setAttribute('role', 'img');
-      artCanvas.setAttribute('aria-label', relic.name);
-      artWrap.appendChild(artCanvas);
-
-      const content = document.createElement('div');
-      content.className = 'perk-choice-content';
-
-      const stateText = currentRank <= 0
-        ? 'New Discovery | Rank I'
-        : `Rank ${getRankRoman(currentRank)} → Rank ${getRankRoman(nextRank)}${nextRank >= MAX_RELIC_RANK ? ' (MAX)' : ''}`;
-      const statsPreview = formatRelicUpgradePreview(relic, currentRank);
-
-      content.innerHTML = `
-        <div class="perk-choice-name">${relic.name}</div>
-        <div class="perk-choice-meta"><span style="color: ${meta.color};">${relic.rarity}</span> | ${setDef ? setDef.shortName : ''}</div>
-        <div class="perk-choice-state${currentRank > 0 ? ' is-upgrade' : ''}">${stateText}</div>
-        <div class="perk-choice-stats">${statsPreview}</div>
-        ${willCompleteSet && setDef ? `<div class="perk-choice-set-hint">Completes ${setDef.name} Set!</div>` : ''}
-      `;
-
-      btn.appendChild(artWrap);
-      btn.appendChild(content);
-
-      btn.addEventListener('click', () => {
-        stopDraftTreasureAnimations();
-        const beforeCounts = getTreasureCounts(state.perks);
-        const wasSetComplete = isSetCompleted(beforeCounts, relic.setId);
-        const isFirstDiamondBowl = relic.id === 'bp_6' && getRelicRank(beforeCounts, 'bp_6') === 0;
-        state.perks.push(createSavedPerkRecord(relic, nextRank));
-        const afterCounts = getTreasureCounts(state.perks);
-        const nowSetComplete = !wasSetComplete && isSetCompleted(afterCounts, relic.setId);
-
-        state.isDraftingPerk = false;
-        modal.style.display = 'none';
-
-        if (isFirstDiamondBowl) {
-          const curBowlPos = getWaterBowlPos();
-          const bowlPos = gridToScreen(curBowlPos.gx, curBowlPos.gy);
-          particles.push({
-            x: bowlPos.x,
-            y: bowlPos.y - 4 * getScale(),
-            vx: 0,
-            vy: 0,
-            life: 0.75,
-            maxLife: 0.75,
-            color: '#9ef0ff',
-            size: 4,
-            isRing: true
-          });
-          for (let i = 0; i < 12; i++) {
-            const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.25;
-            const spd = 22 + Math.random() * 28;
-            particles.push({
-              x: bowlPos.x,
-              y: bowlPos.y - 4 * getScale(),
-              vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd - 18,
-              life: 0.65 + Math.random() * 0.35,
-              maxLife: 1.0,
-              color: i % 3 === 0 ? '#fff9c4' : (i % 2 === 0 ? '#ffffff' : '#8eeaff'),
-              size: 2.2 + Math.random() * 1.8
-            });
-          }
-        }
-
-        if (nowSetComplete && setDef) {
-          sfx.shiny();
-          addFloatingText(viewportW / 2, viewportH * 0.30, `Set Complete: ${setDef.name}!`, '#55efc4');
-        } else {
-          sfx.upgrade();
-          addFloatingText(viewportW / 2, viewportH * 0.34, `${relic.name} | Rank ${getRankRoman(nextRank)}`, meta.color);
-        }
-
-        updateUI();
-        saveGame();
-        flushQueuedAwayProgressIfReady();
-      });
-
-      choicesContainer.appendChild(btn);
-      draftArtStops.push(startAnimatedTreasureCanvas(artCanvas, relic.id, relic.rarity, 200));
-    });
-
-    modal.style.display = 'flex';
-  }
 
   function getTileStyle(gx: number, gy: number): TileStyle {
     return state.tileMap[`${gx},${gy}`] || 'grass';
@@ -11230,6 +7315,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     drawTree,
     drawParkSignpost,
     drawCustomTree,
+    drawPineTree,
     drawFlowerPatch,
     drawWaterFountain,
     drawFireHydrant,
@@ -11750,301 +7836,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     buyTimedTreat('bacon', 'treatBacon');
   });
 
-  let activeTreasureSetFilter: 'all' | TreasureSetId = 'all';
-  let treasureLockedHintTimer: number | null = null;
-  let lastTreasuresRenderKey = '';
-  let inspectArtStop: (() => void) | null = null;
-
-  function showTreasureLockedHint(message: string): void {
-    const hintEl = document.getElementById('treasureLockedHint');
-    if (!hintEl) return;
-    hintEl.textContent = message;
-    hintEl.style.display = 'block';
-    if (treasureLockedHintTimer !== null) {
-      window.clearTimeout(treasureLockedHintTimer);
-    }
-    treasureLockedHintTimer = window.setTimeout(() => {
-      hintEl.style.display = 'none';
-      treasureLockedHintTimer = null;
-    }, 3200);
-  }
-
-  function closeTreasureInspector(): void {
-    if (inspectArtStop) {
-      inspectArtStop();
-      inspectArtStop = null;
-    }
-    const modal = document.getElementById('treasureInspectModal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  function openTreasureInspector(relicId: string): void {
-    const relic = getTreasureById(relicId);
-    if (!relic) return;
-    const counts = getTreasureCounts(state.perks);
-    const rank = getRelicRank(counts, relic.id);
-    if (rank <= 0) {
-      showTreasureLockedHint('Undiscovered relic — unearthed by digging across the park.');
-      return;
-    }
-
-    if (inspectArtStop) {
-      inspectArtStop();
-      inspectArtStop = null;
-    }
-
-    const modal = document.getElementById('treasureInspectModal');
-    const artFrame = document.getElementById('inspectArtFrame');
-    const canvasEl = document.getElementById('inspectRelicCanvas') as HTMLCanvasElement | null;
-    const nameEl = document.getElementById('inspectRelicName');
-    const metaEl = document.getElementById('inspectRelicMeta');
-    const loreEl = document.getElementById('inspectRelicLore');
-    const rankLabelEl = document.getElementById('inspectRelicRankLabel');
-    const rankPipsEl = document.getElementById('inspectRelicRankPips');
-    const statsEl = document.getElementById('inspectRelicStats');
-    const nextRankEl = document.getElementById('inspectRelicNextRank');
-    const setBoxEl = document.getElementById('inspectRelicSetBox');
-    const setTitleEl = document.getElementById('inspectRelicSetTitle');
-    const setBonusEl = document.getElementById('inspectRelicSetBonus');
-
-    const rarityMeta = RARITY_META[relic.rarity];
-    const setDef = getTreasureSetById(relic.setId);
-    const setProg = getSetProgress(counts, relic.setId);
-
-    if (artFrame) {
-      artFrame.className = `treasure-inspect-art-wrap ${rarityMeta.cssClass}`;
-    }
-    if (canvasEl) {
-      canvasEl.setAttribute('aria-label', relic.name);
-      inspectArtStop = startAnimatedTreasureCanvas(canvasEl, relic.id, relic.rarity, 260);
-    }
-    if (nameEl) nameEl.textContent = relic.name;
-    if (metaEl) {
-      metaEl.innerHTML = `<span style="color: ${rarityMeta.color};">${relic.rarity}</span> | ${setDef ? setDef.name : ''}`;
-    }
-    if (loreEl) loreEl.textContent = relic.lore;
-
-    if (rankLabelEl) {
-      rankLabelEl.textContent = rank >= MAX_RELIC_RANK
-        ? `Rank ${getRankRoman(rank)} / V (MAX)`
-        : `Rank ${getRankRoman(rank)} / V`;
-    }
-    if (rankPipsEl) {
-      rankPipsEl.innerHTML = '';
-      for (let i = 1; i <= MAX_RELIC_RANK; i++) {
-        const pip = document.createElement('span');
-        pip.className = `treasure-rank-pip${i <= rank ? ' is-filled' : ''}`;
-        rankPipsEl.appendChild(pip);
-      }
-    }
-
-    if (statsEl) {
-      statsEl.textContent = formatRelicStatsAtRank(relic, rank);
-    }
-    if (nextRankEl) {
-      if (rank >= MAX_RELIC_RANK) {
-        nextRankEl.textContent = 'Mastered — removed from future treasure chest drafts.';
-      } else {
-        const nextRoman = getRankRoman(rank + 1);
-        nextRankEl.textContent = `Next (Rank ${nextRoman}): ${formatRelicStatsAtRank(relic, rank + 1)}`;
-      }
-    }
-
-    if (setBoxEl && setDef) {
-      setBoxEl.classList.toggle('is-complete', setProg.completed);
-      if (setTitleEl) {
-        setTitleEl.textContent = setProg.completed
-          ? `${setDef.name} (${setProg.owned}/${setProg.total}) | Set Bonus Active`
-          : `${setDef.name} (${setProg.owned}/${setProg.total}) | Collect ${setProg.total - setProg.owned} more`;
-      }
-      if (setBonusEl) {
-        setBonusEl.textContent = setDef.bonusLabel;
-      }
-    }
-
-    if (modal) {
-      modal.style.display = 'flex';
-    }
-  }
-
-  bindReliableCloseButton(document.getElementById('btnCloseTreasureInspect'), closeTreasureInspector);
-  document.getElementById('btnDoneTreasureInspect')?.addEventListener('click', closeTreasureInspector);
-  document.getElementById('treasureInspectModal')?.addEventListener('click', (e: MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      closeTreasureInspector();
-    }
-  });
-  window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && isModalCurrentlyOpen('treasureInspectModal')) {
-      closeTreasureInspector();
-    }
-  });
-
-  document.querySelectorAll<HTMLButtonElement>('.treasure-filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const targetSet = btn.getAttribute('data-treasure-set');
-      if (
-        targetSet === 'all' ||
-        targetSet === 'explorer' ||
-        targetSet === 'kennel' ||
-        targetSet === 'arcane' ||
-        targetSet === 'mythic'
-      ) {
-        activeTreasureSetFilter = targetSet;
-        document.querySelectorAll<HTMLButtonElement>('.treasure-filter-btn').forEach(other => {
-          const isMatch = other === btn;
-          other.classList.toggle('active', isMatch);
-          other.setAttribute('aria-selected', isMatch ? 'true' : 'false');
-        });
-        renderTreasuresTab();
-      }
-    });
-  });
-
-  function renderTreasuresTab(): void {
-    const counts = getTreasureCounts(state.perks);
-    const perkListContainer = document.getElementById('perkListContainer');
-
-    const countParts: string[] = [];
-    counts.forEach((rank, id) => {
-      countParts.push(`${id}:${rank}`);
-    });
-    countParts.sort();
-    const renderKey = `${activeTreasureSetFilter}|${countParts.join(',')}`;
-    if (perkListContainer && renderKey === lastTreasuresRenderKey && perkListContainer.childElementCount > 0) {
-      return;
-    }
-    lastTreasuresRenderKey = renderKey;
-
-    const bonuses = getPerkMultipliers();
-
-    const perkCountEl = document.getElementById('perkCountDisplay');
-    if (perkCountEl) perkCountEl.textContent = String(bonuses.discoveredCount);
-
-    const perkRanksEl = document.getElementById('perkRanksDisplay');
-    if (perkRanksEl) perkRanksEl.textContent = String(bonuses.totalRanks);
-
-    const perkSetsEl = document.getElementById('perkSetsDisplay');
-    if (perkSetsEl) perkSetsEl.textContent = String(bonuses.completedSets.length);
-
-    const summaryEl = document.getElementById('treasureActiveSummary');
-    if (summaryEl) {
-      summaryEl.textContent = formatActiveTreasureSummary(bonuses);
-    }
-
-    if (!perkListContainer) return;
-    perkListContainer.innerHTML = '';
-
-    const setsToRender = activeTreasureSetFilter === 'all'
-      ? TREASURE_SETS
-      : TREASURE_SETS.filter(s => s.id === activeTreasureSetFilter);
-
-    setsToRender.forEach(setDef => {
-      const setProg = getSetProgress(counts, setDef.id);
-
-      const section = document.createElement('section');
-      section.className = 'treasure-set-section';
-
-      const header = document.createElement('div');
-      header.className = 'treasure-set-header';
-
-      const titleRow = document.createElement('div');
-      titleRow.className = 'treasure-set-title-row';
-
-      const setNameEl = document.createElement('h4');
-      setNameEl.className = 'treasure-set-name';
-      setNameEl.textContent = setDef.name;
-
-      const setCountEl = document.createElement('span');
-      setCountEl.className = `treasure-set-count${setProg.completed ? ' is-complete' : ''}`;
-      setCountEl.textContent = setProg.completed ? `${setProg.owned} / ${setProg.total} | Active` : `${setProg.owned} / ${setProg.total}`;
-
-      titleRow.appendChild(setNameEl);
-      titleRow.appendChild(setCountEl);
-
-      const bonusEl = document.createElement('div');
-      bonusEl.className = `treasure-set-bonus${setProg.completed ? ' is-complete' : ''}`;
-      bonusEl.textContent = setProg.completed
-        ? `Set Bonus Active: ${setDef.bonusLabel}`
-        : `4/4 Set Bonus: ${setDef.bonusLabel}`;
-
-      header.appendChild(titleRow);
-      header.appendChild(bonusEl);
-      section.appendChild(header);
-
-      const grid = document.createElement('div');
-      grid.className = 'treasure-grid';
-
-      setDef.relicIds.forEach(relicId => {
-        const relic = getTreasureById(relicId);
-        if (!relic) return;
-        const rank = getRelicRank(counts, relic.id);
-        const isDiscovered = rank > 0;
-        const isMaxed = rank >= MAX_RELIC_RANK;
-        const rarityMeta = RARITY_META[relic.rarity];
-
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = isDiscovered
-          ? `treasure-tile ${rarityMeta.cssClass}${isMaxed ? ' is-maxed' : ''}`
-          : 'treasure-tile is-locked';
-        tile.setAttribute('aria-label', isDiscovered ? `Inspect ${relic.name}, Rank ${getRankRoman(rank)}` : `Undiscovered ${relic.rarity} relic`);
-
-        const thumbWrap = document.createElement('div');
-        thumbWrap.className = 'treasure-tile-thumb-wrap';
-
-        if (isDiscovered) {
-          const thumbCanvas = document.createElement('canvas');
-          thumbCanvas.className = 'treasure-tile-img';
-          thumbCanvas.setAttribute('role', 'img');
-          thumbCanvas.setAttribute('aria-label', relic.name);
-          thumbWrap.appendChild(thumbCanvas);
-          renderTreasureCanvasFrame(thumbCanvas, relic.id, relic.rarity, 128);
-        } else {
-          const sil = document.createElement('span');
-          sil.className = 'treasure-tile-silhouette';
-          sil.textContent = '???';
-          thumbWrap.appendChild(sil);
-        }
-
-        const info = document.createElement('div');
-        info.className = 'treasure-tile-info';
-
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'treasure-tile-name';
-        nameDiv.textContent = isDiscovered ? relic.name : 'Undiscovered';
-
-        const metaDiv = document.createElement('div');
-        metaDiv.className = 'treasure-tile-meta';
-        if (isDiscovered) {
-          const rankLabel = isMaxed ? 'Rank V MAX' : `Rank ${getRankRoman(rank)}`;
-          metaDiv.innerHTML = `<span style="color: ${rarityMeta.color};">${relic.rarity}</span> | ${rankLabel}`;
-        } else {
-          metaDiv.innerHTML = `<span style="color: ${rarityMeta.color};">${relic.rarity}</span> | Locked`;
-        }
-
-        info.appendChild(nameDiv);
-        info.appendChild(metaDiv);
-
-        tile.appendChild(thumbWrap);
-        tile.appendChild(info);
-
-        tile.addEventListener('click', () => {
-          if (isDiscovered) {
-            openTreasureInspector(relic.id);
-          } else {
-            showTreasureLockedHint(`Undiscovered ${relic.rarity} relic in ${setDef.name} — found by digging!`);
-          }
-        });
-
-        grid.appendChild(tile);
-      });
-
-      section.appendChild(grid);
-      perkListContainer.appendChild(section);
-    });
-  }
-
   function formatTimedTreatCostHtml(cost: number, timer: number, treatKey: string, configKey: string): string {
     const resolvedCost = cost > 0 ? cost : getTreatCost(configKey);
     const secs = Math.ceil(Math.max(0, timer));
@@ -12449,6 +8240,35 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
     }
 
+    // Pine Tree Christmas Lights sub-row toggle (only visible once Christmas Lights are unlocked)
+    const pineTreeLightsRow = document.getElementById('pineTreeLightsRow');
+    const btnPineTreeLights = document.getElementById('btnPineTreeLights') as HTMLButtonElement | null;
+    const thumbDecorPineTree = document.getElementById('thumbDecorPineTree');
+    const pineLightsOn = lightsUnlocked && Boolean(state.pineTreeChristmasLightsOn);
+    if (pineTreeLightsRow) {
+      pineTreeLightsRow.style.display = lightsUnlocked ? 'flex' : 'none';
+    }
+    if (btnPineTreeLights) {
+      btnPineTreeLights.classList.toggle('is-lights-on', pineLightsOn);
+      btnPineTreeLights.classList.toggle('is-lights-off', !pineLightsOn);
+      btnPineTreeLights.setAttribute('aria-pressed', pineLightsOn ? 'true' : 'false');
+      const nameSpan = btnPineTreeLights.querySelector('.btn-name');
+      if (nameSpan) nameSpan.textContent = pineLightsOn ? 'Lights: ON' : 'Lights: OFF';
+    }
+    if (thumbDecorPineTree) {
+      const targetArt = pineLightsOn ? 'decorPineTreeLit' : 'decorPineTree';
+      if (thumbDecorPineTree.dataset.ppShopArt !== targetArt) {
+        thumbDecorPineTree.dataset.ppShopArt = targetArt;
+        const artUrl = getShopArtDataUrl(targetArt);
+        const existingImg = thumbDecorPineTree.querySelector('img');
+        if (existingImg) {
+          existingImg.src = artUrl;
+        } else {
+          thumbDecorPineTree.innerHTML = `<img class="shop-art-img" src="${artUrl}" alt="" />`;
+        }
+      }
+    }
+
     // Grand Doghouse Manor color upgrade selector (shown once upgraded to Manor)
     const manorColorSection = document.getElementById('manorColorSection');
     const manorUpgraded = hasGrandDoghousePlaced() || (state.decorInventory.doghouseManor || 0) > 0;
@@ -12845,19 +8665,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     refreshTreatButtonStates();
 
-    if (pendingRerollDogId && rerollModal && rerollModal.style.display === 'flex') {
-      const activeRerollDog = state.roster.find(d => d.id === pendingRerollDogId);
-      const nextCost = getRerollCost(activeRerollDog);
-      if (activeRerollDog && rerollRulesText) {
-        rerollRulesText.textContent = formatRerollRulesText(activeRerollDog);
-      }
-      if (rerollCostLabel) {
-        setHtmlIfChanged(rerollCostLabel, magicInlineHtml(nextCost.toLocaleString()));
-      }
-      if (btnConfirmReroll) {
-        btnConfirmReroll.disabled = (state.magicBones || 0) < nextCost;
-      }
-    }
+    refreshOpenRerollModal();
 
     refreshGoalBadges();
     const goalsTabEl = document.getElementById('tab-goals');
@@ -12866,1105 +8674,72 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
-  let activeAchFilter: AchievementFilter = 'all';
-
-  function buildGoalSnapshot(): GoalSnapshot {
-    const relicCounts = getTreasureCounts(state.perks);
-    const completedSetsCount = TREASURE_SETS.filter(set => isSetCompleted(relicCounts, set.id)).length;
-    const totalRelicRanks = Array.from(relicCounts.values()).reduce(
-      (sum, c) => sum + Math.min(MAX_RELIC_RANK, Math.max(0, Number(c) || 0)),
-      0
-    );
-    const hasMaxRankRelic = Array.from(relicCounts.values()).some(c => c >= MAX_RELIC_RANK);
-    const shinyCountNow = state.roster.filter(e => e && e.isShiny).length;
-    const maxDogLevel = state.roster.reduce((max, e) => Math.max(max, Number(e?.level) || 1), 1);
-    const totalPackLevels = state.roster.reduce((sum, e) => sum + Math.max(1, Number(e?.level) || 1), 0);
-    const toysOwnedCount = (state.hasTennisBall ? 1 : 0) + (state.hasDuck ? 1 : 0) + (state.hasFrisbee ? 1 : 0);
-    const maxedToysCount =
-      (state.digPower >= MAX_DIG_POWER ? 1 : 0) +
-      (state.idleMultiplier >= MAX_IDLE_MULTIPLIER ? 1 : 0) +
-      (state.speedMultiplier >= MAX_SPEED_MULTIPLIER ? 1 : 0);
-    const hasMaxedToy = maxedToysCount > 0;
-    const ownedBreedsSet = new Set<string>(Array.isArray(state.uniqueBreedsOwned) ? state.uniqueBreedsOwned : []);
-    state.roster.forEach(e => {
-      if (e && e.breed) ownedBreedsSet.add(normalizeBreedKey(e.breed));
-    });
-    const ownedBreedKeys = Array.from(ownedBreedsSet);
-    const starterBreedKey = state.starterBreed ? normalizeBreedKey(state.starterBreed) : 'aussie';
-    const hasFieldBreed =
-      Boolean(state.everRecruitedFieldBreed) ||
-      ownedBreedKeys.some(k => k !== starterBreedKey && BREED_BY_KEY[k]?.tier === 'working');
-    const hasNobleBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'athletic');
-    const hasLegendBreed = ownedBreedKeys.some(k => BREED_BY_KEY[k]?.tier === 'giant');
-    const hasKomondor = ownedBreedsSet.has('komondor');
-    const hasMaxRollPup = state.roster.some(e => e && isMaxRollGrade(e.rollGrade));
-    const unlockedTilesCount = Object.values(state.unlockedTiles || {}).filter(Boolean).length;
-    const unlockedManorColorsCount = Object.values(state.unlockedManorColors || {}).filter(Boolean).length;
-    const hasCampfire = state.placedDecorations.some(d => d.type === 'campfire');
-    const hasGazebo = state.placedDecorations.some(d => d.type === 'gazebo');
-    const hasGoldenHydrant =
-      state.placedDecorations.some(d => d.type === 'goldenHydrant') || (state.decorInventory?.goldenHydrant || 0) > 0;
-    const hasWaterTilePainted = Object.values(state.tileMap || {}).some(t => t === 'water');
-    const hasWaterPond = Boolean(state.everBuiltWaterPond) || (Boolean(state.unlockedTiles?.water) && hasWaterTilePainted);
-    const hasCustomParkName = Boolean(state.everNamedPark) || getActiveParkName().toLowerCase() !== 'pupperpark';
-
-    const weathersSeenSet = new Set<WeatherId>(
-      Array.isArray(state.weathersSeen)
-        ? state.weathersSeen.filter((w): w is WeatherId => VALID_WEATHER_IDS.has(w))
-        : []
-    );
-    const currentWeatherNow = getCurrentWeather().id;
-    weathersSeenSet.add(currentWeatherNow);
-    const everCampfireInSnow = Boolean(state.everCampfireInSnow) || (currentWeatherNow === 'snow' && hasCampfire);
-    const auroraNightsCount = Array.isArray(state.auroraNightsVisited)
-      ? state.auroraNightsVisited.length
-      : (weathersSeenSet.has('aurora') ? 1 : 0);
-    const prestigeBonusPct = Math.round(getCurrentPrestigeBonus() * 100);
-    const uniqueTreatsCount = Array.isArray(state.uniqueTreatsGiven) ? state.uniqueTreatsGiven.length : 0;
-
-    const baseSnap: GoalSnapshot = {
-      lifetimeBones: Math.max(0, Number(state.lifetimeBones) || 0),
-      lifetimeMagicBones: Math.max(0, Number(state.lifetimeMagicBones) || 0),
-      bones: Math.max(0, Number(state.bones) || 0),
-      boneCapReached: Boolean(state.boneCapEverShown) || (Number(state.bones) || 0) >= getCurrentBoneCap(),
-      totalDigs: Math.max(0, Number(state.totalDigsCount) || 0),
-      totalTaps: Math.max(0, Number(state.totalTapsCount) || 0),
-      rosterCount: state.roster.length,
-      everFullPack: Boolean(state.everFullPack) || state.roster.length >= BASE_MAX_DOGS,
-      everExpandedPack: Boolean(state.everExpandedPack) || state.roster.length >= EXPANDED_MAX_DOGS,
-      maxDogLevel,
-      totalPackLevels,
-      shinyCountNow,
-      totalShiniesFound: Math.max(shinyCountNow, Number(state.totalShiniesFound) || 0),
-      hasShinyStarter: Boolean(state.starterWasShiny),
-      hasRecruitedShiny: Boolean(state.everRecruitedShiny),
-      hasFieldBreed,
-      hasNobleBreed,
-      hasLegendBreed,
-      hasKomondor,
-      uniqueBreedsCount: ownedBreedsSet.size,
-      totalPets: Math.max(0, Number(state.totalPetsCount) || 0),
-      totalRerolls: Math.max(0, Number(state.totalRerollsCount) || 0),
-      hasMaxRollPup,
-      totalTreats: Math.max(0, Number(state.totalTreatsCount) || 0),
-      totalDogTreatsServed: Math.max(
-        Math.max(0, Number(state.totalTreatsCount) || 0),
-        Math.max(0, Number(state.totalDogTreatsServed) || 0)
-      ),
-      uniqueTreatsGivenCount: uniqueTreatsCount,
-      totalFeastsGiven: Math.max(0, Number(state.totalFeastsGiven) || 0),
-      totalWhistles: Math.max(0, Number(state.totalWhistlesCount) || 0),
-      toysOwnedCount,
-      maxedToysCount,
-      hasMaxedToy,
-      totalFreshToyBoosts: Math.max(0, Number(state.totalFreshToyBoosts) || 0),
-      everJoyful: Boolean(state.everJoyful) || (Number(state.packHappiness) || 0) >= 70,
-      everEcstatic: Boolean(state.everEcstatic) || ((Number(state.packHappiness) || 0) >= 90 && isEcstaticUnlocked()),
-      hasCustomParkName,
-      placedDecorCount: state.placedDecorations.length,
-      decorFloorBonus: getDecorFloorBonus(),
-      maxHappinessCap: getPackHappinessCap(),
-      hasManor: state.placedDecorations.some(d => d.type === 'doghouseManor') || (state.decorInventory?.doghouseManor || 0) > 0,
-      hasSlide: state.placedDecorations.some(d => d.type === 'slide'),
-      hasCampfire,
-      hasGazebo,
-      hasGoldenHydrant,
-      parkExpanded: Boolean(state.parkExpanded),
-      hasWaterPond,
-      everSwamInPond: Boolean(state.everSwamInPond),
-      everSkatedOnIce: Boolean(state.everSkatedOnIce),
-      unlockedTilesCount,
-      unlockedManorColorsCount,
-      uniqueRelicsCount: relicCounts.size,
-      completedSetsCount,
-      totalRelicRanks,
-      hasDiamondBowl: hasDiamondBowl(),
-      hasMaxRankRelic,
-      activePlaySeconds: Math.max(0, Number(state.activePlaySeconds) || 0),
-      totalCheckIns: Math.max(0, Number(state.totalCheckInsCount) || 0),
-      bestCheckInStreak: Math.max(Number(state.bestCheckInStreak) || 0, Number(state.checkInStreak) || 0),
-      totalDailyGoalsClaimed: Math.max(0, Number(state.totalDailyGoalsClaimed) || 0),
-      totalDailyBonusesClaimed: Math.max(0, Number(state.totalDailyBonusesClaimed) || 0),
-      prestigeLevel: normalizePrestigeLevel(state.prestigeLevel),
-      prestigeBonusPercent: prestigeBonusPct,
-      totalPrestigeLegacyMilestones: Math.max(0, Math.floor(Number(state.totalPrestigeLegacyMilestones) || 0)),
-      bestPrestigeLegacyMilestones: Math.max(0, Math.floor(Number(state.bestPrestigeLegacyMilestones) || 0)),
-      maxShiniesCarriedPrestige: Math.max(0, Math.floor(Number(state.maxShiniesCarriedPrestige) || 0)),
-      weathersSeenCount: weathersSeenSet.size,
-      seenWindy: weathersSeenSet.has('windy'),
-      seenRain: weathersSeenSet.has('rain'),
-      seenHeavyRain: weathersSeenSet.has('heavyRain'),
-      seenTwilight: weathersSeenSet.has('twilight'),
-      seenSnow: weathersSeenSet.has('snow'),
-      seenAurora: weathersSeenSet.has('aurora'),
-      auroraNightsVisitedCount: Math.max(weathersSeenSet.has('aurora') ? 1 : 0, auroraNightsCount),
-      totalRainDigs: Math.max(0, Number(state.totalRainDigs) || 0),
-      totalSnowDigs: Math.max(0, Number(state.totalSnowDigs) || 0),
-      everCampfireInSnow,
-      auroraShiniesFound: Math.max(0, Number(state.auroraShiniesFound) || 0),
-      otherAchievementsCompletedCount: 0
-    };
-
-    const claimedAch = state.claimedAchievements || {};
-    let otherAchievementsCompletedCount = 0;
-    ACHIEVEMENTS.forEach(ach => {
-      if (ach.id === ALL_ACHIEVEMENTS_ID) return;
-      if (claimedAch[ach.id] || ach.getValue(baseSnap) >= ach.target) {
-        otherAchievementsCompletedCount += 1;
-      }
-    });
-    baseSnap.otherAchievementsCompletedCount = otherAchievementsCompletedCount;
-    return baseSnap;
-  }
-
-  function getUnclaimedGoalsSummary(): { dailyReady: number; bonusReady: boolean; achReady: number; total: number } {
-    const dg = ensureCurrentDailyGoals();
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
-    let dailyReady = 0;
-    let dailyCompletedCount = 0;
-    dailyList.forEach(goal => {
-      const val = Number(dg.progress[goal.metric]) || 0;
-      const done = val >= goal.target;
-      if (done) dailyCompletedCount += 1;
-      if (done && !dg.claimed[goal.id]) {
-        dailyReady += 1;
-      }
-    });
-    const bonusReady = dailyCompletedCount >= dailyList.length && !dg.bonusClaimed;
-
-    const snap = buildGoalSnapshot();
-    const claimedAch = state.claimedAchievements || {};
-    let achReady = 0;
-    ACHIEVEMENTS.forEach(ach => {
-      if (!claimedAch[ach.id] && ach.getValue(snap) >= ach.target) {
-        achReady += 1;
-      }
-    });
-    const total = dailyReady + (bonusReady ? 1 : 0) + achReady;
-    return { dailyReady, bonusReady, achReady, total };
-  }
-
-  function refreshGoalBadges(): void {
-    const summary = getUnclaimedGoalsSummary();
-    const hasUnclaimed = summary.total > 0;
-    const menuBadge = document.getElementById('menuBtnBadge');
-    if (menuBadge) menuBadge.style.display = hasUnclaimed ? 'block' : 'none';
-    const tabBadge = document.getElementById('goalsTabBadge');
-    if (tabBadge) tabBadge.style.display = hasUnclaimed ? 'block' : 'none';
-  }
-
-  function refreshDailyResetTimer(): void {
-    const timerEl = document.getElementById('dailyResetTimer');
-    if (timerEl) {
-      timerEl.textContent = `Resets in ${formatCountdownToMidnight(getMsUntilLocalMidnight())}`;
-    }
-  }
-
-  function awardGoalMagicPopup(magicAmount: number, label: string): void {
-    if (magicAmount <= 0) return;
-    const scaledMagic = scaleMagicReward(magicAmount, getCurrentPrestigeBonus());
-    addMagicBones(scaledMagic, false);
-    sfx.goalClaim();
-    const anchor = getCurrencyPillAnchor(true);
-    addFloatingText(anchor.textX, anchor.textY, `+${scaledMagic.toLocaleString()} ${label}`, '#ffeaa7', 'left', 'magic');
-  }
-
-  function claimDailyGoal(goalId: string): void {
-    initAudio();
-    const dg = ensureCurrentDailyGoals();
-    const goal = getDailyGoalsForDate(dg.dateKey).find(g => g.id === goalId);
-    if (!goal || dg.claimed[goal.id]) return;
-    const cur = Number(dg.progress[goal.metric]) || 0;
-    if (cur < goal.target) return;
-    dg.claimed[goal.id] = true;
-    state.totalDailyGoalsClaimed = (Number(state.totalDailyGoalsClaimed) || 0) + 1;
-    awardGoalMagicPopup(goal.rewardMagic, 'Daily!');
-    updateUI();
-    renderGoalsTab(true);
-    saveGame();
-  }
-
-  function claimDailyBonus(): void {
-    initAudio();
-    const dg = ensureCurrentDailyGoals();
-    if (dg.bonusClaimed) return;
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
-    const allDone = dailyList.every(g => (Number(dg.progress[g.metric]) || 0) >= g.target);
-    if (!allDone) return;
-    dg.bonusClaimed = true;
-    state.totalDailyBonusesClaimed = (Number(state.totalDailyBonusesClaimed) || 0) + 1;
-    awardGoalMagicPopup(DAILY_BONUS_MAGIC, 'Daily Bonus!');
-    updateUI();
-    renderGoalsTab(true);
-    saveGame();
-  }
-
-  function claimAchievement(achId: string): void {
-    initAudio();
-    if (!state.claimedAchievements) state.claimedAchievements = {};
-    if (state.claimedAchievements[achId]) return;
-    const ach = ACHIEVEMENTS.find(a => a.id === achId);
-    if (!ach) return;
-    const snap = buildGoalSnapshot();
-    if (ach.getValue(snap) < ach.target) return;
-    state.claimedAchievements[ach.id] = true;
-    awardGoalMagicPopup(ach.rewardMagic, 'Achievement!');
-    updateUI();
-    renderGoalsTab(true);
-    saveGame();
-  }
-
-  function claimAllGoals(): void {
-    initAudio();
-    const dg = ensureCurrentDailyGoals();
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
-    let totalMagic = 0;
-    let completedCount = 0;
-
-    dailyList.forEach(goal => {
-      const val = Number(dg.progress[goal.metric]) || 0;
-      if (val >= goal.target) {
-        completedCount += 1;
-        if (!dg.claimed[goal.id]) {
-          dg.claimed[goal.id] = true;
-          state.totalDailyGoalsClaimed = (Number(state.totalDailyGoalsClaimed) || 0) + 1;
-          totalMagic += goal.rewardMagic;
-        }
-      }
-    });
-
-    if (completedCount >= dailyList.length && !dg.bonusClaimed) {
-      dg.bonusClaimed = true;
-      state.totalDailyBonusesClaimed = (Number(state.totalDailyBonusesClaimed) || 0) + 1;
-      totalMagic += DAILY_BONUS_MAGIC;
-    }
-
-    if (!state.claimedAchievements) state.claimedAchievements = {};
-    const snap = buildGoalSnapshot();
-    ACHIEVEMENTS.forEach(ach => {
-      if (!state.claimedAchievements[ach.id] && ach.getValue(snap) >= ach.target) {
-        state.claimedAchievements[ach.id] = true;
-        totalMagic += ach.rewardMagic;
-      }
-    });
-
-    if (totalMagic > 0) {
-      awardGoalMagicPopup(totalMagic, 'Claimed!');
-      updateUI();
-      renderGoalsTab(true);
-      saveGame();
-    }
-  }
-
-  function renderGoalsTab(force = false): void {
-    const dailyListEl = document.getElementById('dailyGoalsList');
-    const achListEl = document.getElementById('achievementsList');
-    if (!dailyListEl || !achListEl) return;
-    if (!force && (containerHasActivePointer(dailyListEl) || containerHasActivePointer(achListEl))) {
-      return;
-    }
-
-    const dg = ensureCurrentDailyGoals();
-    const dailyGoals = getDailyGoalsForDate(dg.dateKey);
-    refreshDailyResetTimer();
-
-    const renderRewardBadge = (amount: number): string =>
-      `<span class="goal-reward-val">+${amount.toLocaleString()}${MAGIC_SPARK_INLINE_SVG}</span>`;
-
-    const bonusIconEl = document.getElementById('dailyBonusIcon');
-    if (bonusIconEl && !bonusIconEl.firstChild) {
-      bonusIconEl.innerHTML = `<img class="goal-icon-img" src="${getGoalIconDataUrl('giftChest')}" alt="" />`;
-    }
-
-    let completedDailyCount = 0;
-    dailyListEl.innerHTML = '';
-
-    dailyGoals.forEach(goal => {
-      const rawVal = Number(dg.progress[goal.metric]) || 0;
-      const pct = Math.max(0, Math.min(100, (rawVal / goal.target) * 100));
-      const isComplete = rawVal >= goal.target;
-      const isClaimed = Boolean(dg.claimed[goal.id]);
-      if (isComplete) completedDailyCount += 1;
-
-      let goalDesc = goal.desc;
-      if (goal.id === 'daily_checkin_3' && rawVal > 0 && rawVal < goal.target) {
-        const nextReadyMs = (Number(dg.lastCheckInAt) || 0) + CHECKIN_COOLDOWN_MS - Date.now();
-        if (nextReadyMs > 0) {
-          goalDesc = `Check in 3 separate times today — next visit counts in ${formatCountdownToMidnight(nextReadyMs)}.`;
-        }
-      }
-
-      const card = document.createElement('div');
-      card.className = `goal-card${isClaimed ? ' is-claimed' : isComplete ? ' is-claimable' : ''}`;
-      card.innerHTML = `
-        <div class="goal-card-left">
-          <div class="goal-icon" aria-hidden="true"><img class="goal-icon-img" src="${getGoalIconDataUrl(goal.icon)}" alt="" /></div>
-          <div class="goal-body">
-            <div class="goal-title-row">
-              <span class="goal-title">${goal.title}</span>
-              <span class="goal-progress-text">${formatGoalProgress(rawVal, goal.target, goal.format)}</span>
-            </div>
-            <div class="goal-desc">${goalDesc}</div>
-            <div class="goal-progress-track">
-              <div class="goal-progress-fill" style="width: ${pct.toFixed(1)}%;"></div>
-            </div>
-          </div>
-        </div>
-        <button type="button" class="goal-claim-btn${isClaimed ? ' is-done' : isComplete ? ' is-ready' : ''}" ${isClaimed || !isComplete ? 'disabled' : ''}>
-          ${isClaimed ? `<span class="goal-claimed-label">${uiIconHtml('check')} Claimed</span>` : isComplete ? `<span>Claim</span><span class="goal-claim-sub">${renderRewardBadge(goal.rewardMagic)}</span>` : renderRewardBadge(goal.rewardMagic)}
-        </button>
-      `;
-      if (isComplete && !isClaimed) {
-        const btn = card.querySelector<HTMLButtonElement>('.goal-claim-btn');
-        btn?.addEventListener('click', () => claimDailyGoal(goal.id));
-      }
-      dailyListEl.appendChild(card);
-    });
-
-    const bonusCard = document.getElementById('dailyBonusCard');
-    const bonusSub = document.getElementById('dailyBonusSub');
-    const btnBonus = document.getElementById('btnClaimDailyBonus') as HTMLButtonElement | null;
-    const allDailyComplete = completedDailyCount >= dailyGoals.length;
-    const bonusClaimed = Boolean(dg.bonusClaimed);
-    if (bonusCard) {
-      bonusCard.classList.toggle('is-claimable', allDailyComplete && !bonusClaimed);
-      bonusCard.classList.toggle('is-claimed', bonusClaimed);
-    }
-    if (bonusSub) {
-      bonusSub.textContent = bonusClaimed
-        ? `All ${dailyGoals.length} Daily Goals complete — bonus claimed!`
-        : allDailyComplete
-          ? `All ${dailyGoals.length} Daily Goals complete — ready to claim!`
-          : `Complete all ${dailyGoals.length} Daily Goals today (${completedDailyCount} / ${dailyGoals.length})`;
-    }
-    if (btnBonus) {
-      btnBonus.disabled = bonusClaimed || !allDailyComplete;
-      btnBonus.className = `goal-claim-btn${bonusClaimed ? ' is-done' : allDailyComplete ? ' is-ready' : ''}`;
-      btnBonus.innerHTML = bonusClaimed
-        ? `<span class="goal-claimed-label">${uiIconHtml('check')} Claimed</span>`
-        : allDailyComplete
-          ? `<span>Claim</span><span class="goal-claim-sub">${renderRewardBadge(DAILY_BONUS_MAGIC)}</span>`
-          : renderRewardBadge(DAILY_BONUS_MAGIC);
-    }
-
-    const snap = buildGoalSnapshot();
-    const claimedAch = state.claimedAchievements || {};
-    let totalCompletedAch = 0;
-    ACHIEVEMENTS.forEach(ach => {
-      if (claimedAch[ach.id] || ach.getValue(snap) >= ach.target) {
-        totalCompletedAch += 1;
-      }
-    });
-
-    const achCountEl = document.getElementById('achCompletedCount');
-    if (achCountEl) {
-      achCountEl.textContent = `${totalCompletedAch} / ${ACHIEVEMENTS.length}`;
-    }
-
-    const unclaimedSummary = getUnclaimedGoalsSummary();
-    const claimAllBtn = document.getElementById('btnClaimAllGoals') as HTMLButtonElement | null;
-    if (claimAllBtn) {
-      claimAllBtn.style.display = unclaimedSummary.total >= 2 ? 'inline-flex' : 'none';
-      claimAllBtn.textContent = `Claim All (${unclaimedSummary.total})`;
-    }
-
-    const filteredAch = ACHIEVEMENTS.filter(a => activeAchFilter === 'all' || a.category === activeAchFilter);
-    // Sort: claimable first, then in-progress, then claimed
-    const sortedAch = [...filteredAch].sort((a, b) => {
-      const aClaimed = Boolean(claimedAch[a.id]);
-      const bClaimed = Boolean(claimedAch[b.id]);
-      const aDone = aClaimed || a.getValue(snap) >= a.target;
-      const bDone = bClaimed || b.getValue(snap) >= b.target;
-      const rank = (done: boolean, claimed: boolean): number => (done && !claimed ? 0 : !done ? 1 : 2);
-      return rank(aDone, aClaimed) - rank(bDone, bClaimed);
-    });
-
-    achListEl.innerHTML = '';
-    sortedAch.forEach(ach => {
-      const isClaimed = Boolean(claimedAch[ach.id]);
-      const rawVal = isClaimed ? ach.target : ach.getValue(snap);
-      const pct = Math.max(0, Math.min(100, (rawVal / ach.target) * 100));
-      const isComplete = isClaimed || rawVal >= ach.target;
-
-      const card = document.createElement('div');
-      card.className = `goal-card${isClaimed ? ' is-claimed' : isComplete ? ' is-claimable' : ''}`;
-      card.innerHTML = `
-        <div class="goal-card-left">
-          <div class="goal-icon" aria-hidden="true"><img class="goal-icon-img" src="${getGoalIconDataUrl(ach.icon)}" alt="" /></div>
-          <div class="goal-body">
-            <div class="goal-title-row">
-              <span class="goal-title">${ach.title}</span>
-              <span class="goal-progress-text">${formatGoalProgress(rawVal, ach.target, ach.format)}</span>
-            </div>
-            <div class="goal-desc">${ach.desc}</div>
-            <div class="goal-progress-track">
-              <div class="goal-progress-fill" style="width: ${pct.toFixed(1)}%;"></div>
-            </div>
-          </div>
-        </div>
-        <button type="button" class="goal-claim-btn${isClaimed ? ' is-done' : isComplete ? ' is-ready' : ''}" ${isClaimed || !isComplete ? 'disabled' : ''}>
-          ${isClaimed ? `<span class="goal-claimed-label">${uiIconHtml('check')} Claimed</span>` : isComplete ? `<span>Claim</span><span class="goal-claim-sub">${renderRewardBadge(ach.rewardMagic)}</span>` : renderRewardBadge(ach.rewardMagic)}
-        </button>
-      `;
-      if (isComplete && !isClaimed) {
-        const btn = card.querySelector<HTMLButtonElement>('.goal-claim-btn');
-        btn?.addEventListener('click', () => claimAchievement(ach.id));
-      }
-      achListEl.appendChild(card);
-    });
-  }
-
-  document.getElementById('btnClaimDailyBonus')?.addEventListener('click', claimDailyBonus);
-  document.getElementById('btnClaimAllGoals')?.addEventListener('click', claimAllGoals);
-  document.querySelectorAll<HTMLButtonElement>('#achCategoryFilters .dogs-tier-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      initAudio();
-      const rawCat = btn.dataset.achCat || 'all';
-      activeAchFilter =
-        rawCat === 'bones' ||
-        rawCat === 'pack' ||
-        rawCat === 'park' ||
-        rawCat === 'weather' ||
-        rawCat === 'prestige' ||
-        rawCat === 'relics'
-          ? rawCat
-          : 'all';
-      document.querySelectorAll<HTMLButtonElement>('#achCategoryFilters .dogs-tier-btn').forEach(b => {
-        const isAct = b.dataset.achCat === activeAchFilter;
-        b.classList.toggle('active', isAct);
-        b.setAttribute('aria-selected', String(isAct));
-      });
-      renderGoalsTab(true);
-    });
+  const hudAndGoals = createHudAndGoalsUI({
+    getState: () => state,
+    getDogs: () => dogs,
+    getViewport: () => ({ w: viewportW, h: viewportH }),
+    hasActiveOfflineModal: () => hasActiveOfflineModal(),
+    isEditingSettingsParkName: () => isEditingSettingsParkName,
+    sfx,
+    tabBtns,
+    helpModal,
+    introModal,
+    settingsParkNameInput,
+    initAudio,
+    ensureCurrentDailyGoals,
+    getCurrentBoneCap,
+    getCurrentPrestigeBonus,
+    getCurrentWeather,
+    getNextWeatherInfo,
+    getDecorBonuses,
+    getDecorFloorBonus,
+    getToyFloorBreakdown,
+    getEffectiveHappinessFloor,
+    getPackHappinessCap,
+    getPackHappinessInfo,
+    getLiveTreatAppetiteInfo,
+    getLiveParkScoreBreakdown,
+    getDogPetHappinessCooldownMs,
+    getFreeTreatCooldownMs,
+    getActiveParkName,
+    getCurrencyPillAnchor,
+    hasDiamondBowl,
+    isEcstaticUnlocked,
+    isMaxRollGrade,
+    isModalCurrentlyOpen,
+    formatCleanDecimal,
+    formatPetCooldownShort,
+    formatTimeSinceTreatShort,
+    addMagicBones,
+    addFloatingText,
+    openMenu,
+    renderRosterTab,
+    flushPendingArrivalBanner,
+    syncRootBackgroundColor,
+    saveGame,
+    updateUI
   });
 
-  function containerHasActivePointer(container: HTMLElement | null): boolean {
-    if (!container) return false;
-    return Boolean(container.querySelector('button:active'));
-  }
-
-  const weatherBadgeBtn = document.getElementById('weatherBadge');
-  const weatherPopoverEl = document.getElementById('weatherPopover');
-  const moodBadgeBtn = document.getElementById('moodBadge');
-  const moodPopoverEl = document.getElementById('moodPopover');
-  const parkScoreBadgeBtn = document.getElementById('parkScoreBadge');
-  const parkScorePopoverEl = document.getElementById('parkScorePopover');
-  let lastDisplayedParkScore = -1;
-  let lastParkScorePopTimer: number | null = null;
-  let lastParkScoreLiveHudAt = 0;
-
-  function formatWeatherCountdown(ms: number): string {
-    const totalSec = Math.max(0, Math.floor(ms / 1000));
-    if (totalSec >= 3600) {
-      const hours = Math.floor(totalSec / 3600);
-      const mins = Math.floor((totalSec % 3600) / 60);
-      return `Next change in ${hours}h ${String(mins).padStart(2, '0')}m`;
-    }
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `Next change in ${mins}m ${String(secs).padStart(2, '0')}s`;
-  }
-
-  function getActiveTreatTypeCount(): number {
-    let count = 0;
-    if (state.xpTreatTimer > 0) count += 1;
-    if (state.kongTimer > 0) count += 1;
-    if (state.pupCupTimer > 0) count += 1;
-    if (state.feastTimer > 0) count += 1;
-    if (state.baconTimer > 0) count += 1;
-    if (getFreeTreatCooldownMs() > 0) count += 1;
-    return count;
-  }
-
-  function refreshMoodHUD(): void {
-    const info = getPackHappinessInfo();
-    const floorPct = Math.round(info.floor);
-    const tierClass = `mood-${info.tier}`;
-
-    const moodIconEl = document.getElementById('moodBadgeIcon');
-    const moodTextEl = document.getElementById('moodBadgeText');
-    setHtmlIfChanged(moodIconEl, uiIconHtml(info.icon));
-    if (moodTextEl) moodTextEl.textContent = `${info.name} | ${info.shortBonus}`;
-    if (moodBadgeBtn) {
-      moodBadgeBtn.classList.remove('mood-cozy', 'mood-happy', 'mood-joyful', 'mood-ecstatic');
-      moodBadgeBtn.classList.add(tierClass);
-    }
-
-    const popTitleEl = document.getElementById('moodPopoverTitle');
-    const popBonusEl = document.getElementById('moodPopoverBonus');
-    const popFillEl = document.getElementById('moodPopoverFill');
-    const popFloorEl = document.getElementById('moodPopoverFloor');
-    const popFloorLabelEl = document.getElementById('moodPopoverFloorLabel');
-    setHtmlIfChanged(popTitleEl, `${uiIconHtml(info.icon)} <span>${info.name} (${info.roundedPct}%)</span>`);
-    if (popBonusEl) popBonusEl.textContent = info.bonusSummary;
-    if (popFillEl) popFillEl.style.width = `${info.value}%`;
-    if (popFloorEl) popFloorEl.style.left = `${info.floor}%`;
-    if (popFloorLabelEl) popFloorLabelEl.textContent = `Cozy floor: ${floorPct}%`;
-
-    const rosterParkTitleEl = document.getElementById('rosterParkTitle');
-    if (rosterParkTitleEl) {
-      const parkLabel = getActiveParkName();
-      rosterParkTitleEl.textContent = parkLabel === 'PupperPark' ? 'Pack Happiness' : `${parkLabel} • Happiness`;
-    }
-    const statParkNameEl = document.getElementById('statParkName');
-    if (statParkNameEl) {
-      statParkNameEl.textContent = getActiveParkName();
-    }
-    const activeParkTitle = getActiveParkName();
-    const desiredDocTitle = activeParkTitle === 'PupperPark' ? 'PupperPark' : `${activeParkTitle} • PupperPark`;
-    if (document.title !== desiredDocTitle) {
-      document.title = desiredDocTitle;
-    }
-    if (
-      settingsParkNameInput &&
-      !isEditingSettingsParkName &&
-      document.activeElement !== settingsParkNameInput
-    ) {
-      settingsParkNameInput.value = activeParkTitle;
-    }
-
-    const rosterTierEl = document.getElementById('rosterMoodTier');
-    const rosterEffectsEl = document.getElementById('rosterMoodEffects');
-    const rosterFillEl = document.getElementById('rosterMoodFill');
-    const rosterFloorEl = document.getElementById('rosterMoodFloorMark');
-    if (rosterTierEl) {
-      setHtmlIfChanged(rosterTierEl, `${uiIconHtml(info.icon)} <span>${info.name} | ${info.roundedPct}%</span>`);
-      rosterTierEl.classList.remove('mood-cozy', 'mood-happy', 'mood-joyful', 'mood-ecstatic');
-      rosterTierEl.classList.add(tierClass);
-    }
-    if (rosterEffectsEl) {
-      rosterEffectsEl.textContent = `${info.bonusSummary} | Cozy Floor ${floorPct}%`;
-    }
-    if (rosterFillEl) rosterFillEl.style.width = `${info.value}%`;
-    if (rosterFloorEl) rosterFloorEl.style.left = `${info.floor}%`;
-
-    const activeTreats = getActiveTreatTypeCount();
-    const nowMs = Date.now();
-    const toyInfo = getToyFloorBreakdown(nowMs);
-    const decorFloor = getDecorFloorBonus();
-    const maxCap = getPackHappinessCap();
-    const ecstaticOpen = isEcstaticUnlocked();
-    const decorFmt = formatCleanDecimal(decorFloor);
-    const capFmt = formatCleanDecimal(maxCap);
-    const lockedPct = Math.max(0, Math.min(100, HAPPINESS_MAX - maxCap));
-
-    const popCapEl = document.getElementById('moodPopoverCap');
-    if (popCapEl) {
-      popCapEl.style.width = `${lockedPct}%`;
-      popCapEl.style.display = lockedPct > 0 ? 'block' : 'none';
-    }
-    const rosterCapEl = document.getElementById('rosterMoodCap');
-    if (rosterCapEl) {
-      rosterCapEl.style.width = `${lockedPct}%`;
-      rosterCapEl.style.display = lockedPct > 0 ? 'block' : 'none';
-    }
-
-    if (rosterEffectsEl) {
-      rosterEffectsEl.textContent = maxCap < HAPPINESS_MAX
-        ? `${info.bonusSummary} | Floor ${floorPct}% • Max ${capFmt}%`
-        : `${info.bonusSummary} | Cozy Floor ${floorPct}%`;
-    }
-
-    const popDescEl = document.getElementById('moodPopoverDesc');
-    if (popDescEl) {
-      if (!ecstaticOpen) {
-        popDescEl.textContent =
-          `Your park's Max Happiness is ${capFmt}%. Place Park Decorations to raise the cap to 90%+ and unlock Ecstatic!`;
-      } else if (maxCap < HAPPINESS_MAX) {
-        popDescEl.textContent =
-          `Ecstatic unlocked (Max ${capFmt}%)! Pet pups, give treats, and keep decorating to push Max Happiness to 100%.`;
-      } else {
-        popDescEl.textContent =
-          'Max Happiness reached (100%)! Pet pups and give treats to keep your pack Ecstatic.';
-      }
-    }
-
-    const appetite = getLiveTreatAppetiteInfo(nowMs);
-    const effectiveFloorPct = Math.round(getEffectiveHappinessFloor(nowMs));
-    const freeRemMs = getFreeTreatCooldownMs(nowMs);
-
-    const popAppetiteEl = document.getElementById('moodPopoverAppetite');
-    if (popAppetiteEl) {
-      popAppetiteEl.classList.remove('is-satisfied', 'is-hungry', 'is-craving');
-      if (activeTreats > 0) {
-        popAppetiteEl.classList.add('is-satisfied');
-        popAppetiteEl.textContent =
-          activeTreats === 1 && freeRemMs > 0
-            ? `Appetite: Well-Fed • Happy Snaps +10% Bones (${formatPetCooldownShort(freeRemMs)})`
-            : `Appetite: Well-Fed (${activeTreats} treat${activeTreats > 1 ? 's' : ''} active)`;
-      } else if (appetite.state === 'craving') {
-        popAppetiteEl.classList.add('is-craving');
-        popAppetiteEl.textContent = `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give a treat!`;
-      } else if (appetite.state === 'hungry') {
-        popAppetiteEl.classList.add('is-hungry');
-        popAppetiteEl.textContent = `Getting Hungry (1.5x decay • fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
-      } else {
-        popAppetiteEl.classList.add('is-satisfied');
-        popAppetiteEl.textContent = `Appetite: Well-Fed (fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
-      }
-    }
-
-    if (popFloorLabelEl) {
-      if (appetite.state === 'craving' && effectiveFloorPct < floorPct) {
-        popFloorLabelEl.textContent = `Cozy floor: ${floorPct}% (${effectiveFloorPct}% craving)`;
-      } else {
-        popFloorLabelEl.textContent = toyInfo.freshFloorBonus > 0
-          ? `Cozy floor: ${floorPct}% (+${toyInfo.freshFloorBonus}% Fresh)`
-          : `Cozy floor: ${floorPct}%`;
-      }
-    }
-
-    const totalPups = state.roster.length;
-    const readyEntries = state.roster.filter(entry => getDogPetHappinessCooldownMs(entry, nowMs) <= 0);
-    const readyPups = readyEntries.length;
-    const minPetCooldownMs = totalPups > 0
-      ? Math.min(...state.roster.map(entry => getDogPetHappinessCooldownMs(entry, nowMs)))
-      : 0;
-
-    const petSourceEl = document.getElementById('moodSourcePetting');
-    if (petSourceEl) {
-      let petGainLabel = `+${BASE_PET_HAPPINESS_GAIN}`;
-      if (readyPups > 0) {
-        const readyGains = readyEntries.map(entry => getBreedTrait(entry.breed).petMoodBonus ?? BASE_PET_HAPPINESS_GAIN);
-        const minGain = Math.min(...readyGains);
-        const maxGain = Math.max(...readyGains);
-        petGainLabel = minGain === maxGain ? `+${minGain}` : `+${minGain}–${maxGain}`;
-      }
-      if (totalPups <= 1) {
-        petSourceEl.textContent = readyPups > 0 ? `Ready (${petGainLabel})` : `Cooldown (${formatPetCooldownShort(minPetCooldownMs)})`;
-      } else if (readyPups > 0) {
-        petSourceEl.textContent = `${readyPups}/${totalPups} ready (${petGainLabel})`;
-      } else {
-        petSourceEl.textContent = `Next in ${formatPetCooldownShort(minPetCooldownMs)}`;
-      }
-    }
-    const treatSourceEl = document.getElementById('moodSourceTreats');
-    if (treatSourceEl) {
-      if (activeTreats > 0) {
-        treatSourceEl.textContent = `${activeTreats} active (Fed)`;
-      } else if (freeRemMs > 0) {
-        treatSourceEl.textContent = `Snaps +10% (${formatPetCooldownShort(freeRemMs)})`;
-      } else if (appetite.state === 'craving') {
-        treatSourceEl.textContent = 'Craving! Snaps Ready';
-      } else if (appetite.state === 'hungry') {
-        treatSourceEl.textContent = 'Hungry • Snaps Ready';
-      } else {
-        treatSourceEl.textContent = 'Happy Snaps Ready';
-      }
-    }
-    const toySourceEl = document.getElementById('moodSourceToys');
-    if (toySourceEl) {
-      if (toyInfo.freshFloorBonus > 0) {
-        toySourceEl.textContent = `+${toyInfo.floorBonus}% (+${toyInfo.freshFloorBonus}% Fresh)`;
-      } else {
-        toySourceEl.textContent = toyInfo.floorBonus > 0 ? `+${toyInfo.floorBonus}% floor` : '0/3 owned';
-      }
-    }
-    const decorSourceEl = document.getElementById('moodSourceDecor');
-    if (decorSourceEl) {
-      const decorBonuses = getDecorBonuses();
-      const awaySlowPct = Math.round((1 - decorBonuses.awayMoodDecayMult) * 100);
-      const campfireNote = awaySlowPct > 0 ? ` • -${awaySlowPct}% away decay` : '';
-      decorSourceEl.textContent = decorFloor <= 0
-        ? `None (Max ${capFmt}%)`
-        : `+${decorFmt}% (Max ${capFmt}%)${campfireNote}`;
-    }
-  }
-
-  function refreshWeatherHUD(): void {
-    const weather = getCurrentWeather();
-    const { next, msRemaining } = getNextWeatherInfo();
-
-    const badgeIcon = document.getElementById('weatherBadgeIcon');
-    const badgeText = document.getElementById('weatherBadgeText');
-    setHtmlIfChanged(badgeIcon, uiIconHtml(weather.icon));
-    if (badgeText) badgeText.textContent = `${weather.name} | ${weather.shortMod}`;
-    if (weatherBadgeBtn) {
-      weatherBadgeBtn.classList.remove('weather-sunny', 'weather-windy', 'weather-rain', 'weather-heavyRain', 'weather-twilight', 'weather-snow', 'weather-aurora');
-      weatherBadgeBtn.classList.add(`weather-${weather.id}`);
-    }
-
-    const popTitle = document.getElementById('weatherPopoverTitle');
-    const popMod = document.getElementById('weatherPopoverMod');
-    const popDesc = document.getElementById('weatherPopoverDesc');
-    const popSky = document.getElementById('weatherSkyStatus');
-    const popCount = document.getElementById('weatherCountdown');
-    const popNext = document.getElementById('weatherNextPreview');
-    const tod = getTimeOfDayInfo();
-    const moon = getMoonPhaseInfo();
-    setHtmlIfChanged(popTitle, `${uiIconHtml(weather.icon)} <span>${weather.name}</span>`);
-    if (popMod) popMod.textContent = weather.modLabel;
-    if (popDesc) popDesc.textContent = weather.desc;
-    setHtmlIfChanged(popSky, `${uiIconHtml(tod.icon)} <span>${tod.name}</span> <span>|</span> ${uiIconHtml(moon.icon)} <span>${moon.name}</span>`);
-    if (popCount) {
-      popCount.textContent = formatWeatherCountdown(msRemaining);
-    }
-    setHtmlIfChanged(popNext, `<span>Next:</span> ${uiIconHtml(next.icon)} <span>${next.name}</span>`);
-  }
-
-  function closeWeatherPopover(): void {
-    if (weatherPopoverEl) weatherPopoverEl.style.display = 'none';
-    if (weatherBadgeBtn) weatherBadgeBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function closeMoodPopover(): void {
-    if (moodPopoverEl) moodPopoverEl.style.display = 'none';
-    if (moodBadgeBtn) moodBadgeBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function closeParkScorePopover(): void {
-    if (parkScorePopoverEl) parkScorePopoverEl.style.display = 'none';
-    if (parkScoreBadgeBtn) parkScoreBadgeBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function formatCheckInWaitShort(ms: number): string {
-    const totalMin = Math.max(1, Math.ceil(ms / 60000));
-    const h = Math.floor(totalMin / 60);
-    const m = totalMin % 60;
-    return h > 0 ? `${h}h ${m}m` : `${m}m`;
-  }
-
-  function refreshParkScoreHUD(nowMs: number = Date.now(), animatePop = false): void {
-    const breakdown = getLiveParkScoreBreakdown(nowMs);
-    const prevScore = lastDisplayedParkScore;
-    lastDisplayedParkScore = breakdown.totalScore;
-    lastParkScoreLiveHudAt = nowMs;
-
-    const badgeText = document.getElementById('parkScoreBadgeText');
-    if (badgeText) {
-      badgeText.textContent = `Score ${breakdown.totalScore}`;
-    }
-    if (parkScoreBadgeBtn) {
-      parkScoreBadgeBtn.classList.remove(
-        'tier-starter',
-        'tier-bronze',
-        'tier-silver',
-        'tier-gold',
-        'tier-platinum',
-        'tier-diamond',
-        'tier-star'
-      );
-      parkScoreBadgeBtn.classList.add(`tier-${breakdown.tier.id}`);
-      parkScoreBadgeBtn.title = `Weekly Park Score: ${breakdown.totalScore}/1,000 (${breakdown.tier.name})`;
-      if (animatePop && prevScore >= 0 && breakdown.totalScore > prevScore) {
-        parkScoreBadgeBtn.classList.remove('is-score-pop');
-        void parkScoreBadgeBtn.offsetWidth;
-        parkScoreBadgeBtn.classList.add('is-score-pop');
-        if (lastParkScorePopTimer !== null) window.clearTimeout(lastParkScorePopTimer);
-        lastParkScorePopTimer = window.setTimeout(() => {
-          parkScoreBadgeBtn.classList.remove('is-score-pop');
-          lastParkScorePopTimer = null;
-        }, 360);
-      }
-    }
-
-    const popoverOpen = Boolean(parkScorePopoverEl && parkScorePopoverEl.style.display !== 'none');
-    if (!popoverOpen) return;
-
-    const popTitle = document.getElementById('parkScorePopoverTitle');
-    const popTier = document.getElementById('parkScorePopoverTier');
-    const bestLabel = document.getElementById('parkScoreBestLabel');
-    const newBestBadge = document.getElementById('parkScoreNewBestBadge');
-    const barsEl = document.getElementById('parkScoreBars');
-    const todayCheckInEl = document.getElementById('parkScoreTodayCheckIn');
-    const weekStripEl = document.getElementById('parkScoreWeekStrip');
-    const rewardEl = document.getElementById('parkScoreRewardPreview');
-    const countdownEl = document.getElementById('parkScoreResetCountdown');
-
-    setHtmlIfChanged(popTitle, `${uiIconHtml('trophy')} <span>Park Score: ${breakdown.totalScore} / 1,000</span>`);
-    if (popTier) {
-      popTier.textContent = breakdown.tier.name;
-    }
-
-    const bestScore = Math.max(0, Math.round(Number(state.highestParkScore) || 0));
-    const isBeatingBest = bestScore > 0 && breakdown.totalScore > bestScore;
-    if (bestLabel) {
-      bestLabel.textContent =
-        bestScore > 0
-          ? `Personal Best: ${bestScore.toLocaleString()} (${getParkScoreTier(bestScore).shortName})`
-          : 'Personal Best: 0';
-    }
-    if (newBestBadge) {
-      newBestBadge.textContent = 'ON PACE!';
-      newBestBadge.style.display = isBeatingBest ? 'inline-flex' : 'none';
-    }
-
-    if (barsEl) {
-      const rows = [
-        {
-          label: 'Happiness',
-          sub: `${Math.round(breakdown.avgHappiness)}% weekly avg`,
-          pts: breakdown.happinessPoints,
-          max: HAPPINESS_SCORE_CAP
-        },
-        {
-          label: '3× Check-Ins',
-          sub: `${breakdown.fullCheckInDays}/7 full days`,
-          pts: breakdown.fullCheckInPoints,
-          max: FULL_CHECKIN_SCORE_CAP
-        },
-        {
-          label: 'Day Streak',
-          sub: breakdown.bestCheckInStreak >= 2 ? `${breakdown.bestCheckInStreak}d best run` : 'Need 2+ days',
-          pts: breakdown.streakBonusPoints,
-          max: 110
-        },
-        {
-          label: 'Active Care',
-          sub: `${breakdown.petsCount} pets • ${breakdown.treatsCount} treats`,
-          pts: breakdown.carePoints,
-          max: CARE_SCORE_CAP
-        },
-        {
-          label: 'Daily Goals',
-          sub: `${breakdown.goalsCompleted} done • ${breakdown.goalClearDays} clears`,
-          pts: breakdown.goalsPoints,
-          max: GOALS_SCORE_CAP
-        },
-        {
-          label: 'Park Design',
-          sub: 'Decor, tiles & upgrades',
-          pts: breakdown.beautyPoints,
-          max: BEAUTY_SCORE_CAP
-        }
-      ];
-      const barsHtml = rows
-        .map(row => {
-          const pct = Math.max(0, Math.min(100, Math.round((row.pts / row.max) * 100)));
-          const maxedCls = row.pts >= row.max ? ' is-maxed' : '';
-          return (
-            `<div class="park-score-bar-row">` +
-            `<div class="park-score-bar-head">` +
-            `<span class="park-score-bar-label">${row.label}</span>` +
-            `<span class="park-score-bar-val">${row.pts}/${row.max}</span>` +
-            `</div>` +
-            `<div class="park-score-bar-track"><div class="park-score-bar-fill${maxedCls}" style="width: ${pct}%;"></div></div>` +
-            `<div class="park-score-bar-sub">${row.sub}</div>` +
-            `</div>`
-          );
-        })
-        .join('');
-      setHtmlIfChanged(barsEl, barsHtml);
-    }
-
-    if (todayCheckInEl) {
-      const dg = ensureCurrentDailyGoals(nowMs);
-      const todayCount = Math.max(0, Math.floor(Number(dg.progress.checkIns) || 0));
-      const lastAt = Number(dg.lastCheckInAt) || 0;
-      const waitMs = lastAt > 0 ? Math.max(0, lastAt + CHECKIN_COOLDOWN_MS - nowMs) : 0;
-      if (todayCount >= 3) {
-        todayCheckInEl.textContent = `Today: ${todayCount}/3 ✓`;
-      } else if (waitMs > 0) {
-        todayCheckInEl.textContent = `Today: ${todayCount}/3 • Next in ${formatCheckInWaitShort(waitMs)}`;
-      } else {
-        todayCheckInEl.textContent = `Today: ${todayCount}/3 • Ready!`;
-      }
-    }
-
-    if (weekStripEl) {
-      const stripHtml = breakdown.weekDays
-        .map(day => {
-          const cls = [
-            'park-score-day-cell',
-            day.isToday ? 'is-today' : '',
-            day.isFull ? 'is-full' : '',
-            day.isFuture ? 'is-future' : ''
-          ]
-            .filter(Boolean)
-            .join(' ');
-          const dots = [0, 1, 2]
-            .map(i => `<span class="park-score-day-dot${day.checkIns > i ? ' is-lit' : ''}"></span>`)
-            .join('');
-          return (
-            `<div class="${cls}" title="${day.dayShort}: ${day.checkIns}/3 check-ins">` +
-            `<span class="park-score-day-label">${day.dayShort}</span>` +
-            `<span class="park-score-day-dots">${dots}</span>` +
-            `</div>`
-          );
-        })
-        .join('');
-      setHtmlIfChanged(weekStripEl, stripHtml);
-    }
-
-    if (rewardEl) {
-      setHtmlIfChanged(
-        rewardEl,
-        breakdown.projectedMagicReward > 0
-          ? `<span>Sun Reward:</span> ${magicInlineHtml(`+${breakdown.projectedMagicReward}`)}`
-          : `<span>Sun Reward:</span> <span>Earn 50+ pts</span>`
-      );
-    }
-    if (countdownEl) {
-      countdownEl.textContent = `Resets in ${formatResetCountdown(getNextSundayResetMs(nowMs) - nowMs)}`;
-    }
-  }
-
-  function maybeShowWeeklyScoreModal(): boolean {
-    const pending = state.weeklyParkScore?.pendingWeeklyReward;
-    if (!pending || pending.magicBones <= 0) return false;
-    if (
-      isModalCurrentlyOpen('introModal') ||
-      isModalCurrentlyOpen('offlineModal') ||
-      isModalCurrentlyOpen('perkModal') ||
-      isModalCurrentlyOpen('helpModal') ||
-      isModalCurrentlyOpen('weeklyScoreModal') ||
-      Boolean(activeOfflineModalSummary)
-    ) {
-      return false;
-    }
-
-    const modal = document.getElementById('weeklyScoreModal');
-    if (!modal) return false;
-    const weekEl = document.getElementById('weeklyScoreModalWeek');
-    const valEl = document.getElementById('weeklyScoreModalValue');
-    const tierEl = document.getElementById('weeklyScoreModalTier');
-    const newBestEl = document.getElementById('weeklyScoreModalNewBest');
-    const statsEl = document.getElementById('weeklyScoreModalStats');
-    const rewardEl = document.getElementById('weeklyScoreModalReward');
-
-    if (weekEl) weekEl.textContent = `Week of ${pending.weekLabel}`;
-    if (valEl) valEl.textContent = `${pending.score.toLocaleString()} / 1,000`;
-    if (tierEl) tierEl.textContent = pending.tierName;
-    if (newBestEl) newBestEl.style.display = pending.isNewBest ? 'inline-flex' : 'none';
-    if (statsEl) {
-      const streakTxt = pending.bestCheckInStreak >= 2 ? ` • ${pending.bestCheckInStreak}d Streak` : '';
-      statsEl.textContent = `Avg Mood ${Math.round(pending.avgHappiness)}% • ${pending.fullCheckInDays}/7 Check-In Days${streakTxt}`;
-    }
-    if (rewardEl) {
-      setHtmlIfChanged(rewardEl, `<span class="pp-inline-pair"><span>+${pending.magicBones.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}</span>`);
-    }
-
-    closeWeatherPopover();
-    closeMoodPopover();
-    closeParkScorePopover();
-    modal.style.display = 'flex';
-    syncRootBackgroundColor();
-    return true;
-  }
-
-  function claimPendingWeeklyScoreReward(): void {
-    const modal = document.getElementById('weeklyScoreModal');
-    const pending = state.weeklyParkScore?.pendingWeeklyReward;
-    if (pending && pending.magicBones > 0) {
-      const awarded = addMagicBones(pending.magicBones, false);
-      state.weeklyParkScore.pendingWeeklyReward = null;
-      sfx.goalClaim();
-      addFloatingText(
-        viewportW * 0.5,
-        viewportH * 0.42,
-        `+${awarded.toLocaleString()} Magic!`,
-        '#ffeaa7',
-        'center',
-        'magic'
-      );
-      updateUI();
-      saveGame();
-    }
-    if (modal) modal.style.display = 'none';
-    syncRootBackgroundColor();
-    flushPendingArrivalBanner(220);
-  }
-
-  document.getElementById('btnClaimWeeklyScore')?.addEventListener('click', () => {
-    initAudio();
-    claimPendingWeeklyScoreReward();
-  });
-
-  weatherBadgeBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    initAudio();
-    if (!weatherPopoverEl) return;
-    const isOpen = weatherPopoverEl.style.display !== 'none';
-    closeMoodPopover();
-    closeParkScorePopover();
-    if (isOpen) {
-      closeWeatherPopover();
-    } else {
-      refreshWeatherHUD();
-      weatherPopoverEl.style.display = 'flex';
-      weatherBadgeBtn.setAttribute('aria-expanded', 'true');
-      sfx.collect();
-    }
-  });
-
-  moodBadgeBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    initAudio();
-    if (!moodPopoverEl) return;
-    const isOpen = moodPopoverEl.style.display !== 'none';
-    closeWeatherPopover();
-    closeParkScorePopover();
-    if (isOpen) {
-      closeMoodPopover();
-    } else {
-      refreshMoodHUD();
-      moodPopoverEl.style.display = 'flex';
-      moodBadgeBtn.setAttribute('aria-expanded', 'true');
-      sfx.collect();
-    }
-  });
-
-  parkScoreBadgeBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    initAudio();
-    if (!parkScorePopoverEl) return;
-    const isOpen = parkScorePopoverEl.style.display !== 'none';
-    closeWeatherPopover();
-    closeMoodPopover();
-    if (isOpen) {
-      closeParkScorePopover();
-    } else {
-      parkScorePopoverEl.style.display = 'flex';
-      parkScoreBadgeBtn.setAttribute('aria-expanded', 'true');
-      refreshParkScoreHUD(Date.now(), false);
-      sfx.collect();
-    }
-  });
-
-  document.getElementById('btnOpenMoodBreakdown')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    initAudio();
-    closeMoodPopover();
-    closeParkScorePopover();
-    tabBtns.forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    const rosterTabBtn = document.querySelector<HTMLButtonElement>('.tab-btn[data-tab="tab-roster"]');
-    rosterTabBtn?.classList.add('active');
-    document.getElementById('tab-roster')?.classList.add('active');
-    openMenu('half');
-    updateUI();
-    renderRosterTab();
-  });
-
-  document.addEventListener('click', (e) => {
-    if (
-      weatherPopoverEl &&
-      weatherPopoverEl.style.display !== 'none' &&
-      !weatherPopoverEl.contains(e.target as Node) &&
-      e.target !== weatherBadgeBtn &&
-      !weatherBadgeBtn?.contains(e.target as Node)
-    ) {
-      closeWeatherPopover();
-    }
-    if (
-      moodPopoverEl &&
-      moodPopoverEl.style.display !== 'none' &&
-      !moodPopoverEl.contains(e.target as Node) &&
-      e.target !== moodBadgeBtn &&
-      !moodBadgeBtn?.contains(e.target as Node)
-    ) {
-      closeMoodPopover();
-    }
-    if (
-      parkScorePopoverEl &&
-      parkScorePopoverEl.style.display !== 'none' &&
-      !parkScorePopoverEl.contains(e.target as Node) &&
-      e.target !== parkScoreBadgeBtn &&
-      !parkScoreBadgeBtn?.contains(e.target as Node)
-    ) {
-      closeParkScorePopover();
-    }
-  });
+  const {
+    refreshGoalBadges,
+    refreshDailyResetTimer,
+    renderGoalsTab,
+    containerHasActivePointer,
+    weatherPopoverEl,
+    moodPopoverEl,
+    parkScorePopoverEl,
+    getLastParkScoreLiveHudAt,
+    formatWeatherCountdown,
+    getActiveTreatTypeCount,
+    refreshMoodHUD,
+    refreshWeatherHUD,
+    closeWeatherPopover,
+    closeMoodPopover,
+    closeParkScorePopover,
+    refreshParkScoreHUD,
+    maybeShowWeeklyScoreModal,
+    claimPendingWeeklyScoreReward
+  } = hudAndGoals;
 
   function handleAndroidBackNavigation(): boolean {
     if (parkScorePopoverEl && parkScorePopoverEl.style.display !== 'none') {
@@ -14009,9 +8784,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       clearTilesConfirmModal.style.display = 'none';
       return true;
     }
-    if (isModalCurrentlyOpen('retireConfirmModal') && retireConfirmModal) {
-      pendingRetireDogId = null;
-      retireConfirmModal.style.display = 'none';
+    if (isModalCurrentlyOpen('retireConfirmModal')) {
+      closeRetireConfirmModal();
       return true;
     }
     if (isModalCurrentlyOpen('rerollModal')) {
@@ -14122,6 +8896,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
       const dt = rawDt > 1 ? 0.016 : Math.min(0.05, Math.max(0, rawDt));
+      const treatDt = Math.min(AWAY_MIN_SECONDS, Math.max(0, rawDt));
 
       if (!document.hidden && dt > 0) {
         const prevActiveSec = Math.floor(Math.max(0, Number(state.activePlaySeconds) || 0));
@@ -14178,14 +8953,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const prevFeastCeil = Math.ceil(state.feastTimer);
 
       if (state.kongTimer > 0) {
-        state.kongTimer = Math.max(0, state.kongTimer - dt);
+        state.kongTimer = Math.max(0, state.kongTimer - treatDt);
         if (state.kongTimer === 0) state.kongStacks = 0;
       } else if (state.kongStacks > 0) {
         state.kongStacks = 0;
       }
 
       if (state.baconTimer > 0) {
-        state.baconTimer = Math.max(0, state.baconTimer - dt);
+        state.baconTimer = Math.max(0, state.baconTimer - treatDt);
         if (state.baconTimer === 0) {
           state.baconStacks = 0;
         }
@@ -14194,7 +8969,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       if (state.pupCupTimer > 0) {
-        state.pupCupTimer = Math.max(0, state.pupCupTimer - dt);
+        state.pupCupTimer = Math.max(0, state.pupCupTimer - treatDt);
         if (state.pupCupTimer === 0) {
           state.pupCupStacks = 0;
         }
@@ -14203,14 +8978,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
 
       if (state.xpTreatTimer > 0) {
-        state.xpTreatTimer = Math.max(0, state.xpTreatTimer - dt);
+        state.xpTreatTimer = Math.max(0, state.xpTreatTimer - treatDt);
         if (state.xpTreatTimer === 0) state.xpTreatStacks = 0;
       } else if (state.xpTreatStacks > 0) {
         state.xpTreatStacks = 0;
       }
 
       if (state.feastTimer > 0) {
-        state.feastTimer = Math.max(0, state.feastTimer - dt);
+        state.feastTimer = Math.max(0, state.feastTimer - treatDt);
         if (state.feastTimer === 0) {
           state.feastStacks = 0;
         }
@@ -14352,7 +9127,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         refreshParkScoreHUD(freshNowMs, false);
         saveGameAt(freshNowMs);
         maybeShowWeeklyScoreModal();
-      } else if (freshNowMs - lastParkScoreLiveHudAt >= 1000) {
+      } else if (freshNowMs - getLastParkScoreLiveHudAt() >= 1000) {
         refreshParkScoreHUD(freshNowMs, false);
       }
       if (nextMoodInfo.tier !== prevMoodTier) {
@@ -14424,7 +9199,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         renderDogsShop();
         renderRosterTab();
         renderDogBoxTab();
-        if (activeDogManageState && isModalCurrentlyOpen('dogManageModal')) {
+        if (hasActiveDogManageModal() && isModalCurrentlyOpen('dogManageModal')) {
           renderDogManageModal();
         }
         updateUI();
@@ -14888,6 +9663,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             renderables.push({
               sortY: centeredY,
               draw: () => drawCustomTree(dec.gx, dec.gy)
+            });
+          } else if (dec.type === 'pineTree') {
+            renderables.push({
+              sortY: centeredY,
+              draw: () => drawPineTree(dec.gx, dec.gy)
             });
           } else if (dec.type === 'flowers') {
             renderables.push({

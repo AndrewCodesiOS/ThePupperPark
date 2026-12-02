@@ -1,4 +1,49 @@
 import { BREED_BY_KEY, BREED_LIST, BreedTraitSpec } from '../breeds';
+import { DailyGoalsState } from '../goals';
+import { ParkScoreTierId, WeeklyParkScoreState } from '../parkScore';
+import { UiIconId } from '../uiIcons';
+import { WeatherId } from '../weather';
+
+export const BREED_LABELS: Record<string, string> = Object.fromEntries(
+  BREED_LIST.map(b => [b.key, b.shortLabel])
+);
+
+export const BASE_MAX_DOGS = 6;
+export const EXPANDED_MAX_DOGS = 8;
+export const DOG_BOX_MAX = 50;
+export const EXPANDED_GRID_SIZE = 8;
+export const MAX_BONES = 50000000;
+export const AWAY_MIN_SECONDS = 15;
+export const RETIRE_REFUND_RATE = 0.25;
+export const REROLL_STEP_COST = 25;
+export const REROLL_MAX_COST = 250;
+
+export const HAPPINESS_BASE_FLOOR = 30;
+export const HAPPINESS_MAX = 100;
+export const HAPPINESS_MAX_FLOOR = 50;
+export const HAPPINESS_MAX_FRESH_TOY_FLOOR = 8;
+export const TREAT_CRAVING_FLOOR_DROP = 15;
+export const HAPPINESS_CRAVING_MIN_FLOOR = 20;
+
+export const VALID_WEATHER_IDS: ReadonlySet<WeatherId> = new Set<WeatherId>([
+  'sunny',
+  'windy',
+  'rain',
+  'heavyRain',
+  'twilight',
+  'snow',
+  'aurora'
+]);
+
+export const VALID_TREAT_VARIETIES: ReadonlySet<string> = new Set<string>([
+  'free',
+  'cup',
+  'xp',
+  'kong',
+  'feast',
+  'bacon'
+]);
+
 
 export interface BreedCfg {
   rank: number;
@@ -73,6 +118,7 @@ export interface PerkItem {
 
 export type DecorType =
   | 'tree'
+  | 'pineTree'
   | 'flowers'
   | 'mushrooms'
   | 'fountain'
@@ -472,3 +518,212 @@ export const MANOR_COLOR_PALETTES: Record<ManorColorId, ManorColorPalette> = {
     sparkleColor: '#ffeaa7'
   }
 };
+
+export const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover', 'moss', 'water'];
+
+export function createEmptyDecorInventory(): Record<DecorType, number> {
+  return {
+    tree: 0,
+    pineTree: 0,
+    flowers: 0,
+    mushrooms: 0,
+    fountain: 0,
+    hydrant: 0,
+    slide: 0,
+    lamp: 0,
+    campfire: 0,
+    windmill: 0,
+    gazebo: 0,
+    goldenHydrant: 0,
+    doghouseManor: 0
+  };
+}
+
+export function createDefaultUnlockedTiles(): Record<CustomTileStyle, boolean> {
+  return {
+    cobble: false,
+    sand: false,
+    clover: false,
+    moss: false,
+    water: false
+  };
+}
+
+export function createDefaultUnlockedManorColors(): Record<ManorColorUpgradeId, boolean> {
+  return {
+    ivory: false,
+    sage: false,
+    rose: false,
+    midnight: false
+  };
+}
+
+export interface GameState {
+  bones: number;
+  lifetimeBones: number;
+  magicBones: number;
+  nextNameIndex: number;
+  namePool?: string[];
+  dogs: Record<string, number>;
+  shinyDogs: Array<{ breed: string; color: string | null }>;
+  roster: RosterEntry[];
+  dogBox: RosterEntry[];
+  perks: PerkItem[];
+  decorInventory: Record<DecorType, number>;
+  placedDecorations: PlacedDecor[];
+  starterProps: StarterPropsState;
+  selectedMushroomColor: MushroomColorId;
+  isPlacingDecor: boolean;
+  isMovingParkSign: boolean;
+  activeDecorType: DecorType | null;
+  isClearingDecor: boolean;
+  unlockedTiles: Record<CustomTileStyle, boolean>;
+  tileMap: Record<string, CustomTileStyle>;
+  parkExpanded: boolean;
+  unlockedManorColors: Record<ManorColorUpgradeId, boolean>;
+  manorColor: ManorColorId;
+  doghouseChristmasLightsUnlocked: boolean;
+  doghouseChristmasLightsOn: boolean;
+  pineTreeChristmasLightsOn: boolean;
+  manorOfferingsDateKey: string;
+  manorOfferingsUsed: number;
+  isPaintingTiles: boolean;
+  activeTileBrush: TileStyle;
+  showNameTags: boolean;
+  soundEnabled: boolean;
+  ambientEnabled: boolean;
+  textScale: 1 | 1.15 | 1.3;
+  hasSeenHint: boolean;
+  hasSeenIntro: boolean;
+  parkName: string;
+  starterBreed: string | null;
+  starterWasShiny: boolean;
+  everNamedPark: boolean;
+  cameraAngle: number;
+  zoomLevel: number;
+  digPower: number;
+  speedMultiplier: number;
+  idleMultiplier: number;
+  magicChance: number;
+  boneCapEverShown: boolean;
+  boneCapReachedNotified: boolean;
+  kongTimer: number;
+  baconTimer: number;
+  pupCupTimer: number;
+  xpTreatTimer: number;
+  feastTimer: number;
+  kongStacks: number;
+  baconStacks: number;
+  pupCupStacks: number;
+  xpTreatStacks: number;
+  feastStacks: number;
+  feastAnimTimer: number;
+  hasTennisBall: boolean;
+  hasFrisbee: boolean;
+  hasDuck: boolean;
+  freshBallUntil: number;
+  freshDuckUntil: number;
+  freshFrisbeeUntil: number;
+  isDraftingPerk: boolean;
+  treasurePityProgress: number;
+  packHappiness: number;
+  lastWhistleBoostAt: number;
+  lastFreeTreatAt: number;
+  lastTreatAt: number;
+  costs: Record<string, number>;
+  breedEconomyVersion: number;
+  startDate: number;
+  activePlaySeconds: number;
+  lifetimeMagicBones: number;
+  totalDigsCount: number;
+  totalTapsCount: number;
+  totalPetsCount: number;
+  totalTreatsCount: number;
+  totalDogTreatsServed: number;
+  uniqueTreatsGiven: string[];
+  totalFeastsGiven: number;
+  totalWhistlesCount: number;
+  totalRerollsCount: number;
+  totalFreshToyBoosts: number;
+  totalShiniesFound: number;
+  totalCheckInsCount: number;
+  totalCheckInDays: number;
+  lastCheckInDateKey: string;
+  checkInStreak: number;
+  bestCheckInStreak: number;
+  totalDailyGoalsClaimed: number;
+  totalDailyBonusesClaimed: number;
+  uniqueBreedsOwned: string[];
+  everRecruitedFieldBreed: boolean;
+  everRecruitedShiny: boolean;
+  everFullPack: boolean;
+  everExpandedPack: boolean;
+  everJoyful: boolean;
+  everEcstatic: boolean;
+  everBuiltWaterPond: boolean;
+  everSwamInPond: boolean;
+  everSkatedOnIce: boolean;
+  everCampfireInSnow: boolean;
+  weathersSeen: WeatherId[];
+  auroraNightsVisited: string[];
+  totalRainDigs: number;
+  totalSnowDigs: number;
+  auroraShiniesFound: number;
+  claimedAchievements: Record<string, boolean>;
+  dailyGoals: DailyGoalsState;
+  weeklyParkScore: WeeklyParkScoreState;
+  highestParkScore: number;
+  highestParkScoreTier: ParkScoreTierId;
+  highestParkScoreWeekKey: string;
+  prestigeLevel: number;
+  totalPrestiges: number;
+  prestigeBonusTotal: number;
+  totalPrestigeLegacyMilestones: number;
+  bestPrestigeLegacyMilestones: number;
+  maxShiniesCarriedPrestige: number;
+  runBonesEarned: number;
+  runBoneCapReached: boolean;
+  runMaxHappinessReached: boolean;
+  lastSaveTime: number;
+  [key: string]: unknown;
+}
+
+export type DrawerSnapState = 'half' | 'expanded';
+
+export type HappinessTierId = 'cozy' | 'happy' | 'joyful' | 'ecstatic';
+
+export interface HappinessInfo {
+  value: number;
+  roundedPct: number;
+  floor: number;
+  tier: HappinessTierId;
+  name: string;
+  icon: UiIconId;
+  boneMult: number;
+  xpMult: number;
+  paceMult: number;
+  magicAdd: number;
+  wagMult: number;
+  wagAmp: number;
+  shortBonus: string;
+  bonusSummary: string;
+}
+
+export interface WeatherConfig {
+  id: WeatherId;
+  name: string;
+  icon: UiIconId;
+  shortMod: string;
+  modLabel: string;
+  desc: string;
+  digSpeedMult: number;
+  walkSpeedMult: number;
+  boneMult: number;
+  treasureMult: number;
+  magicAdd: number;
+  xpMult: number;
+  shinyMult: number;
+}
+
+
+

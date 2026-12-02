@@ -16,6 +16,8 @@ export type ShopArtId =
   | 'decorMushrooms'
   | 'decorHydrant'
   | 'decorTree'
+  | 'decorPineTree'
+  | 'decorPineTreeLit'
   | 'decorLamp'
   | 'decorCampfire'
   | 'decorWindmill'
@@ -1005,6 +1007,178 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
         ctx.fill();
       });
+
+      ctx.restore();
+      break;
+    }
+
+    case 'decorPineTree':
+    case 'decorPineTreeLit': {
+      const isLit = id === 'decorPineTreeLit';
+      drawParkBackdrop(ctx, isLit ? '#162447' : '#213d63', isLit ? '#29487a' : '#3d6e9e', true);
+
+      ctx.save();
+      ctx.translate(32, 54.5);
+      ctx.scale(0.84, 0.84);
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(1.2, 4.2, 19.5, 8.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trunk base moss
+      ctx.fillStyle = '#1b6641';
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, 8.2, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tapered bark trunk
+      const trunkGrad = ctx.createLinearGradient(-5, 0, 5, 0);
+      trunkGrad.addColorStop(0, '#4f2f1c');
+      trunkGrad.addColorStop(0.42, '#835234');
+      trunkGrad.addColorStop(1, '#3f2414');
+      ctx.fillStyle = trunkGrad;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, 2.8);
+      ctx.quadraticCurveTo(-3.4, -2.2, -3.1, -13.5);
+      ctx.lineTo(3.1, -13.5);
+      ctx.quadraticCurveTo(3.4, -2.2, 5.2, 2.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#361e10';
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
+
+      const pineTiers = [
+        { yBase: -9.5, yTip: -27.5, halfW: 19.2, droop: 3.4, lobes: 5 },
+        { yBase: -20.5, yTip: -38.0, halfW: 15.6, droop: 2.9, lobes: 4 },
+        { yBase: -31.0, yTip: -47.2, halfW: 11.8, droop: 2.3, lobes: 3 },
+        { yBase: -40.8, yTip: -54.8, halfW: 7.4, droop: 1.7, lobes: 2 }
+      ];
+
+      const traceTier = (yBase: number, yTip: number, halfW: number, droop: number, lobes: number) => {
+        ctx.beginPath();
+        ctx.moveTo(0, yTip);
+        ctx.quadraticCurveTo(halfW * 0.48, (yTip + yBase) * 0.52, halfW, yBase);
+        for (let i = 0; i < lobes; i++) {
+          const t0 = i / lobes;
+          const t1 = (i + 1) / lobes;
+          const x0 = halfW * (1 - 2 * t0);
+          const x1 = halfW * (1 - 2 * t1);
+          const xm = (x0 + x1) * 0.5;
+          const midDip = yBase + droop * (1 - Math.abs(0.5 - (t0 + t1) * 0.5) * 0.65);
+          ctx.quadraticCurveTo(xm, midDip + 1.1, x1, yBase - (i < lobes - 1 ? 0.6 : 0));
+        }
+        ctx.quadraticCurveTo(-halfW * 0.48, (yTip + yBase) * 0.52, 0, yTip);
+        ctx.closePath();
+      };
+
+      pineTiers.forEach((tier, idx) => {
+        ctx.save();
+        ctx.translate(0, 1.35);
+        traceTier(tier.yBase, tier.yTip + 1.0, tier.halfW * 0.99, tier.droop, tier.lobes);
+        ctx.fillStyle = '#0e4731';
+        ctx.fill();
+        ctx.restore();
+
+        const boughGrad = ctx.createLinearGradient(-tier.halfW, tier.yTip, tier.halfW, tier.yBase);
+        boughGrad.addColorStop(0, idx >= 2 ? '#2aa360' : '#228e52');
+        boughGrad.addColorStop(0.52, '#1a7546');
+        boughGrad.addColorStop(1, '#125336');
+        traceTier(tier.yBase, tier.yTip, tier.halfW, tier.droop, tier.lobes);
+        ctx.fillStyle = boughGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(10, 44, 28, 0.55)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+
+        ctx.fillStyle = idx >= 2 ? 'rgba(106, 224, 148, 0.36)' : 'rgba(72, 198, 122, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(0, tier.yTip + 0.6);
+        ctx.quadraticCurveTo(-tier.halfW * 0.42, (tier.yTip + tier.yBase) * 0.52, -tier.halfW * 0.78, tier.yBase - 0.6);
+        ctx.quadraticCurveTo(-tier.halfW * 0.25, tier.yBase + tier.droop * 0.35, -tier.halfW * 0.08, tier.yBase - 1.2);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      if (isLit) {
+        const bulbPal = [
+          { core: '#ff5252', glow: '255, 82, 82' },
+          { core: '#ffd93d', glow: '255, 217, 61' },
+          { core: '#2ecc71', glow: '46, 204, 113' },
+          { core: '#48dbfb', glow: '72, 219, 251' },
+          { core: '#ff9f43', glow: '255, 159, 67' }
+        ];
+        const strands = [
+          { x0: -14.5, y0: -12.6, x1: 14.5, y1: -10.8, sag: 3.3, bulbs: 5 },
+          { x0: -11.6, y0: -23.0, x1: 11.6, y1: -21.2, sag: 2.8, bulbs: 4 },
+          { x0: -8.2, y0: -33.2, x1: 8.2, y1: -31.8, sag: 2.1, bulbs: 3 }
+        ];
+        strands.forEach((st, sIdx) => {
+          const cy = (st.y0 + st.y1) * 0.5 + st.sag * 1.45;
+          ctx.strokeStyle = 'rgba(14, 42, 28, 0.85)';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(st.x0, st.y0);
+          ctx.quadraticCurveTo(0, cy, st.x1, st.y1);
+          ctx.stroke();
+
+          for (let i = 0; i < st.bulbs; i++) {
+            const t = (i + 0.5) / st.bulbs;
+            const omt = 1 - t;
+            const bx = omt * omt * st.x0 + t * t * st.x1;
+            const by = omt * omt * st.y0 + 2 * omt * t * cy + t * t * st.y1;
+            const pal = bulbPal[(i + sIdx * 2) % bulbPal.length];
+            const halo = ctx.createRadialGradient(bx, by + 0.6, 0.4, bx, by + 0.6, 5.8);
+            halo.addColorStop(0, `rgba(${pal.glow}, 0.82)`);
+            halo.addColorStop(0.55, `rgba(${pal.glow}, 0.28)`);
+            halo.addColorStop(1, `rgba(${pal.glow}, 0)`);
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(bx, by + 0.6, 5.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = pal.core;
+            ctx.beginPath();
+            ctx.ellipse(bx, by + 0.9, 1.45, 1.85, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.beginPath();
+            ctx.arc(bx - 0.35, by + 0.5, 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+
+        // Glowing star topper
+        const starHalo = ctx.createRadialGradient(0, -56.4, 0.6, 0, -56.4, 10.5);
+        starHalo.addColorStop(0, 'rgba(255, 238, 145, 0.92)');
+        starHalo.addColorStop(0.5, 'rgba(255, 204, 77, 0.36)');
+        starHalo.addColorStop(1, 'rgba(255, 204, 77, 0)');
+        ctx.fillStyle = starHalo;
+        ctx.beginPath();
+        ctx.arc(0, -56.4, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(0, -56.4);
+        ctx.fillStyle = '#ffe066';
+        ctx.strokeStyle = '#d48806';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        for (let p = 0; p < 10; p++) {
+          const ang = -Math.PI / 2 + (p * Math.PI) / 5;
+          const rad = p % 2 === 0 ? 4.4 : 2.0;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (p === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.restore();
       break;

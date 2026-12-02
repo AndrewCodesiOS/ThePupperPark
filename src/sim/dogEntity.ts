@@ -248,7 +248,9 @@ export function createDogClass(deps: DogEntityDeps) {
     getDogPersonalRadius,
     DOG_MIN_SEPARATION,
     DOG_AVOID_RADIUS,
-    getLiquidWaterShorePush
+    getLiquidWaterShorePush,
+    segmentBlockedByObstacles,
+    getPredictiveObstacleSteer
   } = nav;
 
   const drawMiniSparkle = (
@@ -322,10 +324,15 @@ export function createDogClass(deps: DogEntityDeps) {
     lastProgressGx: number;
     lastProgressGy: number;
     lastTargetDist: number;
+    lastWpDist: number;
+    stuckPathMoved: number;
     walkTargetElapsed: number;
     smoothSteerX: number;
     smoothSteerY: number;
     squeezeTimer: number;
+    avoidSidePref: number;
+    avoidSideTimer: number;
+    replanCooldown: number;
     faceFlipCooldown: number;
 
     constructor(gx: number, gy: number, rosterId: string, breed = 'aussie', isShiny = false, shinyColor: string | null = null) {
@@ -389,10 +396,15 @@ export function createDogClass(deps: DogEntityDeps) {
       this.lastProgressGx = safeStart.gx;
       this.lastProgressGy = safeStart.gy;
       this.lastTargetDist = 0;
+      this.lastWpDist = 0;
+      this.stuckPathMoved = 0;
       this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
+      this.avoidSidePref = 0;
+      this.avoidSideTimer = 0;
+      this.replanCooldown = 0;
       this.faceFlipCooldown = 0;
 
       // During 9 PM - 7 AM local time, each dog starts with a flat 50% chance to be curled up in overnight sleep
@@ -422,10 +434,15 @@ export function createDogClass(deps: DogEntityDeps) {
       this.lastProgressGx = this.gx;
       this.lastProgressGy = this.gy;
       this.lastTargetDist = 0;
+      this.lastWpDist = 0;
+      this.stuckPathMoved = 0;
       this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
+      this.avoidSidePref = 0;
+      this.avoidSideTimer = 0;
+      this.replanCooldown = 0;
     }
 
     setWalkTarget(gx: number, gy: number): void {
@@ -443,10 +460,15 @@ export function createDogClass(deps: DogEntityDeps) {
       this.lastProgressGx = this.gx;
       this.lastProgressGy = this.gy;
       this.lastTargetDist = Math.hypot(gx - this.gx, gy - this.gy);
+      this.lastWpDist = this.lastTargetDist;
+      this.stuckPathMoved = 0;
       this.walkTargetElapsed = 0;
       this.smoothSteerX = 0;
       this.smoothSteerY = 0;
       this.squeezeTimer = 0;
+      this.avoidSidePref = 0;
+      this.avoidSideTimer = 0;
+      this.replanCooldown = 0;
       const dgx = gx - this.gx;
       const dgy = gy - this.gy;
       const dLen = Math.hypot(dgx, dgy);
@@ -462,11 +484,29 @@ export function createDogClass(deps: DogEntityDeps) {
       }
     }
 
+    getStationaryDogBlockers(): Array<{ gx: number; gy: number; r: number }> {
+      const myR = getDogPersonalRadius(this.breed);
+      const blockers: Array<{ gx: number; gy: number; r: number }> = [];
+      const allDogs = deps.getDogs();
+      for (let i = 0; i < allDogs.length; i++) {
+        const other = allDogs[i];
+        if (other === this) continue;
+        if (other.state === 'WALK' || other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
+        blockers.push({
+          gx: other.gx,
+          gy: other.gy,
+          r: myR + getDogPersonalRadius(other.breed) * 0.85
+        });
+      }
+      return blockers;
+    }
+
     computeNavPath(force = false): boolean {
       if (!force && this.navRecalcCooldown > 0 && this.navWaypoints.length > 0 && this.navBuiltVersion === deps.nav.getNavCacheVersion()) {
         return true;
       }
-      const path = findNavPath(this.gx, this.gy, this.targetGx, this.targetGy);
+      const avoidDogs = this.getStationaryDogBlockers();
+      const path = findNavPath(this.gx, this.gy, this.targetGx, this.targetGy, { avoidDogs });
       this.navBuiltVersion = deps.nav.getNavCacheVersion();
       this.navRecalcCooldown = 0.45;
       if (!path || path.length === 0) {
@@ -474,6 +514,7 @@ export function createDogClass(deps: DogEntityDeps) {
         return false;
       }
       this.navWaypoints = path;
+      this.lastWpDist = Math.hypot(path[0].gx - this.gx, path[0].gy - this.gy);
       return true;
     }
 
@@ -1258,12 +1299,13 @@ export function createDogClass(deps: DogEntityDeps) {
       let chosen: { gx: number; gy: number } | null = null;
       let chosenPath: Array<{ gx: number; gy: number }> | null = null;
 
+      const stationaryBlockers = this.getStationaryDogBlockers();
       // Sample open, reachable dry digging/strolling spots spaced away from obstacles, water edges, and other deps.getDogs()
       const gridSize = getGridSize();
       for (let attempt = 0; attempt < 26; attempt++) {
         const rx = 0.62 + Math.random() * (gridSize - 1.24);
         const ry = 0.62 + Math.random() * (gridSize - 1.24);
-        if (isPointBlockedByObstacle(rx, ry, 0.12)) continue;
+        if (isPointBlockedByObstacle(rx, ry, 0.14)) continue;
         if (isNearWaterBowl(rx, ry, 0.72)) continue;
         if (isNearParkToy(rx, ry, attempt < 22 ? TOY_CLEAR_MARGIN : 0.50)) continue;
         if (isNearAnyWaterTile(rx, ry, attempt < 20 ? WATER_REST_MARGIN : 0.24)) continue;
@@ -1278,7 +1320,7 @@ export function createDogClass(deps: DogEntityDeps) {
         );
         if (crowded) continue;
 
-        const path = findNavPath(this.gx, this.gy, rx, ry);
+        const path = findNavPath(this.gx, this.gy, rx, ry, { avoidDogs: stationaryBlockers });
         if (path) {
           chosen = { gx: rx, gy: ry };
           chosenPath = path;
@@ -1301,7 +1343,7 @@ export function createDogClass(deps: DogEntityDeps) {
           const pool = spread.length > 0 ? spread : basePool;
           const pick = pool[Math.floor(Math.random() * pool.length)];
           chosen = pick;
-          chosenPath = findNavPath(this.gx, this.gy, pick.gx, pick.gy);
+          chosenPath = findNavPath(this.gx, this.gy, pick.gx, pick.gy, { avoidDogs: stationaryBlockers });
         }
       }
 
@@ -1311,6 +1353,7 @@ export function createDogClass(deps: DogEntityDeps) {
           this.navWaypoints = chosenPath;
           this.navBuiltVersion = deps.nav.getNavCacheVersion();
           this.navRecalcCooldown = 0.45;
+          this.lastWpDist = Math.hypot(chosenPath[0].gx - this.gx, chosenPath[0].gy - this.gy);
         }
         // Dogs stroll & explore more often than they dig, keeping bone flow paced and the park lifelike
         const digChance = getActiveTreatTypeCount() > 0 ? 0.62 : 0.42;
@@ -2068,28 +2111,67 @@ export function createDogClass(deps: DogEntityDeps) {
           // Advance through reached intermediate waypoints (tighter turn radius near ponds so corners aren't clipped)
           while (this.navWaypoints.length > 1) {
             const wp = this.navWaypoints[0];
-            const reachRadius = isNearWaterTile(wp.gx, wp.gy, 0.28) ? 0.10 : 0.18;
+            const reachRadius = isNearWaterTile(wp.gx, wp.gy, 0.28) ? 0.12 : 0.22;
             if (Math.hypot(wp.gx - this.gx, wp.gy - this.gy) < reachRadius) {
               this.navWaypoints.shift();
+              if (this.navWaypoints.length > 0) {
+                this.lastWpDist = Math.hypot(this.navWaypoints[0].gx - this.gx, this.navWaypoints[0].gy - this.gy);
+              }
             } else {
               break;
             }
           }
 
-          const activeWp = this.navWaypoints[0] || { gx: this.targetGx, gy: this.targetGy };
-          const sdx = activeWp.gx - this.gx;
-          const sdy = activeWp.gy - this.gy;
-          const sDist = Math.hypot(sdx, sdy);
+          if (this.squeezeTimer > 0) this.squeezeTimer = Math.max(0, this.squeezeTimer - dt);
+          if (this.faceFlipCooldown > 0) this.faceFlipCooldown = Math.max(0, this.faceFlipCooldown - dt);
+          if (this.replanCooldown > 0) this.replanCooldown = Math.max(0, this.replanCooldown - dt);
+          if (this.avoidSideTimer > 0) {
+            this.avoidSideTimer = Math.max(0, this.avoidSideTimer - dt);
+            if (this.avoidSideTimer === 0) this.avoidSidePref = 0;
+          }
+
+          const myRadius = getDogPersonalRadius(this.breed);
+          const isCasualWalkTarget = !this.drinkTarget && !this.slideTarget && !this.treatTarget && !this.swimTarget && !this.onReachToy;
+          // Early blocked-destination escape: if a stationary pup occupies our stroll/dig spot, pick a clean open spot instead of circling!
+          if (isCasualWalkTarget && dist < 1.35) {
+            const targetOccupiedByStationaryDog = deps.getDogs().some(other => {
+              if (other === this || other.state === 'WALK' || other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') return false;
+              const needClear = myRadius + getDogPersonalRadius(other.breed) + 0.12;
+              return Math.hypot(other.gx - this.targetGx, other.gy - this.targetGy) < needClear;
+            });
+            if (targetOccupiedByStationaryDog || isPointBlockedByObstacle(this.targetGx, this.targetGy, 0.04)) {
+              this.pickNewTarget();
+              return;
+            }
+          }
+
+          const ignoreObsKey = this.drinkTarget?.key;
+          let activeWp = this.navWaypoints[0] || { gx: this.targetGx, gy: this.targetGy };
+          let sdx = activeWp.gx - this.gx;
+          let sdy = activeWp.gy - this.gy;
+          let sDist = Math.hypot(sdx, sdy);
+
+          // Live path self-healing: if avoidance nudged us behind a static object relative to our next waypoint, re-plan around it immediately!
+          if (
+            this.replanCooldown <= 0 &&
+            sDist > 0.36 &&
+            segmentBlockedByObstacles(this.gx, this.gy, activeWp.gx, activeWp.gy, 0.04, ignoreObsKey)
+          ) {
+            this.replanCooldown = 0.28;
+            if (this.computeNavPath(true) && this.navWaypoints.length > 0) {
+              activeWp = this.navWaypoints[0];
+              sdx = activeWp.gx - this.gx;
+              sdy = activeWp.gy - this.gy;
+              sDist = Math.hypot(sdx, sdy);
+            }
+          }
 
           let moveX = sDist > 1e-4 ? sdx / sDist : 0;
           let moveY = sDist > 1e-4 ? sdy / sDist : 0;
 
-          if (this.squeezeTimer > 0) this.squeezeTimer = Math.max(0, this.squeezeTimer - dt);
-          if (this.faceFlipCooldown > 0) this.faceFlipCooldown = Math.max(0, this.faceFlipCooldown - dt);
-
           const gridSize = getGridSize();
           const edgeMargin = this.slideTarget ? 0.2 : 0.32;
-          const nearObstacle = isPointBlockedByObstacle(this.gx, this.gy, 0.22);
+          const nearObstacle = isPointBlockedByObstacle(this.gx, this.gy, 0.24, ignoreObsKey);
           const avoidWaterStep =
             !isWaterFrozen() &&
             !this.swimTarget &&
@@ -2097,22 +2179,47 @@ export function createDogClass(deps: DogEntityDeps) {
             !isLiquidWaterTile(this.targetGx, this.targetGy) &&
             !isLiquidWaterTile(activeWp.gx, activeWp.gy);
 
-          // Smooth size-aware dog-to-dog avoidance steering with predictive lookahead & obstacle-aware passing
+          // Long-range predictive steering around BOTH static obstacles and other dogs (prevents tight circling & collision jitter)
           let avoidX = 0;
           let avoidY = 0;
           let forwardDamp = 1.0;
-          const myRadius = getDogPersonalRadius(this.breed);
           const approachingReserved = Boolean(
-            ((this.drinkTarget || this.slideTarget || this.treatTarget) && dist < 0.34) ||
+            ((this.drinkTarget || this.slideTarget || this.treatTarget) && dist < 0.42) ||
             (this.onReachToy && dist < 0.48)
           );
-          let avoidScale = approachingReserved ? 0.32 : 1.0;
+          let avoidScale = approachingReserved ? 0.30 : 1.0;
           if (this.squeezeTimer > 0) {
             avoidScale *= 0.36;
           }
 
-          const lookAheadGx = this.gx + moveX * 0.24;
-          const lookAheadGy = this.gy + moveY * 0.24;
+          let committedSide = 0;
+          // 1. Predictive static-obstacle lookahead (up to 1.2 tiles ahead) so dogs arc smoothly around trees/fountains/doghouse early
+          if (!approachingReserved && sDist > 0.28) {
+            const obsLookAhead = Math.min(1.20, Math.max(0.55, sDist));
+            const obsSteer = getPredictiveObstacleSteer(
+              this.gx,
+              this.gy,
+              moveX,
+              moveY,
+              obsLookAhead,
+              this.avoidSidePref,
+              ignoreObsKey,
+              avoidWaterStep
+            );
+            if (Math.abs(obsSteer.x) > 1e-4 || Math.abs(obsSteer.y) > 1e-4) {
+              avoidX += obsSteer.x * (this.squeezeTimer > 0 ? 0.65 : 1.0);
+              avoidY += obsSteer.y * (this.squeezeTimer > 0 ? 0.65 : 1.0);
+              if (obsSteer.side !== 0) {
+                committedSide = obsSteer.side;
+              }
+            }
+          }
+
+          // 2. Predictive dog-to-dog steering (near + far lookahead & moving-dog velocity lead)
+          const nearLookGx = this.gx + moveX * 0.42;
+          const nearLookGy = this.gy + moveY * 0.42;
+          const farLookGx = this.gx + moveX * 0.92;
+          const farLookGy = this.gy + moveY * 0.92;
 
           for (let i = 0; i < deps.getDogs().length; i++) {
             const other = deps.getDogs()[i];
@@ -2120,13 +2227,20 @@ export function createDogClass(deps: DogEntityDeps) {
             if (other.state === 'SLIDE_CLIMB' || other.state === 'SLIDE_DOWN') continue;
 
             const pairMinSep = Math.max(DOG_MIN_SEPARATION * 0.8, myRadius + getDogPersonalRadius(other.breed));
-            const pairAvoidRadius = Math.max(DOG_AVOID_RADIUS, pairMinSep + 0.46);
+            const pairAvoidRadius = Math.max(DOG_AVOID_RADIUS + 0.32, pairMinSep + 0.76);
+            const radialEngageRadius = pairMinSep + 0.30;
+
+            // Predict where a walking dog will be ~0.45s ahead so two pups arc cleanly around each other early
+            const otherLead = other.state === 'WALK' ? 0.42 : 0;
+            const predOtherGx = other.gx + other.moveDirGx * otherLead;
+            const predOtherGy = other.gy + other.moveDirGy * otherLead;
 
             const rx = this.gx - other.gx;
             const ry = this.gy - other.gy;
             const d = Math.hypot(rx, ry);
-            const lookDist = Math.hypot(lookAheadGx - other.gx, lookAheadGy - other.gy);
-            const effectiveD = Math.min(d, lookDist);
+            const nearLookDist = Math.hypot(nearLookGx - predOtherGx, nearLookGy - predOtherGy);
+            const farLookDist = Math.hypot(farLookGx - predOtherGx, farLookGy - predOtherGy);
+            const effectiveD = Math.min(d, nearLookDist, farLookDist + 0.14);
             if (effectiveD >= pairAvoidRadius) continue;
 
             let nx = 0;
@@ -2142,30 +2256,27 @@ export function createDogClass(deps: DogEntityDeps) {
 
             // Positive aheadDot means the other dog is ahead along our current path
             const aheadDot = moveX * (-nx) + moveY * (-ny);
-            // Ignore deps.getDogs() we've already passed unless we're still within personal-space separation
-            if (aheadDot < -0.25 && d > pairMinSep) continue;
+            // Ignore dogs we've already passed unless we're still within personal-space separation
+            if (aheadDot < -0.15 && d > pairMinSep) continue;
 
-            const closeness = Math.max(0, Math.min(1, (pairAvoidRadius - effectiveD) / pairAvoidRadius));
-            const radialWeight =
-              (nearObstacle ? 0.72 : 1.38) *
-              (0.32 * closeness + 0.98 * closeness * closeness) *
-              avoidScale;
-            avoidX += nx * radialWeight;
-            avoidY += ny * radialWeight;
-
-            // Cancel straight-ahead shove when walking directly into another dog's personal space
-            if (aheadDot > 0.25 && d < pairMinSep * 1.18 && !approachingReserved && this.squeezeTimer <= 0) {
-              const blockRatio = Math.max(0, Math.min(1, (pairMinSep * 1.18 - d) / (pairMinSep * 0.65)));
-              forwardDamp = Math.min(forwardDamp, Math.max(0.18, 1 - blockRatio * aheadDot * 0.82));
+            // Radial pushback only engages inside the inner personal cushion (outer zone uses smooth tangent arc only)
+            if (d < radialEngageRadius) {
+              const radialClose = Math.max(0, Math.min(1, (radialEngageRadius - d) / radialEngageRadius));
+              const radialWeight =
+                (nearObstacle ? 0.65 : 1.18) *
+                (0.28 * radialClose + 0.92 * radialClose * radialClose) *
+                avoidScale;
+              avoidX += nx * radialWeight;
+              avoidY += ny * radialWeight;
             }
 
-            // Smooth obstacle-aware tangential sidestep so deps.getDogs() arc cleanly around each other
-            if (aheadDot > -0.20) {
+            // Smooth obstacle-aware tangential sidestep so dogs arc wide early and straighten once alongside/past
+            if (aheadDot > 0.04) {
               const txR = -ny;
               const tyR = nx;
               const txL = ny;
               const tyL = -nx;
-              const probeDist = 0.44;
+              const probeDist = 0.54;
               const rGx = this.gx + txR * probeDist;
               const rGy = this.gy + tyR * probeDist;
               const lGx = this.gx + txL * probeDist;
@@ -2173,12 +2284,12 @@ export function createDogClass(deps: DogEntityDeps) {
               const rightClear =
                 rGx >= edgeMargin && rGx <= gridSize - edgeMargin &&
                 rGy >= edgeMargin && rGy <= gridSize - edgeMargin &&
-                !isPointBlockedByObstacle(rGx, rGy, 0.04) &&
+                !isPointBlockedByObstacle(rGx, rGy, 0.05, ignoreObsKey) &&
                 (!avoidWaterStep || !isNearWaterTile(rGx, rGy, 0.16));
               const leftClear =
                 lGx >= edgeMargin && lGx <= gridSize - edgeMargin &&
                 lGy >= edgeMargin && lGy <= gridSize - edgeMargin &&
-                !isPointBlockedByObstacle(lGx, lGy, 0.04) &&
+                !isPointBlockedByObstacle(lGx, lGy, 0.05, ignoreObsKey) &&
                 (!avoidWaterStep || !isNearWaterTile(lGx, lGy, 0.16));
 
               let sideSign = 1;
@@ -2187,38 +2298,59 @@ export function createDogClass(deps: DogEntityDeps) {
               } else if (leftClear && !rightClear) {
                 sideSign = -1;
               } else if (other.state === 'WALK') {
-                // Consistent right-hand passing rule: because (nx, ny) is opposite for each dog,
-                // both choosing +1 steers them cleanly into opposite lanes without head-on deadlock!
+                // Consistent right-hand passing rule: both choosing +1 steers them cleanly into opposite lanes!
                 sideSign = 1;
               } else {
-                // Around stationary deps.getDogs() (sitting/sleeping/digging/eating), take whichever open side aligns best with our goal
+                // Around stationary dogs, keep committed passing side if open to prevent flip-flop circling
                 const alignR = txR * moveX + tyR * moveY;
                 const alignL = txL * moveX + tyL * moveY;
-                sideSign = alignR >= alignL ? 1 : -1;
+                if (this.avoidSidePref !== 0 && Math.abs(alignR - alignL) < 0.35) {
+                  sideSign = this.avoidSidePref;
+                } else {
+                  sideSign = alignR >= alignL ? 1 : -1;
+                }
+                if (committedSide === 0) {
+                  committedSide = sideSign;
+                }
               }
 
-              const tangentBase = other.state === 'WALK' ? 1.38 : 1.58;
-              const tangent = closeness * tangentBase * avoidScale;
+              // Dampen forward shove only when close and boxed in, keeping forward progress alive when a pass lane is open
+              if (aheadDot > 0.30 && d < pairMinSep * 1.15 && !approachingReserved && this.squeezeTimer <= 0) {
+                const bothBlocked = !rightClear && !leftClear;
+                const minForward = bothBlocked ? 0.18 : 0.38;
+                const blockRatio = Math.max(0, Math.min(1, (pairMinSep * 1.15 - d) / (pairMinSep * 0.65)));
+                forwardDamp = Math.min(forwardDamp, Math.max(minForward, 1 - blockRatio * aheadDot * 0.65));
+              }
+
+              const closeness = Math.max(0, Math.min(1, (pairAvoidRadius - effectiveD) / pairAvoidRadius));
+              const aheadScale = Math.min(1, aheadDot / 0.35);
+              const tangentBase = other.state === 'WALK' ? 1.22 : 1.34;
+              const tangent = closeness * aheadScale * tangentBase * avoidScale;
               avoidX += (-ny * sideSign) * tangent;
               avoidY += (nx * sideSign) * tangent;
             }
           }
 
+          if (committedSide !== 0) {
+            this.avoidSidePref = committedSide;
+            this.avoidSideTimer = 0.45;
+          }
+
           // Cap avoidance force so crowded gaps never cancel forward intent into zero-length jitter
           const avoidMag = Math.hypot(avoidX, avoidY);
-          const maxAvoid = nearObstacle ? 1.55 : 2.25;
+          const maxAvoid = nearObstacle ? 1.65 : 2.15;
           if (avoidMag > maxAvoid) {
             avoidX = (avoidX / avoidMag) * maxAvoid;
             avoidY = (avoidY / avoidMag) * maxAvoid;
           }
 
-          // Gentle shoreline cushion keeps dry deps.getDogs() smoothly gliding parallel to liquid pond edges instead of dragging
+          // Gentle shoreline cushion keeps dry dogs smoothly gliding parallel to liquid pond edges instead of dragging
           let shoreX = 0;
           let shoreY = 0;
           if (avoidWaterStep) {
-            const sp = getLiquidWaterShorePush(this.gx, this.gy, 0.26);
-            shoreX = sp.x * 1.05;
-            shoreY = sp.y * 1.05;
+            const sp = getLiquidWaterShorePush(this.gx, this.gy, 0.28);
+            shoreX = sp.x * 1.10;
+            shoreY = sp.y * 1.10;
           }
 
           let rawSteerX = moveX * forwardDamp + avoidX + shoreX;
@@ -2238,7 +2370,7 @@ export function createDogClass(deps: DogEntityDeps) {
               ? walkSpeed * 1.24
               : walkSpeed;
 
-          // Smooth steering blend (gentle glide momentum on frozen ice scaled to speed & waypoint proximity so deps.getDogs() never orbit)
+          // Smooth steering blend (gentle glide momentum on frozen ice scaled to speed & waypoint proximity so dogs never orbit)
           if (Math.hypot(this.smoothSteerX, this.smoothSteerY) < 0.05) {
             this.smoothSteerX = rawSteerX;
             this.smoothSteerY = rawSteerY;
@@ -2269,7 +2401,7 @@ export function createDogClass(deps: DogEntityDeps) {
           const tryGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step));
 
           const stepBlocked = (gx: number, gy: number): boolean =>
-            isPointBlockedByObstacle(gx, gy, 0.02) || (avoidWaterStep && isLiquidWaterTile(gx, gy));
+            isPointBlockedByObstacle(gx, gy, 0.02, ignoreObsKey) || (avoidWaterStep && isLiquidWaterTile(gx, gy));
 
           const stepCrowdsDog = (gx: number, gy: number): boolean => {
             if (approachingReserved || this.squeezeTimer > 0) return false;
@@ -2291,7 +2423,7 @@ export function createDogClass(deps: DogEntityDeps) {
             this.gx = tryGx;
             this.gy = tryGy;
           } else {
-            // Full-speed goal-aligned obstacle, shoreline & dog-passing slide (normalized unit vectors so deps.getDogs() arc cleanly!)
+            // Continuity-aware obstacle, shoreline & dog-passing slide (breaks symmetric left/right ties cleanly without jitter!)
             const baseAngle = Math.atan2(steerY, steerX);
             const slideDirs: Array<{ ux: number; uy: number }> = [];
             if (Math.abs(steerX) > 0.05) slideDirs.push({ ux: steerX >= 0 ? 1 : -1, uy: 0 });
@@ -2301,7 +2433,7 @@ export function createDogClass(deps: DogEntityDeps) {
               const a = baseAngle + rotOffsets[r];
               slideDirs.push({ ux: Math.cos(a), uy: Math.sin(a) });
             }
-            let bestCand: { gx: number; gy: number } | null = null;
+            let bestCand: { gx: number; gy: number; ux: number; uy: number } | null = null;
             let bestScore = -Infinity;
             for (let c = 0; c < slideDirs.length; c++) {
               const sd = slideDirs[c];
@@ -2313,11 +2445,14 @@ export function createDogClass(deps: DogEntityDeps) {
               if (cLen < step * 0.35) continue;
               if (stepBlocked(candGx, candGy)) continue;
               const crowds = stepCrowdsDog(candGx, candGy);
-              const goalDot = (cdx / cLen) * moveX + (cdy / cLen) * moveY;
-              const score = goalDot + (cLen / Math.max(1e-4, step)) * 0.25 - (crowds ? 1.6 : 0);
+              const dirUx = cdx / cLen;
+              const dirUy = cdy / cLen;
+              const goalDot = dirUx * moveX + dirUy * moveY;
+              const contDot = dirUx * this.moveDirGx + dirUy * this.moveDirGy;
+              const score = goalDot + contDot * 0.42 + (cLen / Math.max(1e-4, step)) * 0.25 - (crowds ? 1.6 : 0);
               if (score > bestScore) {
                 bestScore = score;
-                bestCand = { gx: candGx, gy: candGy };
+                bestCand = { gx: candGx, gy: candGy, ux: dirUx, uy: dirUy };
               }
             }
             if (bestCand) {
@@ -2358,13 +2493,13 @@ export function createDogClass(deps: DogEntityDeps) {
           }
 
           // Hard safety invariant: never allow a walking dog inside any solid park obstacle
-          if (isPointBlockedByObstacle(this.gx, this.gy, 0.015)) {
-            const pushed = pushOutsideAllObstacles(this.gx, this.gy, 0.03);
+          if (isPointBlockedByObstacle(this.gx, this.gy, 0.015, ignoreObsKey)) {
+            const pushed = pushOutsideAllObstacles(this.gx, this.gy, 0.03, ignoreObsKey);
             this.gx = pushed.gx;
             this.gy = pushed.gy;
           }
 
-          // Smooth, size-aware personal-space separation that yields gracefully in tight corridors (never shoving dry deps.getDogs() into water)
+          // Smooth, size-aware personal-space separation that yields gracefully in tight corridors (never shoving dry dogs into water)
           const sepBlend = Math.min(0.62, dt * 14);
           for (let i = 0; i < deps.getDogs().length; i++) {
             const other = deps.getDogs()[i];
@@ -2401,6 +2536,7 @@ export function createDogClass(deps: DogEntityDeps) {
           const stepGx = this.gx - prevGx;
           const stepGy = this.gy - prevGy;
           const stepLen = Math.hypot(stepGx, stepGy);
+          this.stuckPathMoved += stepLen;
           if (stepLen > 0.0005) {
             const dirBlend = Math.min(1, dt * 16);
             const targetDirX = stepGx / stepLen;
@@ -2421,29 +2557,38 @@ export function createDogClass(deps: DogEntityDeps) {
             const wantRight = headingScreenX >= 0;
             if (wantRight !== this.facingRight) {
               this.facingRight = wantRight;
-              this.faceFlipCooldown = 0.10;
+              this.faceFlipCooldown = 0.12;
             }
           }
 
-          // Anti-stuck & anti-orbit recovery: detect stalled motion or circling around a target without closing in
+          // Fast anti-stuck, anti-jitter & anti-circling recovery across ALL legs (intermediate & final)
           this.walkTargetElapsed += dt;
           this.stuckTimer += dt;
-          if (this.stuckTimer >= 0.55) {
-            const progress = Math.hypot(this.gx - this.lastProgressGx, this.gy - this.lastProgressGy);
+          if (this.stuckTimer >= 0.45) {
+            const netProgress = Math.hypot(this.gx - this.lastProgressGx, this.gy - this.lastProgressGy);
             const curTargetDist = Math.hypot(this.targetGx - this.gx, this.targetGy - this.gy);
+            const curWpDist = Math.hypot(activeWp.gx - this.gx, activeWp.gy - this.gy);
             const onFinalLeg = this.navWaypoints.length <= 1;
+            const tightCircling = this.stuckPathMoved > 0.30 && netProgress < this.stuckPathMoved * 0.44;
+            const notClosingWp = this.walkTargetElapsed > 1.0 && curWpDist > this.lastWpDist - 0.05 && curWpDist > 0.22;
             const orbiting =
-              (onFinalLeg && this.walkTargetElapsed > 1.4 && curTargetDist > this.lastTargetDist - 0.06 && curTargetDist > 0.22) ||
-              this.walkTargetElapsed > 14.0;
+              tightCircling ||
+              notClosingWp ||
+              (onFinalLeg && this.walkTargetElapsed > 1.1 && curTargetDist > this.lastTargetDist - 0.06 && curTargetDist > 0.22) ||
+              this.walkTargetElapsed > 12.0;
             this.lastProgressGx = this.gx;
             this.lastProgressGy = this.gy;
+            this.stuckPathMoved = 0;
             this.stuckTimer = 0;
 
-            if (progress < 0.08 || orbiting) {
+            if (netProgress < 0.07 || orbiting) {
               this.stuckCount += 1;
-              if (this.stuckCount === 1 && this.walkTargetElapsed <= 14.0) {
-                this.squeezeTimer = 1.05;
+              if (this.stuckCount === 1 && this.walkTargetElapsed <= 12.0 && !(isCasualWalkTarget && onFinalLeg && tightCircling)) {
+                this.squeezeTimer = 0.95;
+                this.avoidSidePref = 0;
+                this.avoidSideTimer = 0;
                 this.lastTargetDist = curTargetDist;
+                this.lastWpDist = curWpDist;
                 if (!this.computeNavPath(true)) {
                   this.cancelSlide();
                   this.cancelDrink();
@@ -2463,6 +2608,7 @@ export function createDogClass(deps: DogEntityDeps) {
             } else {
               this.stuckCount = 0;
               this.lastTargetDist = onFinalLeg ? Math.min(this.lastTargetDist, curTargetDist) : curTargetDist;
+              this.lastWpDist = Math.min(this.lastWpDist, curWpDist);
             }
           }
         }
