@@ -1,3 +1,47 @@
+import { BREED_BY_KEY, BREED_LIST, BreedTraitSpec } from '../breeds';
+
+export interface BreedCfg {
+  rank: number;
+  cost: number;
+  costMult: number;
+  priceCap: number;
+  walkMult: number;
+  digSec: number;
+  payoutMult: number;
+  scalingMult: number;
+  xpMult: number;
+  magicBonus: number;
+  treasureChance: number;
+}
+
+export const BREED_CONFIG: Record<string, BreedCfg> = Object.fromEntries(
+  BREED_LIST.map(b => [
+    b.key,
+    {
+      rank: b.rank,
+      cost: b.cost,
+      costMult: b.costMult,
+      priceCap: b.priceCap,
+      walkMult: b.walkMult,
+      digSec: b.digSec,
+      payoutMult: b.payoutMult,
+      scalingMult: b.scalingMult,
+      xpMult: b.xpMult,
+      magicBonus: b.magicBonus,
+      treasureChance: b.treasureChance
+    }
+  ])
+);
+
+export function normalizeBreedKey(breed: string): string {
+  return BREED_CONFIG[breed] ? breed : 'aussie';
+}
+
+export function getBreedTrait(breed: string | null | undefined): BreedTraitSpec {
+  const key = breed ? normalizeBreedKey(breed) : 'aussie';
+  return (BREED_BY_KEY[key] || BREED_BY_KEY.aussie).trait;
+}
+
 export interface RosterEntry {
   id: string;
   breed: string;
@@ -144,6 +188,68 @@ export const MAX_SPEED_MULTIPLIER = 1.80;
 export const BASE_TILE_W = 96;
 export const BASE_TILE_H = 48;
 
+export const BASE_GRID_SIZE = 7;
+export const PARK_EXPANSION_WALK_BONUS = 0.15;
+export const MAX_DOG_LEVEL = 1000;
+
+export const BASE_DIG_XP = 10;
+export const BASE_MAGIC_DIG_XP = 15;
+export const BASE_PET_XP = 8;
+export const BASE_SLIDE_XP = 12;
+export const BASE_SWIM_XP = 10;
+export const BASE_TOY_PLAY_XP = 6;
+
+export const SLIDE_RUSH_DURATION_SEC = 20;
+export const SLIDE_RUSH_PACE_BONUS = 0.30;
+export const SLIDE_RUSH_BONE_BONUS = 0.25;
+
+export const SWIM_TRIGGER_CHANCE = 0.055;
+export const SWIM_COOLDOWN_MIN_SEC = 110;
+export const SWIM_COOLDOWN_MAX_SEC = 160;
+export const SWIM_DURATION_MIN_SEC = 6.5;
+export const SWIM_DURATION_MAX_SEC = 8.5;
+export const SWIM_BOOST_DURATION_SEC = 45;
+export const SWIM_BOOST_BONE_BONUS = 0.35;
+export const WATER_MAX_COVERAGE_RATIO = 0.25;
+
+export const TREASURE_PITY_HARD_CAP = 2.5;
+export const MAX_MAGIC_CHANCE = 0.75;
+
+export const DAY_SLEEP_MIN_SEC = 7.0;
+export const DAY_SLEEP_MAX_SEC = 13.0;
+export const DAY_SLEEP_COOLDOWN_MIN_SEC = 35;
+export const DAY_SLEEP_COOLDOWN_MAX_SEC = 65;
+
+export const NIGHT_SLEEP_START_HOUR = 21;
+export const NIGHT_SLEEP_END_HOUR = 7;
+export const NIGHT_SLEEP_CHANCE = 0.50;
+export const NIGHT_SLEEP_MIN_MS = 35 * 60 * 1000;
+export const NIGHT_SLEEP_MAX_MS = 2 * 60 * 60 * 1000;
+
+export function isNightSleepWindow(nowMs = Date.now()): boolean {
+  const h = new Date(nowMs).getHours();
+  return h >= NIGHT_SLEEP_START_HOUR || h < NIGHT_SLEEP_END_HOUR;
+}
+
+export function getMsUntilSevenAm(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  const target = new Date(d);
+  target.setHours(NIGHT_SLEEP_END_HOUR, 0, 0, 0);
+  if (target.getTime() <= nowMs) {
+    target.setDate(target.getDate() + 1);
+  }
+  return Math.max(0, target.getTime() - nowMs);
+}
+
+export const BASE_PET_HAPPINESS_GAIN = 1;
+export const SHINY_MAGIC_BONE_BONUS = 1;
+export const SHINY_PALETTES = ['#f1c40f', '#e67e22', '#e84393', '#00cec9', '#fd79a8'];
+
+export const DOG_BARK_MIN_COOLDOWN = 11.0;
+export const DOG_BARK_MAX_COOLDOWN = 20.0;
+export const BARK_TEXT_DURATION = 0.72;
+export const BARK_WORDS = ['Woof!', 'Arf!', 'Bork!', 'Yip!'];
+
 export const DOGHOUSE_TILE = { gx: 1, gy: 1 };
 export const GRAND_DOGHOUSE_ANCHOR = { gx: 0, gy: 0 };
 export const GRAND_DOGHOUSE_TILES: ReadonlyArray<{ gx: number; gy: number }> = [
@@ -156,6 +262,16 @@ export const WATER_BOWL_POS = { gx: 2.1, gy: 1.46 };
 export const GRAND_WATER_BOWL_POS = { gx: 2.1, gy: 1.44 };
 export const STARTER_TREE_TILE = { gx: 5, gy: 1 };
 export const STARTER_SIGN_TILE = { gx: 3, gy: 0 };
+
+export function createDefaultStarterProps(): StarterPropsState {
+  return {
+    showTree: true,
+    showSign: true,
+    signGx: STARTER_SIGN_TILE.gx,
+    signGy: STARTER_SIGN_TILE.gy,
+    showMushrooms: [true, true, true, true]
+  };
+}
 
 export const DOGHOUSE_LIGHTS_COST = 50;
 export const MANOR_COLOR_COST = 200;
