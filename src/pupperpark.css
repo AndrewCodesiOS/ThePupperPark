@@ -29,6 +29,13 @@
   font-family: var(--font-body);
 }
 
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 h1, h2, h3, h4,
 .hud-value,
 .btn-name,
@@ -4306,6 +4313,54 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   font-weight: 600;
   color: #fab1a0;
   line-height: 1.35;
+}
+
+.landmark-action-row {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.landmark-move-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 42px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 234, 167, 0.36);
+  background: linear-gradient(180deg, rgba(255, 214, 112, 0.14), rgba(214, 158, 46, 0.08));
+  color: #fff5d6;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.12s;
+}
+
+.landmark-move-btn:active {
+  transform: scale(0.98);
+}
+
+.landmark-move-sub {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: #ffeaa7;
+  opacity: 0.88;
+}
+
+.decor-lights-btn.is-lights-on {
+  background: linear-gradient(135deg, #2ecc71, #1f9d63);
+  border-color: rgba(129, 236, 236, 0.45);
+  box-shadow: 0 4px 12px rgba(46, 204, 113, 0.28);
+}
+
+.decor-lights-btn.is-lights-off {
+  background: linear-gradient(135deg, #4b5563, #334155);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
 }
 
 .tile-swatch {

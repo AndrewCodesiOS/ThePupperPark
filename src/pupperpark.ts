@@ -162,6 +162,8 @@ export type MushroomColorId = 'lavender' | 'rose' | 'mint' | 'gold' | 'crimson' 
 export interface StarterPropsState {
   showTree: boolean;
   showSign?: boolean;
+  signGx?: number;
+  signGy?: number;
   showMushrooms: [boolean, boolean, boolean, boolean];
 }
 
@@ -413,7 +415,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 0.5
     },
     hydrant: {
-      cost: 200,
+      cost: 150,
       max: 3,
       tileWidth: 1,
       buyLabel: 'Buy Hydrant',
@@ -429,8 +431,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.0
     },
     tree: {
-      cost: 300,
-      max: 3,
+      cost: 200,
+      max: 5,
       tileWidth: 1,
       buyLabel: 'Buy Tree',
       placePrompt: 'Tap an open park tile to place your tree!',
@@ -445,7 +447,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.0
     },
     lamp: {
-      cost: 400,
+      cost: 300,
       max: 4,
       tileWidth: 1,
       buyLabel: 'Buy Lamp',
@@ -461,7 +463,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.0
     },
     campfire: {
-      cost: 650,
+      cost: 300,
       max: 2,
       tileWidth: 1,
       buyLabel: 'Buy Campfire',
@@ -477,7 +479,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.5
     },
     windmill: {
-      cost: 850,
+      cost: 500,
       max: 2,
       tileWidth: 1,
       buyLabel: 'Buy Windmill',
@@ -493,7 +495,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.5
     },
     fountain: {
-      cost: 1000,
+      cost: 750,
       max: 2,
       tileWidth: 1,
       buyLabel: 'Buy Fountain',
@@ -509,7 +511,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 1.5
     },
     slide: {
-      cost: 1500,
+      cost: 1000,
       max: 1,
       tileWidth: 2,
       buyLabel: 'Buy Slide',
@@ -525,7 +527,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 3.0
     },
     gazebo: {
-      cost: 1800,
+      cost: 1250,
       max: 1,
       tileWidth: 2,
       tileHeight: 2,
@@ -542,7 +544,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 3.0
     },
     goldenHydrant: {
-      cost: 2500,
+      cost: 1250,
       max: 1,
       tileWidth: 1,
       buyLabel: 'Buy Golden',
@@ -558,7 +560,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cozyFloor: 3.0
     },
     doghouseManor: {
-      cost: 6000,
+      cost: 5000,
       max: 1,
       tileWidth: 2,
       buyLabel: 'Buy Manor',
@@ -620,6 +622,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return {
       showTree: true,
       showSign: true,
+      signGx: STARTER_SIGN_TILE.gx,
+      signGy: STARTER_SIGN_TILE.gy,
       showMushrooms: [true, true, true, true]
     };
   }
@@ -634,6 +638,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     };
   }
 
+  const DOGHOUSE_LIGHTS_COST = 50;
   const MANOR_COLOR_COST = 200;
   const MANOR_COLOR_UPGRADES: ManorColorUpgradeId[] = ['ivory', 'sage', 'rose', 'midnight'];
   interface ManorColorPalette {
@@ -1363,6 +1368,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     starterProps: StarterPropsState;
     selectedMushroomColor: MushroomColorId;
     isPlacingDecor: boolean;
+    isMovingParkSign: boolean;
     activeDecorType: DecorType | null;
     isClearingDecor: boolean;
     unlockedTiles: Record<CustomTileStyle, boolean>;
@@ -1370,6 +1376,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     parkExpanded: boolean;
     unlockedManorColors: Record<ManorColorUpgradeId, boolean>;
     manorColor: ManorColorId;
+    doghouseChristmasLightsUnlocked: boolean;
+    doghouseChristmasLightsOn: boolean;
     manorOfferingsDateKey: string;
     manorOfferingsUsed: number;
     isPaintingTiles: boolean;
@@ -1484,6 +1492,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     starterProps: createDefaultStarterProps(),
     selectedMushroomColor: 'lavender',
     isPlacingDecor: false,
+    isMovingParkSign: false,
     activeDecorType: null,
     isClearingDecor: false,
     unlockedTiles: createDefaultUnlockedTiles(),
@@ -1491,6 +1500,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     parkExpanded: false,
     unlockedManorColors: createDefaultUnlockedManorColors(),
     manorColor: 'classic',
+    doghouseChristmasLightsUnlocked: false,
+    doghouseChristmasLightsOn: false,
     manorOfferingsDateKey: getLocalDateKey(),
     manorOfferingsUsed: 0,
     isPaintingTiles: false,
@@ -4262,6 +4273,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return tiles;
   }
 
+  function getParkSignTile(): { gx: number; gy: number } {
+    const gridSize = getGridSize();
+    const sp = state.starterProps;
+    if (
+      sp &&
+      typeof sp.signGx === 'number' &&
+      typeof sp.signGy === 'number' &&
+      Number.isInteger(sp.signGx) &&
+      Number.isInteger(sp.signGy) &&
+      sp.signGx >= 0 &&
+      sp.signGx < gridSize &&
+      sp.signGy >= 0 &&
+      sp.signGy < gridSize
+    ) {
+      return { gx: sp.signGx, gy: sp.signGy };
+    }
+    return { gx: STARTER_SIGN_TILE.gx, gy: STARTER_SIGN_TILE.gy };
+  }
+
   function getOccupiedTileMap(): Map<string, string> {
     const occupied = new Map<string, string>();
     occupied.set(`${DOGHOUSE_TILE.gx},${DOGHOUSE_TILE.gy}`, 'Doghouse');
@@ -4271,7 +4301,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       occupied.set(`${STARTER_TREE_TILE.gx},${STARTER_TREE_TILE.gy}`, 'Starter Tree');
     }
     if (sp.showSign !== false) {
-      occupied.set(`${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`, 'Park Sign');
+      const signTile = getParkSignTile();
+      occupied.set(`${signTile.gx},${signTile.gy}`, 'Park Sign');
     }
     mushrooms.forEach((m, idx) => {
       if (sp.showMushrooms[idx] !== false) {
@@ -4621,28 +4652,46 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           ? state.starterProps as Partial<StarterPropsState>
           : {};
         const rawShrooms = Array.isArray(rawStarterProps.showMushrooms) ? rawStarterProps.showMushrooms : [];
-        const rawSignKey = `${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`;
+        const resolvedShowTree = rawStarterProps.showTree !== false;
+        const resolvedShowMushrooms: [boolean, boolean, boolean, boolean] = [
+          rawShrooms[0] !== false,
+          rawShrooms[1] !== false,
+          rawShrooms[2] !== false,
+          rawShrooms[3] !== false
+        ];
+        const hasValidSavedSignCoords =
+          typeof rawStarterProps.signGx === 'number' &&
+          typeof rawStarterProps.signGy === 'number' &&
+          Number.isInteger(rawStarterProps.signGx) &&
+          Number.isInteger(rawStarterProps.signGy) &&
+          rawStarterProps.signGx >= 0 &&
+          rawStarterProps.signGx < activeGridSize &&
+          rawStarterProps.signGy >= 0 &&
+          rawStarterProps.signGy < activeGridSize &&
+          !(rawStarterProps.signGx === DOGHOUSE_TILE.gx && rawStarterProps.signGy === DOGHOUSE_TILE.gy) &&
+          !(resolvedShowTree && rawStarterProps.signGx === STARTER_TREE_TILE.gx && rawStarterProps.signGy === STARTER_TREE_TILE.gy) &&
+          !mushrooms.some((m, idx) => resolvedShowMushrooms[idx] && m.gx === rawStarterProps.signGx && m.gy === rawStarterProps.signGy);
+        const resolvedSignGx = hasValidSavedSignCoords ? (rawStarterProps.signGx as number) : STARTER_SIGN_TILE.gx;
+        const resolvedSignGy = hasValidSavedSignCoords ? (rawStarterProps.signGy as number) : STARTER_SIGN_TILE.gy;
+        const rawSignKey = `${resolvedSignGx},${resolvedSignGy}`;
         const signTileBlockedByLegacySave =
           (Array.isArray(state.placedDecorations) &&
             state.placedDecorations.some(dec =>
               getDecorFootprint(dec.type, dec.gx, dec.gy).some(
-                t => t.gx === STARTER_SIGN_TILE.gx && t.gy === STARTER_SIGN_TILE.gy
+                t => t.gx === resolvedSignGx && t.gy === resolvedSignGy
               )
             )) ||
           (state.tileMap && typeof state.tileMap === 'object' && (state.tileMap as Record<string, unknown>)[rawSignKey] === 'water');
         const resolvedShowSign =
           typeof rawStarterProps.showSign === 'boolean'
-            ? rawStarterProps.showSign
+            ? (rawStarterProps.showSign && !signTileBlockedByLegacySave)
             : !signTileBlockedByLegacySave;
         state.starterProps = {
-          showTree: rawStarterProps.showTree !== false,
+          showTree: resolvedShowTree,
           showSign: resolvedShowSign,
-          showMushrooms: [
-            rawShrooms[0] !== false,
-            rawShrooms[1] !== false,
-            rawShrooms[2] !== false,
-            rawShrooms[3] !== false
-          ]
+          signGx: resolvedSignGx,
+          signGy: resolvedSignGy,
+          showMushrooms: resolvedShowMushrooms
         };
         const rawUnlockedTiles = (state.unlockedTiles && typeof state.unlockedTiles === 'object')
           ? state.unlockedTiles as Partial<Record<CustomTileStyle, unknown>>
@@ -4744,8 +4793,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           typeof state.freshFrisbeeUntil === 'number' && Number.isFinite(state.freshFrisbeeUntil) && state.freshFrisbeeUntil > 0
             ? state.freshFrisbeeUntil
             : 0;
+        state.doghouseChristmasLightsUnlocked = Boolean(parsed.doghouseChristmasLightsUnlocked);
+        state.doghouseChristmasLightsOn =
+          state.doghouseChristmasLightsUnlocked && Boolean(parsed.doghouseChristmasLightsOn);
         state.isDraftingPerk = false;
         state.isPlacingDecor = false;
+        state.isMovingParkSign = false;
         state.activeDecorType = null;
         state.isClearingDecor = false;
         state.isPaintingTiles = false;
@@ -6746,6 +6799,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function cancelDecorPlacement(): void {
     state.isPlacingDecor = false;
+    state.isMovingParkSign = false;
     state.activeDecorType = null;
     const banner = document.getElementById('placementBanner');
     if (banner) banner.style.display = 'none';
@@ -6839,10 +6893,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     // 2. Nothing removable on this tile — provide gentle feedback (ground tiles are edited on the Ground Tiles tab)
     const sp = state.starterProps || createDefaultStarterProps();
+    const signTileForClear = getParkSignTile();
     const isStarterLandmark =
       (tx === DOGHOUSE_TILE.gx && ty === DOGHOUSE_TILE.gy) ||
       (sp.showTree && tx === STARTER_TREE_TILE.gx && ty === STARTER_TREE_TILE.gy) ||
-      (sp.showSign !== false && tx === STARTER_SIGN_TILE.gx && ty === STARTER_SIGN_TILE.gy) ||
+      (sp.showSign !== false && tx === signTileForClear.gx && ty === signTileForClear.gy) ||
       mushrooms.some((m, idx) => sp.showMushrooms[idx] !== false && m.gx === tx && m.gy === ty);
 
     tileRipples.push({
@@ -7002,6 +7057,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function startDecorPlacement(type: DecorType, message: string): void {
     stopTilePaintMode();
     stopSingleClearMode();
+    state.isMovingParkSign = false;
     state.isPlacingDecor = true;
     state.activeDecorType = type;
     closeMenu();
@@ -7015,6 +7071,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (type === 'mushrooms') {
       syncMushroomColorUI();
     }
+    if (banner) banner.style.display = 'flex';
+    sfx.gather();
+  }
+
+  function startParkSignMove(): void {
+    stopTilePaintMode();
+    stopSingleClearMode();
+    state.isPlacingDecor = false;
+    state.activeDecorType = null;
+    state.isMovingParkSign = true;
+    closeMenu();
+    const banner = document.getElementById('placementBanner');
+    const bannerText = document.getElementById('placementBannerText');
+    const mushroomColorsBar = document.getElementById('mushroomPlacementColors');
+    if (mushroomColorsBar) mushroomColorsBar.style.display = 'none';
+    if (bannerText) bannerText.textContent = 'Tap an open park tile to move your Park Sign!';
     if (banner) banner.style.display = 'flex';
     sfx.gather();
   }
@@ -7053,6 +7125,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         delete state.tileMap[`${t.gx},${t.gy}`];
       }
     });
+    // If the player previously moved the Park Sign onto one of the 2x2 Manor tiles, relocate it cleanly
+    const spManor = state.starterProps || createDefaultStarterProps();
+    state.starterProps = spManor;
+    const currentSignTile = getParkSignTile();
+    if (spManor.showSign !== false && isGrandDoghouseTile(currentSignTile.gx, currentSignTile.gy)) {
+      const defaultKey = `${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`;
+      const occNow = getOccupiedTileMap();
+      if (!occNow.has(defaultKey) && state.tileMap[defaultKey] !== 'water') {
+        spManor.signGx = STARTER_SIGN_TILE.gx;
+        spManor.signGy = STARTER_SIGN_TILE.gy;
+      } else {
+        spManor.showSign = false;
+      }
+    }
     invalidateNavCache();
 
     // Safely release any pups sliding/drinking/swimming on evicted decor or standing inside the new 2x2 manor footprint
@@ -7155,6 +7241,55 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       startDecorPlacement(type, cfg.placePrompt);
     });
+  });
+
+  document.getElementById('btnDoghouseLights')?.addEventListener('click', () => {
+    initAudio();
+    const housePos = hasGrandDoghousePlaced()
+      ? gridToScreen(1.0, 1.0)
+      : getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
+    const scale = getScale();
+
+    if (!state.doghouseChristmasLightsUnlocked) {
+      if (state.magicBones < DOGHOUSE_LIGHTS_COST) {
+        sfx.thud();
+        return;
+      }
+      state.magicBones -= DOGHOUSE_LIGHTS_COST;
+      state.doghouseChristmasLightsUnlocked = true;
+      state.doghouseChristmasLightsOn = true;
+      sfx.upgrade();
+      addFloatingText(housePos.x, housePos.y - 44 * scale, 'Christmas Lights Unlocked!', '#ffeaa7');
+      const lightColors = ['#ff5252', '#ffd93d', '#2ecc71', '#48dbfb'];
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.25;
+        const spd = 22 + Math.random() * 28;
+        particles.push({
+          x: housePos.x + (Math.random() - 0.5) * 26 * scale,
+          y: housePos.y - (24 + Math.random() * 14) * scale,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 22,
+          life: 0.7 + Math.random() * 0.3,
+          maxLife: 1.0,
+          color: lightColors[i % lightColors.length],
+          size: 3.0
+        });
+      }
+      updateUI();
+      saveGame();
+      return;
+    }
+
+    state.doghouseChristmasLightsOn = !state.doghouseChristmasLightsOn;
+    if (state.doghouseChristmasLightsOn) {
+      sfx.gather();
+      addFloatingText(housePos.x, housePos.y - 44 * scale, 'Christmas Lights On!', '#ffeaa7');
+    } else {
+      sfx.collect();
+      addFloatingText(housePos.x, housePos.y - 44 * scale, 'Christmas Lights Off', '#cbd5e1');
+    }
+    updateUI();
+    saveGame();
   });
 
   document.querySelectorAll<HTMLButtonElement>('[data-mushroom-color]').forEach(btn => {
@@ -7528,15 +7663,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return;
     }
     const occupied = getOccupiedTileMap();
-    const starterSignKey = `${STARTER_SIGN_TILE.gx},${STARTER_SIGN_TILE.gy}`;
+    const signTile = getParkSignTile();
+    const starterSignKey = `${signTile.gx},${signTile.gy}`;
     if (occupied.has(starterSignKey)) {
       sfx.thud();
-      showLandmarkToggleNote('Clear the placed decor on the Park Sign tile before restoring it.');
+      showLandmarkToggleNote('That tile is occupied — clear it or tap Move Park Sign to pick an open tile.');
       return;
     }
     if (state.tileMap[starterSignKey] === 'water') {
       sfx.thud();
-      showLandmarkToggleNote('Paint the water tile back to grass before restoring the Park Sign.');
+      showLandmarkToggleNote('That tile is water — paint it back to grass or tap Move Park Sign to pick an open tile.');
       return;
     }
     sp.showSign = true;
@@ -7547,6 +7683,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     sfx.gather();
     updateUI();
     saveGame();
+  });
+
+  document.getElementById('btnMoveStarterSign')?.addEventListener('click', () => {
+    initAudio();
+    showLandmarkToggleNote(null);
+    startParkSignMove();
   });
 
   mushrooms.forEach((m, idx) => {
@@ -8020,29 +8162,92 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     commitIntroSelectionAndOpenGuide(true);
   });
 
-  const saveSettingsParkName = (): void => {
+  let isEditingSettingsParkName = false;
+  let lastSavedSettingsParkNameAt = 0;
+
+  const recoverViewportAfterParkNameInput = (): void => {
+    resetPhantomScroll();
+    scheduleResize();
+    window.setTimeout(() => {
+      resetPhantomScroll();
+      resize(true);
+    }, 80);
+    window.setTimeout(() => {
+      resetPhantomScroll();
+      resize(true);
+    }, 260);
+  };
+
+  const saveSettingsParkName = (options?: { announce?: boolean; blurInput?: boolean }): void => {
     if (!settingsParkNameInput) return;
-    initAudio();
-    state.parkName = sanitizeParkName(settingsParkNameInput.value);
+    const now = Date.now();
+    const nextName = sanitizeParkName(settingsParkNameInput.value);
+    const prevName = getActiveParkName();
+    const changed = nextName !== prevName;
+    const shouldAnnounce = options?.announce !== false;
+    const shouldBlur = options?.blurInput !== false;
+
+    isEditingSettingsParkName = false;
+    state.parkName = nextName;
     if (state.parkName.toLowerCase() !== 'pupperpark') {
       state.everNamedPark = true;
     }
     settingsParkNameInput.value = state.parkName;
-    settingsParkNameInput.blur();
-    window.scrollTo(0, 0);
-    sfx.uiClick();
-    updateUI();
-    refreshGoalBadges();
-    saveGame();
-    showParkArrivalBanner(true);
+    if (shouldBlur && document.activeElement === settingsParkNameInput) {
+      settingsParkNameInput.blur();
+    }
+    recoverViewportAfterParkNameInput();
+
+    if (changed || (shouldAnnounce && now - lastSavedSettingsParkNameAt > 350)) {
+      lastSavedSettingsParkNameAt = now;
+      initAudio();
+      sfx.uiClick();
+      updateUI();
+      refreshGoalBadges();
+      saveGame();
+      if (shouldAnnounce) {
+        showParkArrivalBanner(true);
+      }
+    }
   };
 
-  document.getElementById('btnSaveParkName')?.addEventListener('click', saveSettingsParkName);
+  const btnSaveParkName = document.getElementById('btnSaveParkName');
+  btnSaveParkName?.addEventListener('pointerdown', (e: PointerEvent) => {
+    // Prevent mobile blur/keyboard-dismiss layout shift from swallowing the Save tap
+    if (document.activeElement === settingsParkNameInput) {
+      e.preventDefault();
+    }
+  });
+  btnSaveParkName?.addEventListener('click', () => {
+    saveSettingsParkName({ announce: true, blurInput: true });
+  });
+  settingsParkNameInput?.addEventListener('focus', () => {
+    isEditingSettingsParkName = true;
+    window.setTimeout(() => {
+      settingsParkNameInput.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 120);
+  });
+  settingsParkNameInput?.addEventListener('input', () => {
+    isEditingSettingsParkName = true;
+  });
+  settingsParkNameInput?.addEventListener('change', () => {
+    saveSettingsParkName({ announce: true, blurInput: false });
+  });
+  settingsParkNameInput?.addEventListener('blur', () => {
+    const draft = sanitizeParkName(settingsParkNameInput.value);
+    const current = getActiveParkName();
+    if (draft !== current) {
+      saveSettingsParkName({ announce: true, blurInput: false });
+    } else {
+      isEditingSettingsParkName = false;
+      settingsParkNameInput.value = current;
+      recoverViewportAfterParkNameInput();
+    }
+  });
   settingsParkNameInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      saveSettingsParkName();
-      settingsParkNameInput.blur();
+      saveSettingsParkName({ announce: true, blurInput: true });
     }
   });
 
@@ -8102,6 +8307,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       starterProps: createDefaultStarterProps(),
       selectedMushroomColor: 'lavender',
       isPlacingDecor: false,
+      isMovingParkSign: false,
       activeDecorType: null,
       isClearingDecor: false,
       unlockedTiles: createDefaultUnlockedTiles(),
@@ -8109,6 +8315,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       parkExpanded: false,
       unlockedManorColors: createDefaultUnlockedManorColors(),
       manorColor: 'classic',
+      doghouseChristmasLightsUnlocked: false,
+      doghouseChristmasLightsOn: false,
       manorOfferingsDateKey: getLocalDateKey(resetNow),
       manorOfferingsUsed: 0,
       isPaintingTiles: false,
@@ -8790,6 +8998,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       lastSaveTime: importNow,
       isDraftingPerk: false,
       isPlacingDecor: false,
+      isMovingParkSign: false,
       activeDecorType: null,
       isClearingDecor: false,
       isPaintingTiles: false
@@ -8970,7 +9179,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     originX = viewportW / 2;
     originY = visibleHeight / 2 + 8;
 
-    if (gameModal && gameModal.style.display !== 'none' && !isDrawerDragging) {
+    const activeDrawerInput =
+      document.activeElement instanceof HTMLElement &&
+      isEditableTarget(document.activeElement) &&
+      Boolean(drawerWindow && drawerWindow.contains(document.activeElement));
+    if (gameModal && gameModal.style.display !== 'none' && !isDrawerDragging && !activeDrawerInput) {
       applyDrawerSnap(drawerSnapState, false);
     }
   }
@@ -9484,7 +9697,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     holdPosition = { x: e.clientX, y: e.clientY };
 
     clearHoldTimer();
-    if (!state.isClearingDecor && !state.isPlacingDecor && !state.isPaintingTiles) {
+    if (!state.isClearingDecor && !state.isPlacingDecor && !state.isMovingParkSign && !state.isPaintingTiles) {
       holdTimer = setTimeout(() => {
         holdTimer = null;
         if (activePointers.size !== 1 || hadMultiTouchInGesture || dragTotalDist >= 12) return;
@@ -9663,6 +9876,53 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const gridSize = getGridSize();
 
+      if (state.isMovingParkSign) {
+        if (
+          gridPos.gx >= 0 && gridPos.gx < gridSize &&
+          gridPos.gy >= 0 && gridPos.gy < gridSize
+        ) {
+          const tx = clampTileIndex(gridPos.gx);
+          const ty = clampTileIndex(gridPos.gy);
+          const tileKey = `${tx},${ty}`;
+          const occupied = getOccupiedTileMap();
+          const occLabel = occupied.get(tileKey);
+          const bannerText = document.getElementById('placementBannerText');
+          if (occLabel && occLabel !== 'Park Sign') {
+            tileRipples.push({ gx: tx, gy: ty, age: 0, duration: 0.45, color: '#ff7675' });
+            if (bannerText) bannerText.textContent = 'That tile is occupied — tap an open tile!';
+            sfx.thud();
+            return;
+          }
+          if (state.tileMap[tileKey] === 'water') {
+            tileRipples.push({ gx: tx, gy: ty, age: 0, duration: 0.45, color: '#ff7675' });
+            if (bannerText) bannerText.textContent = "Can't place the Park Sign on water — pick a dry tile!";
+            sfx.thud();
+            return;
+          }
+          const spMove = state.starterProps || createDefaultStarterProps();
+          state.starterProps = spMove;
+          spMove.signGx = tx;
+          spMove.signGy = ty;
+          spMove.showSign = true;
+          parkSignBounce = 1.0;
+          invalidateNavCache();
+          dogs.forEach(d => {
+            if (d.swimTarget && d.swimTarget.tileGx === tx && d.swimTarget.tileGy === ty) {
+              d.cancelSwim();
+            }
+          });
+          nudgeEntitiesOutsideObstacles();
+          cancelDecorPlacement();
+          tileRipples.push({ gx: tx, gy: ty, age: 0, duration: 0.55, color: '#ffeaa7' });
+          const newSignPos = getCenteredTilePos(tx, ty);
+          addFloatingText(newSignPos.x, newSignPos.y - 34 * getScale(), 'Park Sign Moved!', '#ffeaa7');
+          sfx.gather();
+          updateUI();
+          saveGame();
+        }
+        return;
+      }
+
       if (state.isPlacingDecor && state.activeDecorType) {
         if (
           gridPos.gx >= 0 && gridPos.gx < gridSize &&
@@ -9764,7 +10024,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       // Check if player tapped the Wooden Park Signpost for a playful wiggle & arrival banner
       const spTap = state.starterProps || createDefaultStarterProps();
       if (spTap.showSign !== false) {
-        const signPos = getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy);
+        const tapSignTile = getParkSignTile();
+        const signPos = getCenteredTilePos(tapSignTile.gx, tapSignTile.gy);
         const dxSign = (clickX - signPos.x) / scale;
         const dySign = (clickY - signPos.y) / scale;
         if (dxSign >= -28 && dxSign <= 28 && dySign >= -42 && dySign <= 8) {
@@ -10124,11 +10385,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       });
     }
     if (sp.showSign !== false) {
+      const signTile = getParkSignTile();
       obstacles.push({
         kind: 'circle',
         key: 'starterSign',
-        cx: STARTER_SIGN_TILE.gx + 0.5,
-        cy: STARTER_SIGN_TILE.gy + 0.5,
+        cx: signTile.gx + 0.5,
+        cy: signTile.gy + 0.5,
         r: 0.30
       });
     }
@@ -15284,6 +15546,82 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     ctx.fill();
   }
 
+  const CHRISTMAS_LIGHT_COLORS = [
+    { core: '#ff5252', glow: '255, 82, 82' },
+    { core: '#ffd93d', glow: '255, 217, 61' },
+    { core: '#2ecc71', glow: '46, 204, 113' },
+    { core: '#48dbfb', glow: '72, 219, 251' },
+    { core: '#ff9f43', glow: '255, 159, 67' }
+  ];
+
+  function drawIsoChristmasLightStrand(
+    iso: ReturnType<typeof createIsoProjector>,
+    u0: number,
+    v0: number,
+    z0: number,
+    u1: number,
+    v1: number,
+    z1: number,
+    bulbCount: number,
+    sagZ: number,
+    phaseOffset: number,
+    glowStrength: number,
+    bulbRadius = 1.65
+  ): void {
+    const segs = Math.max(8, bulbCount * 2);
+    ctx.strokeStyle = 'rgba(20, 56, 38, 0.88)';
+    ctx.lineWidth = 1.05;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const u = u0 + (u1 - u0) * t;
+      const v = v0 + (v1 - v0) * t;
+      const z = z0 + (z1 - z0) * t - Math.sin(t * Math.PI) * sagZ;
+      const pt = iso.pt(u, v, z);
+      if (s === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.stroke();
+
+    const haloBoost = 0.36 + glowStrength * 0.64;
+    for (let i = 0; i < bulbCount; i++) {
+      const t = bulbCount === 1 ? 0.5 : (i + 0.5) / bulbCount;
+      const u = u0 + (u1 - u0) * t;
+      const v = v0 + (v1 - v0) * t;
+      const z = z0 + (z1 - z0) * t - Math.sin(t * Math.PI) * sagZ;
+      const pt = iso.pt(u, v, z);
+      const pal = CHRISTMAS_LIGHT_COLORS[(i + Math.round(phaseOffset)) % CHRISTMAS_LIGHT_COLORS.length];
+      const twinkle = 0.72 + 0.28 * Math.sin(fountainAnimPhase * 0.95 + i * 1.25 + phaseOffset);
+      const haloR = (4.8 + glowStrength * 3.8) * twinkle;
+
+      const halo = ctx.createRadialGradient(pt.x, pt.y + 1.0, 0.3, pt.x, pt.y + 1.0, haloR);
+      halo.addColorStop(0, `rgba(${pal.glow}, ${(0.72 * haloBoost * twinkle).toFixed(3)})`);
+      halo.addColorStop(0.55, `rgba(${pal.glow}, ${(0.26 * haloBoost * twinkle).toFixed(3)})`);
+      halo.addColorStop(1, `rgba(${pal.glow}, 0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y + 1.0, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny dark socket cap
+      ctx.fillStyle = '#1b4332';
+      ctx.fillRect(pt.x - 0.75, pt.y - 0.4, 1.5, 1.15);
+
+      // Vibrant festive bulb
+      ctx.fillStyle = pal.core;
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y + 1.35, bulbRadius * 0.82, bulbRadius * 1.05, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright twinkle glint
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + 0.4 * twinkle).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pt.x - bulbRadius * 0.22, pt.y + 0.95, bulbRadius * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawDoghouse(): void {
     const pos = getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
     const scale = getScale();
@@ -15633,6 +15971,72 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ctx.moveTo(rBack.x, rBack.y - 0.8);
       ctx.lineTo(rFront.x, rFront.y - 0.8);
       ctx.stroke();
+    }
+
+    if (state.doghouseChristmasLightsUnlocked && state.doghouseChristmasLightsOn) {
+      const vGable = iso.camV >= 0 ? roofOverVFront + 0.01 : roofOverVBack - 0.01;
+      const nearSideU = iso.camU >= 0 ? roofOverU + 0.01 : -roofOverU - 0.01;
+      // Drape festive bulbs along the visible near eave
+      drawIsoChristmasLightStrand(
+        iso,
+        nearSideU,
+        roofOverVBack + 0.04,
+        zEave - fasciaDrop * 0.65,
+        nearSideU,
+        roofOverVFront - 0.04,
+        zEave - fasciaDrop * 0.65,
+        5,
+        1.1,
+        0,
+        glowStrength,
+        1.55
+      );
+      // Drape festive bulbs along both slopes of the visible gable bargeboard
+      drawIsoChristmasLightStrand(
+        iso,
+        -roofOverU + 0.02,
+        vGable,
+        zEave - 0.6,
+        0,
+        vGable,
+        zRidge - 0.7,
+        4,
+        0.9,
+        2,
+        glowStrength,
+        1.65
+      );
+      drawIsoChristmasLightStrand(
+        iso,
+        0,
+        vGable,
+        zRidge - 0.7,
+        roofOverU - 0.02,
+        vGable,
+        zEave - 0.6,
+        4,
+        0.9,
+        4,
+        glowStrength,
+        1.65
+      );
+      // Cozy horizontal doorway garland when facing the front entrance
+      if (iso.camV > 0.08) {
+        drawIsoChristmasLightStrand(
+          iso,
+          -hu + 0.04,
+          hv + 0.02,
+          zWall - 1.5,
+          hu - 0.04,
+          hv + 0.02,
+          zWall - 1.5,
+          4,
+          1.35,
+          1,
+          glowStrength,
+          1.45
+        );
+      }
     }
 
     ctx.restore();
@@ -16377,6 +16781,103 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       drawChimney();
     }
 
+    // Optional festive Christmas string lights across the Grand Manor eaves & main gable
+    if (state.doghouseChristmasLightsUnlocked && state.doghouseChristmasLightsOn) {
+      const vWingEdge = iso.camV >= 0 ? wingRoofHalfV + 0.01 : -wingRoofHalfV - 0.01;
+      const vPavEdge = iso.camV >= 0 ? pavRoofHalfV + 0.01 : -pavRoofHalfV - 0.01;
+      const nearPavU = iso.camU >= 0 ? pavRoofOverU + 0.01 : -pavRoofOverU - 0.01;
+      const nearWingU = iso.camU >= 0 ? wingRoofOuterU + 0.01 : -wingRoofOuterU - 0.01;
+
+      // Left & right wing front/back eaves
+      drawIsoChristmasLightStrand(
+        iso,
+        -wingRoofOuterU + 0.03,
+        vWingEdge,
+        zWingEave - 0.5,
+        -pavHalfU - 0.01,
+        vWingEdge,
+        zWingEave - 0.5,
+        4,
+        1.0,
+        0,
+        glowStrength,
+        1.6
+      );
+      drawIsoChristmasLightStrand(
+        iso,
+        pavHalfU + 0.01,
+        vWingEdge,
+        zWingEave - 0.5,
+        wingRoofOuterU - 0.03,
+        vWingEdge,
+        zWingEave - 0.5,
+        4,
+        1.0,
+        2,
+        glowStrength,
+        1.6
+      );
+      // Visible outer wing side eave
+      drawIsoChristmasLightStrand(
+        iso,
+        nearWingU,
+        -wingRoofHalfV + 0.04,
+        zWingEave - 0.5,
+        nearWingU,
+        wingRoofHalfV - 0.04,
+        zWingEave - 0.5,
+        5,
+        1.1,
+        3,
+        glowStrength,
+        1.55
+      );
+      // Visible upper pavilion side eave
+      drawIsoChristmasLightStrand(
+        iso,
+        nearPavU,
+        -pavRoofHalfV + 0.04,
+        zPavEave - pavFasciaDrop * 0.65,
+        nearPavU,
+        pavRoofHalfV - 0.04,
+        zPavEave - pavFasciaDrop * 0.65,
+        5,
+        1.1,
+        1,
+        glowStrength,
+        1.6
+      );
+      // Grand central pavilion gable peak bargeboard (left & right slopes)
+      drawIsoChristmasLightStrand(
+        iso,
+        -pavRoofOverU + 0.02,
+        vPavEdge,
+        zPavEave - 0.6,
+        0,
+        vPavEdge,
+        zPavRidge - 0.8,
+        5,
+        1.0,
+        4,
+        glowStrength,
+        1.75
+      );
+      drawIsoChristmasLightStrand(
+        iso,
+        0,
+        vPavEdge,
+        zPavRidge - 0.8,
+        pavRoofOverU - 0.02,
+        vPavEdge,
+        zPavEave - 0.6,
+        5,
+        1.0,
+        2,
+        glowStrength,
+        1.75
+      );
+    }
+
     ctx.restore();
   }
 
@@ -16789,7 +17290,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function drawParkSignpost(): void {
-    const pos = getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy);
+    const signTile = getParkSignTile();
+    const pos = getCenteredTilePos(signTile.gx, signTile.gy);
     const scale = getScale();
     const glowStrength = Math.min(
       1,
@@ -21045,6 +21547,38 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     syncMushroomColorUI();
 
+    // Doghouse Christmas Lights unlock & on/off toggle sync
+    const statusDoghouseLights = document.getElementById('statusDoghouseLights');
+    const btnDoghouseLights = document.getElementById('btnDoghouseLights') as HTMLButtonElement | null;
+    const lightsUnlocked = Boolean(state.doghouseChristmasLightsUnlocked);
+    const lightsOn = lightsUnlocked && Boolean(state.doghouseChristmasLightsOn);
+    if (statusDoghouseLights) {
+      statusDoghouseLights.textContent = lightsUnlocked
+        ? (lightsOn ? 'Unlocked | Currently On' : 'Unlocked | Currently Off')
+        : 'Locked | One-time unlock';
+    }
+    if (btnDoghouseLights) {
+      const nameSpan = btnDoghouseLights.querySelector('.btn-name');
+      const costSpan = btnDoghouseLights.querySelector('.btn-cost') as HTMLElement | null;
+      btnDoghouseLights.classList.toggle('is-lights-on', lightsUnlocked && lightsOn);
+      btnDoghouseLights.classList.toggle('is-lights-off', lightsUnlocked && !lightsOn);
+      if (lightsUnlocked) {
+        if (nameSpan) nameSpan.textContent = lightsOn ? 'Lights: ON' : 'Lights: OFF';
+        if (costSpan) {
+          costSpan.style.display = '';
+          costSpan.textContent = lightsOn ? 'Tap to turn off' : 'Tap to turn on';
+        }
+        btnDoghouseLights.disabled = false;
+      } else {
+        if (nameSpan) nameSpan.textContent = 'Unlock Lights';
+        if (costSpan) {
+          costSpan.style.display = '';
+          setHtmlIfChanged(costSpan, magicInlineHtml(String(DOGHOUSE_LIGHTS_COST)));
+        }
+        btnDoghouseLights.disabled = state.magicBones < DOGHOUSE_LIGHTS_COST;
+      }
+    }
+
     // Grand Doghouse Manor color upgrade selector (shown once upgraded to Manor)
     const manorColorSection = document.getElementById('manorColorSection');
     const manorUpgraded = hasGrandDoghousePlaced() || (state.decorInventory.doghouseManor || 0) > 0;
@@ -21987,7 +22521,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (document.title !== desiredDocTitle) {
       document.title = desiredDocTitle;
     }
-    if (settingsParkNameInput && document.activeElement !== settingsParkNameInput) {
+    if (
+      settingsParkNameInput &&
+      !isEditingSettingsParkName &&
+      document.activeElement !== settingsParkNameInput
+    ) {
       settingsParkNameInput.value = activeParkTitle;
     }
 
@@ -22312,7 +22850,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       closeOfflineModal();
       return true;
     }
-    if (state.isPlacingDecor) {
+    if (state.isPlacingDecor || state.isMovingParkSign) {
       cancelDecorPlacement();
       return true;
     }
@@ -24633,14 +25171,37 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       drawConnectedWaterLayer();
       drawTileGrassTufts();
 
-      // Occupied-Tile & Water-Tile Overlay while placing decor so open dry tiles are unmistakable
-      if (state.isPlacingDecor) {
+      // Occupied-Tile & Water-Tile Overlay while placing decor or moving the Park Sign so open dry tiles are unmistakable
+      if (state.isPlacingDecor || state.isMovingParkSign) {
         const occupied = getOccupiedTileMap();
-        const blockedKeys = new Set<string>(occupied.keys());
+        const currentSignTile = getParkSignTile();
+        const currentSignKey = `${currentSignTile.gx},${currentSignTile.gy}`;
+        const blockedKeys = new Set<string>();
+        occupied.forEach((label, key) => {
+          if (state.isMovingParkSign && label === 'Park Sign') return;
+          blockedKeys.add(key);
+        });
         Object.entries(state.tileMap || {}).forEach(([k, style]) => {
           if (style === 'water') blockedKeys.add(k);
         });
         ctx.save();
+        if (state.isMovingParkSign && state.starterProps?.showSign !== false) {
+          const top = gridToScreen(currentSignTile.gx, currentSignTile.gy);
+          const right = gridToScreen(currentSignTile.gx + 1, currentSignTile.gy);
+          const bottom = gridToScreen(currentSignTile.gx + 1, currentSignTile.gy + 1);
+          const left = gridToScreen(currentSignTile.gx, currentSignTile.gy + 1);
+          ctx.beginPath();
+          ctx.moveTo(top.x, top.y);
+          ctx.lineTo(right.x, right.y);
+          ctx.lineTo(bottom.x, bottom.y);
+          ctx.lineTo(left.x, left.y);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(255, 234, 167, 0.24)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 234, 167, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
         blockedKeys.forEach(key => {
           const [gxStr, gyStr] = key.split(',');
           const ogx = Number(gxStr);
@@ -24834,7 +25395,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         parkSignBounce = Math.max(0, parkSignBounce - dt * 1.9);
       }
       if (spRender.showSign !== false) {
-        renderables.push({ sortY: getCenteredTilePos(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy).y, draw: drawParkSignpost });
+        const renderSignTile = getParkSignTile();
+        renderables.push({ sortY: getCenteredTilePos(renderSignTile.gx, renderSignTile.gy).y, draw: drawParkSignpost });
       }
 
       fountainAnimPhase += dt * 4.2;

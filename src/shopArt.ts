@@ -24,6 +24,7 @@ export type ShopArtId =
   | 'decorGazebo'
   | 'decorGoldenHydrant'
   | 'decorDoghouseManor'
+  | 'decorDoghouseLights'
   | 'decorExpansion'
   | 'decorPrestige'
   | 'tileCobble'
@@ -2743,6 +2744,106 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       drawSparkle(ctx, 13, 14, 4.2, '#fff8c9', 0.95);
       drawSparkle(ctx, 51, 13, 3.6, '#81ecec', 0.9);
       drawSparkle(ctx, 50, 42, 3.2, '#ffeaa7', 0.85);
+      break;
+    }
+    case 'decorDoghouseLights': {
+      // Cozy twilight winter sky backdrop so the festive bulbs glow vividly
+      const bgGrad = ctx.createRadialGradient(32, 26, 4, 32, 32, 32);
+      bgGrad.addColorStop(0, '#2c3e68');
+      bgGrad.addColorStop(0.65, '#1a2342');
+      bgGrad.addColorStop(1, '#12172c');
+      ctx.fillStyle = bgGrad;
+      ctx.beginPath();
+      ctx.roundRect(4, 4, 56, 56, 12);
+      ctx.fill();
+
+      // Cozy cedar cabin base
+      ctx.fillStyle = '#9c5d29';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(15, 31, 34, 21, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Arched doorway with warm cozy interior glow
+      const doorGrad = ctx.createLinearGradient(32, 37, 32, 52);
+      doorGrad.addColorStop(0, '#5a2d10');
+      doorGrad.addColorStop(1, '#ffcf70');
+      ctx.fillStyle = doorGrad;
+      ctx.strokeStyle = '#f5ead6';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(32, 43, 6.2, Math.PI, 0);
+      ctx.lineTo(38.2, 52);
+      ctx.lineTo(25.8, 52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Slate-blue pitched roof
+      const roofGrad = ctx.createLinearGradient(32, 13, 32, 35);
+      roofGrad.addColorStop(0, '#6298c7');
+      roofGrad.addColorStop(1, '#2b5274');
+      ctx.fillStyle = roofGrad;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(9.5, 34);
+      ctx.lineTo(32, 14.5);
+      ctx.lineTo(54.5, 34);
+      ctx.lineTo(48.5, 35.5);
+      ctx.lineTo(32, 21.5);
+      ctx.lineTo(15.5, 35.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Dark green string-light wire draped along gable eaves
+      ctx.strokeStyle = '#1b4332';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(11, 35);
+      ctx.quadraticCurveTo(21, 28, 32, 18.5);
+      ctx.quadraticCurveTo(43, 28, 53, 35);
+      ctx.stroke();
+
+      // Festive glowing Christmas bulbs along the gable
+      const bulbs = [
+        { x: 13.5, y: 34.2, c: '#ff5252', g: 'rgba(255, 82, 82, 0.55)' },
+        { x: 19.5, y: 29.5, c: '#ffd93d', g: 'rgba(255, 217, 61, 0.58)' },
+        { x: 25.8, y: 24.4, c: '#2ecc71', g: 'rgba(46, 204, 113, 0.55)' },
+        { x: 32.0, y: 19.8, c: '#48dbfb', g: 'rgba(72, 219, 251, 0.58)' },
+        { x: 38.2, y: 24.4, c: '#ff5252', g: 'rgba(255, 82, 82, 0.55)' },
+        { x: 44.5, y: 29.5, c: '#ffd93d', g: 'rgba(255, 217, 61, 0.58)' },
+        { x: 50.5, y: 34.2, c: '#2ecc71', g: 'rgba(46, 204, 113, 0.55)' }
+      ];
+      bulbs.forEach(b => {
+        const halo = ctx.createRadialGradient(b.x, b.y, 0.6, b.x, b.y, 6.2);
+        halo.addColorStop(0, b.g);
+        halo.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = b.c;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y + 0.6, 2.3, 3.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(b.x - 0.6, b.y - 0.3, 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      drawSparkle(ctx, 14, 14, 3.2, '#fff8c9', 0.9);
+      drawSparkle(ctx, 50, 14, 3.0, '#74d7ff', 0.85);
       break;
     }
   }

@@ -470,11 +470,12 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     nextNameIndex: nextRoster.length,
     uniqueBreedsOwned: Array.from(uniqueBreedsSet),
 
-    // Reset Park layout & decor (keep unlockedTiles, unlockedManorColors, manorColor, selectedMushroomColor)
+    // Reset Park layout & decor (keep unlockedTiles, unlockedManorColors, manorColor, selectedMushroomColor, doghouseChristmasLights)
     decorInventory: deps.createEmptyDecorInventory(),
     placedDecorations: [],
     starterProps: deps.createDefaultStarterProps(),
     isPlacingDecor: false,
+    isMovingParkSign: false,
     activeDecorType: null,
     isClearingDecor: false,
     tileMap: {},
