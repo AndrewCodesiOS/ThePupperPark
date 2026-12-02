@@ -678,7 +678,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'treat',
     title: 'Treat Dispenser',
-    desc: 'Give 15 treats (Happy Snaps or shop treats) to your pack.',
+    desc: 'Give 15 treats to your pack.',
     target: 15,
     rewardMagic: 15,
     getValue: s => Math.floor(s.totalTreats)
@@ -1742,7 +1742,7 @@ const DAILY_GOAL_POOLS: DailyGoalDef[][] = [
       metric: 'treats',
       icon: 'treat',
       title: "Snack O'Clock",
-      desc: 'Give 4 treats (Happy Snaps or shop treats).',
+      desc: 'Give 4 treats to your pack.',
       target: 4,
       rewardMagic: 18
     },
@@ -1751,7 +1751,7 @@ const DAILY_GOAL_POOLS: DailyGoalDef[][] = [
       metric: 'treats',
       icon: 'treat',
       title: 'Treat Feast',
-      desc: 'Give 6 treats (Happy Snaps or shop treats).',
+      desc: 'Give 6 treats to your pack.',
       target: 6,
       rewardMagic: 25
     }

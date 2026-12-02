@@ -897,7 +897,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const PLAY_MOOD_COOLDOWN_MS = 15000; // 15s park-wide cooldown for autonomous toy chase & slide mood bumps
   const PET_HAPPINESS_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes per dog
   const BASE_PET_HAPPINESS_GAIN = 1; // Base Pack Mood per pet (breeds with petMoodBonus traits grant bonus mood)
-  const FREE_TREAT_HAPPINESS_GAIN = 5;
+  const FREE_TREAT_HAPPINESS_GAIN = 8;
   const FREE_TREAT_BONE_BONUS = 0.10; // +10% Bone Yield for 10m after tossing Happy Snaps
   const FREE_TREAT_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes between free Happy Snaps
 
@@ -3433,14 +3433,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
-  function recordWeeklyParkCare(kind: 'pet' | 'treat' | 'snap', nowMs: number = Date.now()): void {
+  function recordWeeklyParkCare(kind: 'pet' | 'treat', nowMs: number = Date.now()): void {
     const ws = ensureCurrentWeeklyParkScore(nowMs);
     if (kind === 'pet') {
       ws.petsCount = Math.max(0, Math.floor(Number(ws.petsCount) || 0)) + 1;
-    } else if (kind === 'treat') {
-      ws.treatsCount = Math.max(0, Math.floor(Number(ws.treatsCount) || 0)) + 1;
     } else {
-      ws.snapsCount = Math.max(0, Math.floor(Number(ws.snapsCount) || 0)) + 1;
+      ws.treatsCount = Math.max(0, Math.floor(Number(ws.treatsCount) || 0)) + 1;
     }
     refreshParkScoreHUD(nowMs, true);
   }
@@ -3452,13 +3450,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const currentMood = typeof state.packHappiness === 'number' && Number.isFinite(state.packHappiness)
       ? state.packHappiness
       : HAPPINESS_BASE_FLOOR;
-    const breakdown = computeWeeklyParkScore(ws, beauty, currentMood, nowMs);
-    if (breakdown.totalScore > (Number(state.highestParkScore) || 0)) {
-      state.highestParkScore = breakdown.totalScore;
-      state.highestParkScoreTier = breakdown.tier.id;
-      state.highestParkScoreWeekKey = ws.weekKey;
-    }
-    return breakdown;
+    return computeWeeklyParkScore(ws, beauty, currentMood, nowMs);
   }
 
   function recordOwnedBreed(rawBreed: string): void {
@@ -3599,7 +3591,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           (typeof overrides?.feastActive === 'boolean' ? overrides.feastActive : state.feastTimer > 0) ||
           (typeof overrides?.baconActive === 'boolean' ? overrides.baconActive : state.baconTimer > 0) ||
           (typeof overrides?.kongActive === 'boolean' ? overrides.kongActive : state.kongTimer > 0) ||
-          (typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0);
+          (typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0) ||
+          (typeof overrides?.freeSnapsActive === 'boolean' ? overrides.freeSnapsActive : getFreeTreatCooldownMs() > 0);
     const packTraits = getPackTraitBonuses({
       weatherId: weather.id,
       anyTreatActive,
@@ -3662,7 +3655,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       (typeof overrides?.feastActive === 'boolean' ? overrides.feastActive : state.feastTimer > 0) ||
       (typeof overrides?.baconActive === 'boolean' ? overrides.baconActive : state.baconTimer > 0) ||
       kongActive ||
-      xpTreatActive;
+      xpTreatActive ||
+      (typeof overrides?.freeSnapsActive === 'boolean' ? overrides.freeSnapsActive : getFreeTreatCooldownMs() > 0);
     const packDigMult = getDigMultiplier({
       cupActive: overrides?.cupActive,
       feastActive: overrides?.feastActive,
@@ -5227,6 +5221,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           Number(state.lastSaveTime) || Date.now(),
           loadedBeauty
         );
+        // Personal Best only reflects completed end-of-week scores, never the active in-progress week
+        if (state.highestParkScoreWeekKey === state.weeklyParkScore.weekKey) {
+          state.highestParkScore = 0;
+          state.highestParkScoreTier = 'starter';
+          state.highestParkScoreWeekKey = '';
+        }
         const loadedStarterBreed = state.starterBreed ? normalizeBreedKey(state.starterBreed) : 'aussie';
         const looksLikeShinyStarter =
           Array.isArray(state.roster) &&
@@ -10541,7 +10541,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
   if (typeof ResizeObserver === 'function') {
     const canvasResizeObserver = new ResizeObserver(() => {
-      resize();
+      scheduleResize();
     });
     canvasResizeObserver.observe(canvas);
   }
@@ -21981,7 +21981,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     state.totalTreatsCount = (Number(state.totalTreatsCount) || 0) + 1;
     recordTreatServedMetrics('free', dogs.length);
     recordDailyProgress('treats', 1);
-    recordWeeklyParkCare('snap', now);
+    recordWeeklyParkCare('treat', now);
     dropTreatForActivePack('free');
     sfx.treat();
     const s = getScale();
@@ -23194,7 +23194,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         statWeeklyParkScoreEl.textContent = `${liveScore.totalScore.toLocaleString()} / 1,000 (${liveScore.tier.shortName})`;
       }
       if (statHighestParkScoreEl) {
-        const bestScore = Math.max(liveScore.totalScore, Math.round(Number(state.highestParkScore) || 0));
+        const bestScore = Math.max(0, Math.round(Number(state.highestParkScore) || 0));
         const bestTier = getParkScoreTier(bestScore);
         const weekRange = state.highestParkScoreWeekKey ? ` • ${formatWeekRangeLabel(state.highestParkScoreWeekKey)}` : '';
         statHighestParkScoreEl.textContent =
@@ -23752,6 +23752,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (state.pupCupTimer > 0) count += 1;
     if (state.feastTimer > 0) count += 1;
     if (state.baconTimer > 0) count += 1;
+    if (getFreeTreatCooldownMs() > 0) count += 1;
     return count;
   }
 
@@ -23854,7 +23855,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           `Ecstatic unlocked (Max ${capFmt}%)! Pet pups, give treats, and keep decorating to push Max Happiness to 100%.`;
       } else {
         popDescEl.textContent =
-          'Max Happiness reached (100%)! Pet pups, toss Happy Snaps, and give treats to keep your pack Ecstatic.';
+          'Max Happiness reached (100%)! Pet pups and give treats to keep your pack Ecstatic.';
       }
     }
 
@@ -23867,13 +23868,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       popAppetiteEl.classList.remove('is-satisfied', 'is-hungry', 'is-craving');
       if (activeTreats > 0) {
         popAppetiteEl.classList.add('is-satisfied');
-        popAppetiteEl.textContent = `Appetite: Well-Fed (${activeTreats} treat${activeTreats > 1 ? 's' : ''} active)`;
-      } else if (freeRemMs > 0) {
-        popAppetiteEl.classList.add('is-satisfied');
-        popAppetiteEl.textContent = `Well-Fed • Happy Snaps +10% Bones (${formatPetCooldownShort(freeRemMs)})`;
+        popAppetiteEl.textContent =
+          activeTreats === 1 && freeRemMs > 0
+            ? `Appetite: Well-Fed • Happy Snaps +10% Bones (${formatPetCooldownShort(freeRemMs)})`
+            : `Appetite: Well-Fed (${activeTreats} treat${activeTreats > 1 ? 's' : ''} active)`;
       } else if (appetite.state === 'craving') {
         popAppetiteEl.classList.add('is-craving');
-        popAppetiteEl.textContent = `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give Snaps or a treat!`;
+        popAppetiteEl.textContent = `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give a treat!`;
       } else if (appetite.state === 'hungry') {
         popAppetiteEl.classList.add('is-hungry');
         popAppetiteEl.textContent = `Getting Hungry (1.5x decay • fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
@@ -24055,16 +24056,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       popTier.textContent = breakdown.tier.name;
     }
 
-    const bestScore = Math.max(breakdown.totalScore, Math.round(Number(state.highestParkScore) || 0));
-    const isNewBestNow =
-      breakdown.totalScore > 0 &&
-      breakdown.totalScore >= bestScore &&
-      state.highestParkScoreWeekKey === state.weeklyParkScore.weekKey;
+    const bestScore = Math.max(0, Math.round(Number(state.highestParkScore) || 0));
+    const isBeatingBest = bestScore > 0 && breakdown.totalScore > bestScore;
     if (bestLabel) {
-      bestLabel.textContent = `Personal Best: ${bestScore.toLocaleString()} (${getParkScoreTier(bestScore).shortName})`;
+      bestLabel.textContent =
+        bestScore > 0
+          ? `Personal Best: ${bestScore.toLocaleString()} (${getParkScoreTier(bestScore).shortName})`
+          : 'Personal Best: 0';
     }
     if (newBestBadge) {
-      newBestBadge.style.display = isNewBestNow ? 'inline-flex' : 'none';
+      newBestBadge.textContent = 'ON PACE!';
+      newBestBadge.style.display = isBeatingBest ? 'inline-flex' : 'none';
     }
 
     if (barsEl) {
@@ -24089,7 +24091,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         },
         {
           label: 'Active Care',
-          sub: `${breakdown.petsCount}p • ${breakdown.treatsCount}t • ${breakdown.snapsCount}s`,
+          sub: `${breakdown.petsCount} pets • ${breakdown.treatsCount} treats`,
           pts: breakdown.carePoints,
           max: CARE_SCORE_CAP
         },
@@ -24100,8 +24102,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           max: GOALS_SCORE_CAP
         },
         {
-          label: 'Park Beauty',
-          sub: 'Decor, tiles & perks',
+          label: 'Park Design',
+          sub: 'Decor, tiles & upgrades',
           pts: breakdown.beautyPoints,
           max: BEAUTY_SCORE_CAP
         }

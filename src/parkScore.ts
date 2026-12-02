@@ -34,8 +34,8 @@ export const FULL_CHECKIN_DAY_POINTS = 20;
 export const FULL_CHECKIN_SCORE_CAP = 140;
 export const STREAK_BONUS_TABLE: readonly number[] = [0, 0, 15, 30, 50, 70, 90, 110] as const;
 export const CARE_PET_CAP = 45;
-export const CARE_TREAT_CAP = 40;
-export const CARE_SNAP_CAP = 40;
+export const CARE_TREAT_CAP = 80;
+export const CARE_SNAP_CAP = 0;
 export const CARE_SCORE_CAP = 125;
 export const GOALS_ITEM_POINTS = 3;
 export const GOALS_ITEM_CAP = 90;
@@ -393,8 +393,10 @@ export function sanitizeWeeklyParkScoreState(
     moodTotalSec,
     dailyCheckInCounts,
     petsCount: Math.max(0, Math.floor(Number(obj.petsCount) || 0)),
-    treatsCount: Math.max(0, Math.floor(Number(obj.treatsCount) || 0)),
-    snapsCount: Math.max(0, Math.floor(Number(obj.snapsCount) || 0)),
+    treatsCount:
+      Math.max(0, Math.floor(Number(obj.treatsCount) || 0)) +
+      Math.max(0, Math.floor(Number(obj.snapsCount) || 0)),
+    snapsCount: 0,
     completedGoalKeys: Array.from(completedGoalSet),
     goalClearDateKeys: Array.from(clearDatesSet),
     lastBeautySnapshot: obj.lastBeautySnapshot ? sanitizeBeautySnapshot(obj.lastBeautySnapshot) : { ...fallbackBeauty },
@@ -440,12 +442,14 @@ export function computeWeeklyParkScore(
   });
 
   const petsCount = Math.max(0, Math.floor(Number(weeklyState.petsCount) || 0));
-  const treatsCount = Math.max(0, Math.floor(Number(weeklyState.treatsCount) || 0));
-  const snapsCount = Math.max(0, Math.floor(Number(weeklyState.snapsCount) || 0));
+  const treatsCount =
+    Math.max(0, Math.floor(Number(weeklyState.treatsCount) || 0)) +
+    Math.max(0, Math.floor(Number(weeklyState.snapsCount) || 0));
+  const snapsCount = 0;
   const petPoints = Math.min(CARE_PET_CAP, petsCount);
   const treatPoints = Math.min(CARE_TREAT_CAP, treatsCount * 4);
-  const snapPoints = Math.min(CARE_SNAP_CAP, snapsCount * 8);
-  const carePoints = Math.min(CARE_SCORE_CAP, petPoints + treatPoints + snapPoints);
+  const snapPoints = 0;
+  const carePoints = Math.min(CARE_SCORE_CAP, petPoints + treatPoints);
 
   const uniqueGoalsInWeek = new Set<string>();
   for (const key of weeklyState.completedGoalKeys) {

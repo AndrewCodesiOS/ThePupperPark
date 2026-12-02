@@ -263,7 +263,8 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
       (feastActive ? 1 : 0) +
       (baconActive ? 1 : 0) +
       (kongActive ? 1 : 0) +
-      (xpTreatActive ? 1 : 0);
+      (xpTreatActive ? 1 : 0) +
+      (freeSnapsActive ? 1 : 0);
 
     if (activeTreatCount > 0) {
       lastFedAtMs = Math.max(lastFedAtMs, segEnd);

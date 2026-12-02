@@ -108,8 +108,8 @@ describe('Weekly Park Score engine', () => {
       ws.goalClearDateKeys.push(d);
     });
     ws.petsCount = 99; // cap 45
-    ws.treatsCount = 50; // cap 40
-    ws.snapsCount = 20; // cap 40
+    ws.treatsCount = 25; // includes Happy Snaps, +4 each, cap 80 (45 + 80 = 125)
+    ws.snapsCount = 0;
 
     const maxBeauty: ParkScoreBeautySnapshot = {
       uniqueDecorTypes: 12, // 60 cap
@@ -208,6 +208,8 @@ describe('Weekly Park Score engine', () => {
         moodWeightedSum: 999999999,
         moodTotalSec: 10,
         petsCount: -5,
+        treatsCount: 3,
+        snapsCount: 4,
         dailyCheckInCounts: { '1999-01-01': 9, [getSundayWeekKey(now)]: 3 }
       },
       now
@@ -216,6 +218,8 @@ describe('Weekly Park Score engine', () => {
     expect(cleaned.weekStartMs).toBe(getSundayWeekStartMs(now));
     expect(cleaned.moodWeightedSum).toBeLessThanOrEqual(cleaned.moodTotalSec * 100);
     expect(cleaned.petsCount).toBe(0);
+    expect(cleaned.treatsCount).toBe(7);
+    expect(cleaned.snapsCount).toBe(0);
     expect(cleaned.dailyCheckInCounts['1999-01-01']).toBeUndefined();
     expect(cleaned.dailyCheckInCounts[getSundayWeekKey(now)]).toBe(3);
   });
