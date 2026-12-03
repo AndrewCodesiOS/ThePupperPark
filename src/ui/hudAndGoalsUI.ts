@@ -18,9 +18,7 @@ import {
 import { TreatAppetiteInfo } from "../offlineSim";
 import {
   BEAUTY_SCORE_CAP,
-  CARE_PET_TARGET,
   CARE_SCORE_CAP,
-  CARE_TREAT_TARGET,
   FULL_CHECKIN_SCORE_CAP,
   GOALS_SCORE_CAP,
   HAPPINESS_SCORE_CAP,
@@ -999,7 +997,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
         },
         {
           label: 'Active Care',
-          sub: `${breakdown.petsCount.toLocaleString()}/${CARE_PET_TARGET} pets • ${breakdown.treatsCount.toLocaleString()}/${CARE_TREAT_TARGET} treats`,
+          sub: `${breakdown.petsCount.toLocaleString()} pets • ${breakdown.treatsCount.toLocaleString()} treats`,
           pts: breakdown.carePoints,
           max: CARE_SCORE_CAP
         },
