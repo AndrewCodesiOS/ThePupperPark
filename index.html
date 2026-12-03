@@ -731,9 +731,12 @@
 
         <!-- Decor Tab -->
         <div class="tab-content" id="tab-decor">
-          <div class="decor-subtabs" role="tablist" aria-label="Decor categories">
-            <button type="button" class="decor-subtab-btn active" data-decor-subtab="decor-sub-items" aria-selected="true">Park Decor</button>
-            <button type="button" class="decor-subtab-btn" data-decor-subtab="decor-sub-tiles" aria-selected="false">Ground Tiles</button>
+          <div class="roster-top-bar">
+            <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Decor categories">
+              <button type="button" class="decor-subtab-btn active" data-decor-subtab="decor-sub-items" aria-selected="true">Park Decor</button>
+              <button type="button" class="decor-subtab-btn" data-decor-subtab="decor-sub-tiles" aria-selected="false">Ground Tiles</button>
+            </div>
+            <button type="button" id="btnDecorReportTab" class="pack-aura-info-btn roster-pack-report-btn" aria-label="Open Decor Bonuses Report">ⓘ Decor Report</button>
           </div>
 
           <div class="decor-subtab-panel active" id="decor-sub-items">
@@ -757,7 +760,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorFlowers" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Flower Patch</h3>
-                  <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +0.5 Cozy Floor. (Max 5)</p>
+                  <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +1 Cozy Floor. (Max 5)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorFlowers">0</span> | Placed: <span id="countDecorFlowers">0</span> / 5</div>
                 </div>
               </div>
@@ -778,7 +781,7 @@
                   <div class="shop-art-thumb" id="thumbDecorMushrooms" data-pp-shop-art="decorMushrooms" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Glowing Mushrooms</h3>
-                    <p>Fairy-ring shrooms in 6 glowing colors. Each placed cluster gives +1% Magic Bone chance | +0.5 Cozy Floor. (Max 5)</p>
+                    <p>Fairy-ring shrooms in 6 glowing colors. Each placed cluster gives +1% Magic Bone chance | +1 Cozy Floor. (Max 5)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorMushrooms">0</span> | Placed: <span id="countDecorMushrooms">0</span> / 5</div>
                   </div>
                 </div>
@@ -842,7 +845,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorTree" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Park Tree</h3>
-                  <p>Shady park tree. Each placed tree gives +3% pup XP | +1 Cozy Floor. (Max 5)</p>
+                  <p>Shady park tree. Each placed tree gives +3% pup XP | +2 Cozy Floor. (Max 5)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorTree">0</span> | Placed: <span id="countDecorTree">0</span> / 5</div>
                 </div>
               </div>
@@ -863,7 +866,7 @@
                   <div class="shop-art-thumb" id="thumbDecorPineTree" data-pp-shop-art="decorPineTree" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Pine Tree</h3>
-                    <p>Lush evergreen pine. Each placed pine gives +3% pup XP | +1 Cozy Floor. (Max 5)</p>
+                    <p>Lush evergreen pine. Each placed pine gives +3% pup XP | +2 Cozy Floor. (Max 5)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorPineTree">0</span> | Placed: <span id="countDecorPineTree">0</span> / 5</div>
                   </div>
                 </div>
@@ -890,7 +893,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorLamp" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Warm Lamp Post</h3>
-                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +1 Cozy Floor. (Max 4)</p>
+                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +3 Cozy Floor. (Max 4)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorLamp">0</span> | Placed: <span id="countDecorLamp">0</span> / 4</div>
                 </div>
               </div>
@@ -910,7 +913,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorCampfire" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Cozy Campfire</h3>
-                  <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12%, adds +10% Snowfall bone yield &amp; +15% Snowfall pup XP | +1.5 Cozy Floor. (Max 2)</p>
+                  <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12%, adds +10% Snowfall bone yield &amp; +15% Snowfall pup XP | +4 Cozy Floor. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorCampfire">0</span> | Placed: <span id="countDecorCampfire">0</span> / 2</div>
                 </div>
               </div>
@@ -930,7 +933,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorWindmill" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Park Windmill</h3>
-                  <p>Storybook garden windmill that spins briskly in Windy weather. Each placed windmill adds +15% Windy Treasure odds &amp; +10% Windy bone yield | +1.5 Cozy Floor. (Max 2)</p>
+                  <p>Storybook garden windmill that spins briskly in Windy weather. Each placed windmill adds +15% Windy Treasure odds &amp; +10% Windy bone yield | +4 Cozy Floor. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorWindmill">0</span> | Placed: <span id="countDecorWindmill">0</span> / 2</div>
                 </div>
               </div>
@@ -950,7 +953,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorFountain" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Water Fountain</h3>
-                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +1.5 Cozy Floor. (Max 2)</p>
+                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +5 Cozy Floor. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorFountain">0</span> | Placed: <span id="countDecorFountain">0</span> / 2</div>
                 </div>
               </div>
@@ -970,7 +973,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorSlide" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Dog Slide</h3>
-                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +3 Cozy Floor. (Max 1)</p>
+                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +7 Cozy Floor. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorSlide">0</span> | Placed: <span id="countDecorSlide">0</span> / 1</div>
                 </div>
               </div>
@@ -990,7 +993,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorGazebo" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Park Gazebo</h3>
-                  <p>Grand 4-tile cedar pavilion with carved railings, tiered wooden roof &amp; warm fairy lights. Gives +7% bone yield | +3 Cozy Floor. (Max 1)</p>
+                  <p>Grand 4-tile cedar pavilion with carved railings, tiered wooden roof &amp; warm fairy lights. Gives +7% bone yield | +8 Cozy Floor. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorGazebo">0</span> | Placed: <span id="countDecorGazebo">0</span> / 1</div>
                 </div>
               </div>
@@ -1010,7 +1013,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorGoldenHydrant" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Golden Fire Hydrant</h3>
-                  <p>Prestige 24k gold park monument. Gives +10% bone payout | +5% pack pace | +2.5% Magic chance | +3 Cozy Floor. (Max 1)</p>
+                  <p>Prestige 24k gold park monument. Gives +10% bone payout | +5% pack pace | +2.5% Magic chance | +8 Cozy Floor. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorGoldenHydrant">0</span> | Placed: <span id="countDecorGoldenHydrant">0</span> / 1</div>
                 </div>
               </div>
@@ -1031,7 +1034,7 @@
                   <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseManor" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Grand Doghouse Manor</h3>
-                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +5 Cozy Floor. (Max 1)</p>
+                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +12 Cozy Floor. (Max 1)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorDoghouseManor">0</span> | Placed: <span id="countDecorDoghouseManor">0</span> / 1</div>
                   </div>
                 </div>
@@ -1109,7 +1112,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorExpansion" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Park Expansion (8×8)</h3>
-                  <p>Permanently expand your park to 8×8 (64 tiles) — adds 15 new tiles, +2 Active Pup Slots (up to 8 pups), and +15% Pup Walk Speed.</p>
+                  <p>Permanently expand your park to 8×8 (64 tiles) — adds 15 new tiles, +2 Active Pup Slots (up to 8 pups), +15% Pup Walk Speed, and +12 Cozy Floor.</p>
                   <div class="shop-owned">Park Size: <span id="parkGridSizeStatus">7×7 (49 tiles) | 6 Max Pups</span></div>
                 </div>
               </div>
@@ -1382,7 +1385,13 @@
             <div class="stat-box"><span>Pack Dig Multiplier</span> <strong id="statSpeed">1.00x</strong></div>
             <div class="stat-box"><span>Magic Chance</span> <strong id="statChance">15%</strong></div>
             <div class="stat-box"><span>Lifetime Bones</span> <strong id="statLifetimeBones">0</strong></div>
-            <div class="stat-box"><span>Decor Bonus</span> <strong id="statDecorBonus">None yet</strong></div>
+            <div class="stat-box">
+              <div class="pack-auras-head">
+                <span>Decor Bonus</span>
+                <button type="button" id="btnDecorReportStats" class="pack-aura-info-btn" aria-label="Open Decor Bonuses Report">ⓘ Decor Report</button>
+              </div>
+              <strong id="statDecorBonus">None yet</strong>
+            </div>
             <div class="stat-box"><span>Offline Rate</span> <strong id="statOfflineRate">10%</strong></div>
             <div class="stat-box stat-box-wide">
               <div class="pack-auras-head">
@@ -1919,6 +1928,26 @@
       <div class="pack-report-footer">
         <span class="pack-report-footnote">Auras stack per pup up to each stat's cap. Conditional weather, treat, and mood auras apply both live and during matching offline windows.</span>
         <button type="button" id="btnDonePackAuraModal" class="action-btn pack-report-done-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Decor Bonus Breakdown Report Modal -->
+  <div id="decorReportModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="decorReportModalTitle">
+    <div class="modal-window pack-report-modal-window">
+      <div class="prestige-modal-head">
+        <div class="prestige-modal-head-copy">
+          <h2 id="decorReportModalTitle" class="prestige-modal-title">Park Decor Bonus Report</h2>
+          <p id="decorReportModalSub" class="prestige-modal-sub">Live breakdown of placed decor bonuses, mood cap progress, and weather/interactive perks.</p>
+        </div>
+        <button type="button" id="btnCloseDecorReportModal" class="close-btn" aria-label="Close Decor Report">✕</button>
+      </div>
+
+      <div id="decorReportModalBody" class="pack-report-body"></div>
+
+      <div class="pack-report-footer">
+        <span class="pack-report-footnote">Only decorations placed in your park grant bonuses. Owned items kept in storage can be placed anytime from the Decor tab.</span>
+        <button type="button" id="btnDoneDecorReportModal" class="action-btn pack-report-done-btn">Done</button>
       </div>
     </div>
   </div>

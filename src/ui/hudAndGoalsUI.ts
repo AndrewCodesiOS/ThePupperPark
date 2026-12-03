@@ -18,7 +18,9 @@ import {
 import { TreatAppetiteInfo } from "../offlineSim";
 import {
   BEAUTY_SCORE_CAP,
+  CARE_PET_TARGET,
   CARE_SCORE_CAP,
+  CARE_TREAT_TARGET,
   FULL_CHECKIN_SCORE_CAP,
   GOALS_SCORE_CAP,
   HAPPINESS_SCORE_CAP,
@@ -309,7 +311,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
 
   function getUnclaimedGoalsSummary(): { dailyReady: number; bonusReady: boolean; achReady: number; total: number } {
     const dg = ensureCurrentDailyGoals();
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
+    const dailyList = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     let dailyReady = 0;
     let dailyCompletedCount = 0;
     dailyList.forEach(goal => {
@@ -362,7 +364,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
   function claimDailyGoal(goalId: string): void {
     initAudio();
     const dg = ensureCurrentDailyGoals();
-    const goal = getDailyGoalsForDate(dg.dateKey).find(g => g.id === goalId);
+    const goal = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot).find(g => g.id === goalId);
     if (!goal || dg.claimed[goal.id]) return;
     const cur = Number(dg.progress[goal.metric]) || 0;
     if (cur < goal.target) return;
@@ -378,7 +380,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     initAudio();
     const dg = ensureCurrentDailyGoals();
     if (dg.bonusClaimed) return;
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
+    const dailyList = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     const allDone = dailyList.every(g => (Number(dg.progress[g.metric]) || 0) >= g.target);
     if (!allDone) return;
     dg.bonusClaimed = true;
@@ -407,7 +409,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
   function claimAllGoals(): void {
     initAudio();
     const dg = ensureCurrentDailyGoals();
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
+    const dailyList = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     let totalMagic = 0;
     let completedCount = 0;
 
@@ -455,7 +457,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     }
 
     const dg = ensureCurrentDailyGoals();
-    const dailyGoals = getDailyGoalsForDate(dg.dateKey);
+    const dailyGoals = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     refreshDailyResetTimer();
 
     const renderRewardBadge = (amount: number): string =>
@@ -997,7 +999,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
         },
         {
           label: 'Active Care',
-          sub: `${breakdown.petsCount} pets • ${breakdown.treatsCount} treats`,
+          sub: `${breakdown.petsCount.toLocaleString()}/${CARE_PET_TARGET} pets • ${breakdown.treatsCount.toLocaleString()}/${CARE_TREAT_TARGET} treats`,
           pts: breakdown.carePoints,
           max: CARE_SCORE_CAP
         },

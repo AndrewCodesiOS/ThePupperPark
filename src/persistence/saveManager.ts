@@ -1368,7 +1368,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
               if (v === true) cleanDailyClaimed[k] = true;
             });
           }
-          deps.getState().dailyGoals = {
+          const loadedDaily: DailyGoalsState = {
             dateKey: todayKey,
             progress: cleanProgress,
             claimed: cleanDailyClaimed,
@@ -1378,6 +1378,14 @@ export function createSaveManager(deps: SaveManagerDeps) {
                 ? rawDaily.lastCheckInAt
                 : 0
           };
+          if (
+            typeof rawDaily.bonesPerMinSnapshot === 'number' &&
+            Number.isFinite(rawDaily.bonesPerMinSnapshot) &&
+            rawDaily.bonesPerMinSnapshot >= 0
+          ) {
+            loadedDaily.bonesPerMinSnapshot = Math.round(rawDaily.bonesPerMinSnapshot);
+          }
+          deps.getState().dailyGoals = loadedDaily;
         } else {
           deps.getState().dailyGoals = createEmptyDailyGoalsState(todayKey);
         }

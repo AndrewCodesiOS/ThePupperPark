@@ -2777,8 +2777,8 @@ export function createDogClass(deps: DogEntityDeps) {
         });
       }
 
-      const combinedExtraMagicChance = Math.min(1, (trait.extraMagicChance || 0) + packTraits.packExtraMagicChance);
-      if (!this.isMagicDig && combinedExtraMagicChance > 0 && Math.random() < combinedExtraMagicChance) {
+      const extraMagicChance = Math.min(1, trait.extraMagicChance || 0);
+      if (!this.isMagicDig && extraMagicChance > 0 && Math.random() < extraMagicChance) {
         const extraMagicAmt = scaleMagicDrop(1, getCurrentPrestigeBonus());
         droppedBones.push({
           x: pos.x + 8,

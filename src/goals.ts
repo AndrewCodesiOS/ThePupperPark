@@ -128,6 +128,7 @@ export interface DailyGoalsState {
   claimed: Record<string, boolean>;
   bonusClaimed: boolean;
   lastCheckInAt?: number;
+  bonesPerMinSnapshot?: number;
 }
 
 /** Minimum interval between separate visits for the 3x Daily Check-In goal (2 hours). */
@@ -1003,7 +1004,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'gardenArch',
     title: 'Garden Architect',
-    desc: 'Reach +20% Decor Floor to unlock 90% Max Happiness (Ecstatic).',
+    desc: 'Reach +20 Cozy Floor from decor & upgrades to unlock 90% Max Happiness (Ecstatic).',
     target: 20,
     rewardMagic: 50,
     format: 'percent',
@@ -1014,7 +1015,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'sanctuary',
     title: 'Dream Sanctuary',
-    desc: 'Reach 100% Max Happiness (+30% Decor Floor from placed decor).',
+    desc: 'Reach 100% Max Happiness (+30 Cozy Floor from decor & upgrades).',
     target: 30,
     rewardMagic: 110,
     format: 'percent',
@@ -1938,23 +1939,76 @@ function hashDateString(str: string): number {
   return h >>> 0;
 }
 
-export function getDailyGoalsForDate(dateKey: string): DailyGoalDef[] {
+/** Minutes of untreated pack bones/min required for each daily bone harvest goal. */
+export const DAILY_BONE_GOAL_MINUTES: Readonly<Record<string, number>> = {
+  daily_bones_1500: 10,
+  daily_bones_5000: 25
+};
+
+/** Round a scaled daily bone target to a clean, readable milestone. */
+export function roundNiceBoneTarget(raw: number): number {
+  const safe = Math.max(0, Number(raw) || 0);
+  if (safe < 10_000) return Math.round(safe / 500) * 500;
+  if (safe < 50_000) return Math.round(safe / 1_000) * 1_000;
+  if (safe < 250_000) return Math.round(safe / 5_000) * 5_000;
+  if (safe < 1_000_000) return Math.round(safe / 10_000) * 10_000;
+  return Math.round(safe / 50_000) * 50_000;
+}
+
+/**
+ * Scale a daily bone harvest goal target from the day's locked untreated bones/min snapshot.
+ * Enforces the base target as a minimum floor and rounds to a clean milestone.
+ */
+export function scaleDailyBoneTarget(
+  baseTarget: number,
+  goalId: string,
+  bonesPerMinSnapshot?: number
+): number {
+  const bpm =
+    typeof bonesPerMinSnapshot === 'number' && Number.isFinite(bonesPerMinSnapshot) && bonesPerMinSnapshot > 0
+      ? bonesPerMinSnapshot
+      : 0;
+  if (bpm <= 0) return baseTarget;
+  const minutes = DAILY_BONE_GOAL_MINUTES[goalId] ?? 10;
+  const raw = Math.max(baseTarget, bpm * minutes);
+  return Math.max(baseTarget, roundNiceBoneTarget(raw));
+}
+
+export function getDailyGoalsForDate(dateKey: string, bonesPerMinSnapshot?: number): DailyGoalDef[] {
   const seed = hashDateString(dateKey);
   const rotating = DAILY_GOAL_POOLS.map((pool, idx) => {
     const pick = hashDateString(`${dateKey}:${idx}:${seed}`) % pool.length;
-    return pool[pick];
+    const goal = pool[pick];
+    if (goal.metric === 'bonesEarned') {
+      const scaledTarget = scaleDailyBoneTarget(goal.target, goal.id, bonesPerMinSnapshot);
+      if (scaledTarget !== goal.target) {
+        return {
+          ...goal,
+          target: scaledTarget,
+          desc: `Earn ${scaledTarget.toLocaleString()} Bones in the park today.`
+        };
+      }
+    }
+    return goal;
   });
   return [...FIXED_DAILY_GOALS, ...rotating];
 }
 
-export function createEmptyDailyGoalsState(dateKey: string = getLocalDateKey()): DailyGoalsState {
-  return {
+export function createEmptyDailyGoalsState(
+  dateKey: string = getLocalDateKey(),
+  bonesPerMinSnapshot?: number
+): DailyGoalsState {
+  const state: DailyGoalsState = {
     dateKey,
     progress: {},
     claimed: {},
     bonusClaimed: false,
     lastCheckInAt: 0
   };
+  if (typeof bonesPerMinSnapshot === 'number' && Number.isFinite(bonesPerMinSnapshot) && bonesPerMinSnapshot >= 0) {
+    state.bonesPerMinSnapshot = Math.round(bonesPerMinSnapshot);
+  }
+  return state;
 }
 
 export function formatGoalProgress(

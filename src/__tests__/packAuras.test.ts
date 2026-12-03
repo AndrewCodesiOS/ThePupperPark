@@ -82,7 +82,7 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     const sunny = computePackTraitBonuses(roster, makeCtx({ weatherId: 'sunny' }));
     expect(sunny.packPaceAura).toBeCloseTo(0.10, 4); // Corgi
     expect(sunny.packBoneAura).toBeCloseTo(0.16, 4); // St. Bernard base only
-    expect(sunny.packExtraMagicChance).toBe(0);
+    expect(sunny.packMagicAura).toBe(0);
 
     const rain = computePackTraitBonuses(roster, makeCtx({ weatherId: 'heavyRain' }));
     expect(rain.packPaceAura).toBeCloseTo(0.20, 4); // Labrador matches heavyRain
@@ -97,9 +97,8 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(snow.packXpAura).toBeCloseTo(0.25, 4); // Husky (0.10) + St. Bernard (0.15)
 
     const aurora = computePackTraitBonuses(roster, makeCtx({ weatherId: 'aurora' }));
-    expect(aurora.packExtraMagicChance).toBeCloseTo(0.12, 4); // Afghan matches aurora
     expect(aurora.packBoneAura).toBeCloseTo(0.28, 4); // St. Bernard (0.16) + Pyrenees (0.12)
-    expect(aurora.packMagicAura).toBeCloseTo(0.045, 4); // Pyrenees Twilight (0.03) + Husky Twilight (0.015)
+    expect(aurora.packMagicAura).toBeCloseTo(0.09, 4); // Afghan Twilight (0.045) + Pyrenees Twilight (0.03) + Husky Twilight (0.015)
     expect(aurora.packPaceAura).toBeCloseTo(0.18, 4); // Husky Twilight (0.08) + Akita Twilight (0.10)
     expect(aurora.packXpAura).toBeCloseTo(0.20, 4); // Husky Twilight (0.08) + Akita Twilight (0.12)
   });
@@ -165,7 +164,6 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
       ...Array.from({ length: 5 }, () => ({ breed: 'dalmatian' })), // 70% pace
       ...Array.from({ length: 4 }, () => ({ breed: 'pitbull' })), // 100% dig speed
       ...Array.from({ length: 4 }, () => ({ breed: 'dachshund' })), // 40% lucky dig 1.5x
-      ...Array.from({ length: 6 }, () => ({ breed: 'poodle' })), // 30% extra magic
       ...Array.from({ length: 5 }, () => ({ breed: 'shihTzu' })) // 125% pet XP
     ];
     const bonuses = computePackTraitBonuses(roster, makeCtx());
@@ -177,7 +175,6 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(bonuses.packDigSpeedAura).toBe(PACK_AURA_CAPS.packDigSpeedAura);
     expect(bonuses.packLuckyDigChance).toBe(PACK_AURA_CAPS.packLuckyDigChance);
     expect(bonuses.packLuckyDigMult).toBe(1.5);
-    expect(bonuses.packExtraMagicChance).toBe(PACK_AURA_CAPS.packExtraMagicChance);
     expect(bonuses.packPetXpAura).toBe(PACK_AURA_CAPS.packPetXpAura);
   });
 
@@ -328,15 +325,16 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     const rainSquad = [
       { breed: 'dachshund' }, // base +10% lucky 1.5x; Rain: +14% digSpeed, +6% lucky 1.5x
       { breed: 'shepherd' }, // base +10% growth; Rain: +12% growth, +10% xp
-      { breed: 'irishWolfhound' } // base +45% treasure, +3.5% magic; Rain: +30% treasure, +2.5% magic, +6% extraMagic
+      { breed: 'poodle' }, // base +2.5% magic; Rain: +3.5% magic (22% personal extra magic preserved)
+      { breed: 'irishWolfhound' } // base +45% treasure, +3.5% magic; Rain: +30% treasure, +4.5% magic
     ];
     const heavyRain = computePackTraitBonuses(rainSquad, makeCtx({ weatherId: 'heavyRain' }));
     expect(heavyRain.packDigSpeedAura).toBeCloseTo(0.14, 4);
     expect(heavyRain.packLuckyDigChance).toBeCloseTo(0.16, 4);
     expect(heavyRain.packGrowthAura).toBeCloseTo(0.22, 4);
     expect(heavyRain.packTreasureAura).toBeCloseTo(0.75, 4);
-    expect(heavyRain.packMagicAura).toBeCloseTo(0.06, 4);
-    expect(heavyRain.packExtraMagicChance).toBeCloseTo(0.06, 4);
+    expect(heavyRain.packMagicAura).toBeCloseTo(0.14, 4); // Poodle (0.025 + 0.035) + Wolfhound (0.035 + 0.045)
+    expect(BREED_BY_KEY.poodle.trait.extraMagicChance).toBe(0.22);
   });
 
   it('splits offline timeline cleanly at 99.5% so 100% Max Happiness aura decays accurately offline', () => {

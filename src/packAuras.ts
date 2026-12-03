@@ -18,12 +18,11 @@ export const PACK_AURA_CAPS = {
   packPaceAura: 0.60,
   packXpAura: 1.20,
   packRottweilerXpAura: 0.60,
-  packMagicAura: 0.18,
+  packMagicAura: 0.20,
   packGrowthAura: 0.80,
   packTreasureAura: 2.50,
   packDigSpeedAura: 0.60,
   packLuckyDigChance: 0.30,
-  packExtraMagicChance: 0.25,
   packPetXpAura: 1.00,
   moodDecayFloorMult: 0.40, // max 60% reduction
   offlineRateCap: 0.75,
@@ -59,7 +58,6 @@ export interface PackTraitBonuses {
   packDigSpeedAura: number;
   packLuckyDigChance: number;
   packLuckyDigMult: number;
-  packExtraMagicChance: number;
   packPetXpAura: number;
 }
 
@@ -167,7 +165,6 @@ export function computePackTraitBonuses(
   let packDigSpeedAura = 0;
   let packLuckyDigChance = 0;
   let packLuckyDigMult = 1;
-  let packExtraMagicChance = 0;
   let packPetXpAura = 0;
   let rottweilerCount = 0;
   let rottweilerStep = 0;
@@ -193,7 +190,6 @@ export function computePackTraitBonuses(
         packLuckyDigChance += trait.packLuckyDigChance;
         packLuckyDigMult = Math.max(packLuckyDigMult, trait.packLuckyDigMult);
       }
-      if (trait.packExtraMagicChance) packExtraMagicChance += trait.packExtraMagicChance;
       if (trait.packPetXpAura) packPetXpAura += trait.packPetXpAura;
 
       if (ctx.anyTreatActive) {
@@ -219,7 +215,6 @@ export function computePackTraitBonuses(
         if (weatherAura.digSpeedBonus) packDigSpeedAura += weatherAura.digSpeedBonus;
         if (weatherAura.magicAdd) packMagicAura += weatherAura.magicAdd;
         if (weatherAura.xpBonus) packXpAura += weatherAura.xpBonus;
-        if (weatherAura.extraMagicChance) packExtraMagicChance += weatherAura.extraMagicChance;
         if (weatherAura.growthBonus) packGrowthAura += weatherAura.growthBonus;
         if (weatherAura.treasureBonus) packTreasureAura += weatherAura.treasureBonus;
         if (weatherAura.luckyDigChance && weatherAura.luckyDigMult && weatherAura.luckyDigMult > 1) {
@@ -257,10 +252,6 @@ export function computePackTraitBonuses(
       Math.round(packLuckyDigChance * 10000) / 10000
     ),
     packLuckyDigMult: packLuckyDigChance > 0 ? packLuckyDigMult : 1,
-    packExtraMagicChance: Math.min(
-      PACK_AURA_CAPS.packExtraMagicChance,
-      Math.round(packExtraMagicChance * 10000) / 10000
-    ),
     packPetXpAura: Math.min(PACK_AURA_CAPS.packPetXpAura, Math.round(packPetXpAura * 10000) / 10000)
   };
 }
@@ -357,7 +348,7 @@ function estimatePackOutput(
       0.08 + (def.magicBonus || 0) + bonuses.packMagicAura + (weatherMatch?.magicAdd || 0)
     );
     const regularShare = Math.max(0, 1 - magicChance);
-    const extraMagic = Math.min(1, (trait.extraMagicChance || 0) + bonuses.packExtraMagicChance);
+    const extraMagic = Math.min(1, trait.extraMagicChance || 0);
 
     bonesPerMin +=
       digsPerMin *
@@ -395,7 +386,6 @@ export function buildPackSynergyReport(
     xp: [],
     rottweilerXp: [],
     magic: [],
-    extraMagic: [],
     luckyDig: [],
     growth: [],
     treasure: [],
@@ -413,7 +403,6 @@ export function buildPackSynergyReport(
     xp: 0,
     rottweilerXp: 0,
     magic: 0,
-    extraMagic: 0,
     luckyDig: 0,
     growth: 0,
     treasure: 0,
@@ -455,9 +444,6 @@ export function buildPackSynergyReport(
     if (trait.packDigSpeedAura) pushContrib('digSpeed', breedKey, def.shortLabel, count, trait.packDigSpeedAura * count);
     if (trait.packXpAura) pushContrib('xp', breedKey, def.shortLabel, count, trait.packXpAura * count);
     if (trait.packMagicAura) pushContrib('magic', breedKey, def.shortLabel, count, trait.packMagicAura * count);
-    if (trait.packExtraMagicChance) {
-      pushContrib('extraMagic', breedKey, def.shortLabel, count, trait.packExtraMagicChance * count);
-    }
     if (trait.packLuckyDigChance && trait.packLuckyDigMult && trait.packLuckyDigMult > 1) {
       pushContrib('luckyDig', breedKey, def.shortLabel, count, trait.packLuckyDigChance * count);
     }
@@ -572,13 +558,8 @@ export function buildPackSynergyReport(
       }
       if (wa.magicAdd) {
         const val = wa.magicAdd * count;
-        parts.push(`+${formatPctClean(val)}% Magic`);
+        parts.push(`+${formatPctClean(val)}% Magic Chance`);
         if (matched) pushContrib('magic', breedKey, def.shortLabel, count, val, wLabel);
-      }
-      if (wa.extraMagicChance) {
-        const val = wa.extraMagicChance * count;
-        parts.push(`+${formatPctClean(val)}% Extra Magic`);
-        if (matched) pushContrib('extraMagic', breedKey, def.shortLabel, count, val, wLabel);
       }
       if (wa.growthBonus) {
         const val = wa.growthBonus * count;
@@ -681,18 +662,6 @@ export function buildPackSynergyReport(
   if (rawTotals.magic > 0) {
     rows.push(
       makePctRow('magic', 'Magic Chance', bonuses.packMagicAura, rawTotals.magic, PACK_AURA_CAPS.packMagicAura, contribMap.magic)
-    );
-  }
-  if (rawTotals.extraMagic > 0) {
-    rows.push(
-      makePctRow(
-        'extraMagic',
-        'Extra Magic Bone',
-        bonuses.packExtraMagicChance,
-        rawTotals.extraMagic,
-        PACK_AURA_CAPS.packExtraMagicChance,
-        contribMap.extraMagic
-      )
     );
   }
   if (rawTotals.luckyDig > 0) {
@@ -816,7 +785,7 @@ export function buildPackSynergyReport(
     bonuses.packPaceAura > 0,
     bonuses.packDigSpeedAura > 0,
     bonuses.packXpAura > 0 || bonuses.packRottweilerXpAura > 0,
-    bonuses.packMagicAura > 0 || bonuses.packExtraMagicChance > 0,
+    bonuses.packMagicAura > 0,
     bonuses.packLuckyDigChance > 0,
     bonuses.packGrowthAura > 0,
     bonuses.packTreasureAura > 0
@@ -840,7 +809,6 @@ export function buildPackSynergyReport(
     'xp',
     'rottweilerXp',
     'magic',
-    'extraMagic',
     'luckyDig',
     'growth',
     'treasure'
@@ -892,7 +860,6 @@ export function buildPackSynergyReport(
     Math.min(1, bonuses.packDigSpeedAura / PACK_AURA_CAPS.packDigSpeedAura),
     Math.min(1, (bonuses.packXpAura + bonuses.packRottweilerXpAura) / PACK_AURA_CAPS.packXpAura),
     Math.min(1, bonuses.packMagicAura / PACK_AURA_CAPS.packMagicAura),
-    Math.min(1, bonuses.packExtraMagicChance / PACK_AURA_CAPS.packExtraMagicChance),
     Math.min(1, bonuses.packLuckyDigChance / PACK_AURA_CAPS.packLuckyDigChance),
     Math.min(1, bonuses.packGrowthAura / PACK_AURA_CAPS.packGrowthAura),
     Math.min(1, bonuses.packTreasureAura / PACK_AURA_CAPS.packTreasureAura)
@@ -936,7 +903,7 @@ export function buildPackSynergyReport(
     archetype = 'Empty Park';
   } else if (permanentCoreOvercapCount >= 2 && weightedOvercapScore >= 1.1) {
     archetype = 'Overcapped Heavyweights';
-  } else if (bonuses.packExtraMagicChance >= 0.12 || bonuses.packMagicAura >= 0.09) {
+  } else if (bonuses.packMagicAura >= 0.09) {
     archetype = 'Arcane Magic Farm';
   } else if (bonuses.packTreasureAura >= 0.90) {
     archetype = 'Relic Hunters';

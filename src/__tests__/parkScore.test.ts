@@ -107,8 +107,8 @@ describe('Weekly Park Score engine', () => {
       }
       ws.goalClearDateKeys.push(d);
     });
-    ws.petsCount = 99; // cap 45
-    ws.treatsCount = 25; // includes Happy Snaps, +4 each, cap 80 (45 + 80 = 125)
+    ws.petsCount = 350; // target 300 -> cap 45
+    ws.treatsCount = 55; // includes Happy Snaps, target 50 -> cap 80 (45 + 80 = 125)
     ws.snapsCount = 0;
 
     const maxBeauty: ParkScoreBeautySnapshot = {
@@ -131,6 +131,15 @@ describe('Weekly Park Score engine', () => {
     expect(breakdown.totalScore).toBe(1000);
     expect(breakdown.tier.id).toBe('star');
     expect(breakdown.projectedMagicReward).toBe(650);
+
+    // Day-1 active care (100 pets + 15 treats) scales proportionally (~1/3 of full 3-day target)
+    const day1 = createEmptyWeeklyParkScoreState(sunStart);
+    day1.petsCount = 100;
+    day1.treatsCount = 15;
+    const day1Breakdown = computeWeeklyParkScore(day1, EMPTY_BEAUTY_SNAPSHOT, 0, sunStart);
+    expect(day1Breakdown.petPoints).toBe(15);
+    expect(day1Breakdown.treatPoints).toBe(24);
+    expect(day1Breakdown.carePoints).toBe(39);
   });
 
   it('maps all 7 score tiers and Sunday Magic Bone payouts correctly', () => {

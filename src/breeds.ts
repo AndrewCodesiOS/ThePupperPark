@@ -26,7 +26,6 @@ export interface BreedPackWeatherAura {
   digSpeedBonus?: number;
   magicAdd?: number;
   xpBonus?: number;
-  extraMagicChance?: number;
   growthBonus?: number;
   treasureBonus?: number;
   luckyDigChance?: number;
@@ -62,7 +61,6 @@ export interface BreedTraitSpec {
   packDigSpeedAura?: number;
   packLuckyDigChance?: number;
   packLuckyDigMult?: number;
-  packExtraMagicChance?: number;
   packPetXpAura?: number;
   packTreatBoneAura?: number;
   packTreatPaceAura?: number;
@@ -838,7 +836,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     shortLabel: 'Poodle',
     tier: 'working',
     rank: 20,
-    role: 'Clever arcane specialist with 4x treasure odds and pack-wide bonus magic drops.',
+    role: 'Clever arcane specialist with 4x treasure odds and pack-wide magic chance.',
     cost: 38000,
     costMult: 1.30,
     priceCap: 740000,
@@ -854,13 +852,12 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['xp', 'magic', 'treasure', 'dig'],
     trait: {
       name: 'Arcane Scholar',
-      summary: '22% personal extra Magic Bone. Pack Aura: +5% Extra Magic Bone, plus +6% Extra Magic Bone & +1.5% Magic in Rain.',
+      summary: '22% personal extra Magic Bone. Pack Aura: +2.5% Magic Chance, plus +3.5% Magic Chance in Rain.',
       extraMagicChance: 0.22,
-      packExtraMagicChance: 0.05,
+      packMagicAura: 0.025,
       packWeatherAura: {
         weather: 'rain',
-        extraMagicChance: 0.06,
-        magicAdd: 0.015
+        magicAdd: 0.035
       }
     }
   },
@@ -1073,7 +1070,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'magic', 'xp', 'treasure'],
     trait: {
       name: 'Silken Glide',
-      summary: '+22% pace & +4.5% Magic in Twilight, 25% personal extra Magic Bone. Pack Aura: +12% chance for +1 extra Magic Bone on regular digs in Twilight.',
+      summary: '+22% pace & +4.5% Magic in Twilight, 25% personal extra Magic Bone. Pack Aura: +4.5% Magic Chance in Twilight.',
       extraMagicChance: 0.25,
       weatherAffinity: {
         weather: 'twilight',
@@ -1082,7 +1079,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
       },
       packWeatherAura: {
         weather: 'twilight',
-        extraMagicChance: 0.12
+        magicAdd: 0.045
       }
     }
   },
@@ -1207,8 +1204,8 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['walk', 'magic', 'treasure', 'boneYield'],
     trait: {
       name: 'Velvet Stride',
-      summary: '+25% personal Bone Yield in Windy. Pack Aura: +1.5% Magic, +20% Bonus Offline Magic, plus +12% Pace & +2% Magic in Windy.',
-      packMagicAura: 0.015,
+      summary: '+25% personal Bone Yield in Windy. Pack Aura: +2.5% Magic Chance, +20% Bonus Offline Magic, plus +12% Pace & +2.5% Magic Chance in Windy.',
+      packMagicAura: 0.025,
       offlineMagicBonus: 0.20,
       weatherAffinity: {
         weather: 'windy',
@@ -1217,7 +1214,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
       packWeatherAura: {
         weather: 'windy',
         paceBonus: 0.12,
-        magicAdd: 0.02
+        magicAdd: 0.025
       }
     }
   },
@@ -1567,7 +1564,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Ancient Legend',
-      summary: '35% personal extra Magic Bone. Pack Aura: +45% Treasure, +3.5% Magic, +15% Bonus Offline Magic, plus +30% Treasure, +2.5% Magic & +6% Extra Magic Bone in Rain.',
+      summary: '35% personal extra Magic Bone. Pack Aura: +45% Treasure, +3.5% Magic Chance, +15% Bonus Offline Magic, plus +30% Treasure & +4.5% Magic Chance in Rain.',
       packTreasureAura: 0.45,
       packMagicAura: 0.035,
       extraMagicChance: 0.35,
@@ -1575,8 +1572,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
       packWeatherAura: {
         weather: 'rain',
         treasureBonus: 0.30,
-        magicAdd: 0.025,
-        extraMagicChance: 0.06
+        magicAdd: 0.045
       }
     }
   },

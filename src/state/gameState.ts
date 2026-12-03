@@ -236,6 +236,7 @@ export const BASE_TILE_H = 48;
 
 export const BASE_GRID_SIZE = 7;
 export const PARK_EXPANSION_WALK_BONUS = 0.15;
+export const PARK_EXPANSION_COZY_FLOOR_BONUS = 12;
 export const MAX_DOG_LEVEL = 1000;
 
 export const BASE_DIG_XP = 10;

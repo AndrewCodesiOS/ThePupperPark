@@ -1,6 +1,7 @@
 import { PupperParkSfx } from "../audioEngine";
 import { BREED_BY_KEY } from "../breeds";
 import { PRESTIGE_SHINY_BOOST_CAP, getPrestigeBoneMult, scaleMagicReward } from "../economy";
+import { type DecorReport } from "../decorReport";
 import { getLocalDateKey } from "../goals";
 import { PackAuraContext, buildPackSynergyReport, formatWeatherLabel } from "../packAuras";
 import {
@@ -65,6 +66,7 @@ export interface TreasuresAndPrestigeUIDeps {
   getActiveTreatTypeCount: () => number;
   getPackHappinessCap: () => number;
   getPackHappinessInfo: (moodOverride?: number, cozyFloorOverride?: number) => HappinessInfo;
+  getDecorReportData: () => DecorReport;
   getTotalOfflineRate: (now?: number, freshDuckFrac?: number) => number;
   getPerkMultipliers: () => TreasureBonuses;
   getWaterBowlPos: () => { gx: number; gy: number };
@@ -116,6 +118,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     getActiveTreatTypeCount,
     getPackHappinessCap,
     getPackHappinessInfo,
+    getDecorReportData,
     getTotalOfflineRate,
     getPerkMultipliers,
     getWaterBowlPos,
@@ -520,6 +523,233 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
   document.getElementById('packAuraModal')?.addEventListener('click', e => {
     if (e.target === e.currentTarget) {
       closePackAuraModal();
+    }
+  });
+
+  function formatDecorReportVal(val: number, unit: 'pct' | 'flat' | 'decay'): string {
+    if (unit === 'flat') {
+      const r = Math.round(val * 10) / 10;
+      return `+${Number.isInteger(r) ? r : r.toFixed(1)}`;
+    }
+    if (unit === 'decay') return `-${formatTraitPct(val)}%`;
+    return `+${formatTraitPct(val)}%`;
+  }
+
+  function renderDecorReportModal(): void {
+    const subEl = document.getElementById('decorReportModalSub');
+    const bodyEl = document.getElementById('decorReportModalBody');
+    if (!bodyEl) return;
+
+    const weather = getCurrentWeather();
+    const report = getDecorReportData();
+    const { totals } = report;
+
+    if (subEl) {
+      const waterNote =
+        report.waterTileCount > 0
+          ? ` • ${report.waterTileCount} Water Tile${report.waterTileCount === 1 ? '' : 's'}`
+          : '';
+      const capStr = Number.isInteger(totals.maxHappinessCap)
+        ? String(totals.maxHappinessCap)
+        : totals.maxHappinessCap.toFixed(1);
+      subEl.textContent = `${report.totalPlaced} Placed (${report.typesPlaced}/${report.totalTypes} Types)${waterNote} • Max Mood Cap ${capStr}% • ${formatWeatherLabel(weather.id)}`;
+    }
+
+    const badgeClass =
+      totals.maxHappinessCap >= 100
+        ? 'grade-s'
+        : totals.ecstaticUnlocked
+          ? 'grade-a'
+          : report.totalPlaced > 0 || report.parkExpanded
+            ? 'grade-b'
+            : 'grade-c';
+
+    const capDisplay = Number.isInteger(totals.maxHappinessCap)
+      ? `${totals.maxHappinessCap}%`
+      : `${totals.maxHappinessCap.toFixed(1)}%`;
+
+    const moodStatusText =
+      totals.maxHappinessCap >= 100
+        ? totals.ecstaticDecayReduction > 0.001
+          ? `100% Max Mood Cap · -${formatTraitPct(totals.ecstaticDecayReduction)}% Ecstatic decay`
+          : '100% Max Mood Cap unlocked'
+        : totals.ecstaticUnlocked
+          ? `Ecstatic unlocked · +${totals.cozyFloorToMaxCap} Cozy Floor to 100% Cap`
+          : `+${totals.cozyFloorToEcstatic} Cozy Floor to unlock Ecstatic (90%)`;
+
+    const heroTitle =
+      report.totalPlaced === 0
+        ? (report.parkExpanded ? 'Park Expanded · 0 Decor Placed' : 'No Decor Placed Yet')
+        : `${report.totalPlaced} / ${report.maxPlaceable} Park Decor Placed`;
+
+    const statFill = (active: number, rowId: 'bone' | 'magic' | 'xp' | 'pace') => {
+      const row = report.rows.find(r => r.id === rowId);
+      if (!row || row.maxValue <= 0) return 0;
+      return Math.min(100, Math.round((active / row.maxValue) * 100));
+    };
+
+    const pillarHtml = (label: string, valText: string, fillPct: number) => `
+      <div class="pack-pillar-card">
+        <div class="pack-pillar-row"><span>${label}</span><strong>${valText}</strong></div>
+        <div class="pack-pillar-track"><div class="pack-pillar-fill" style="width:${fillPct > 0 ? Math.max(4, fillPct) : 0}%;"></div></div>
+      </div>
+    `;
+
+    const rowsHtml = report.rows.length > 0
+      ? report.rows
+          .map(row => {
+            const fillPct = row.maxValue > 0 ? Math.min(100, Math.round((row.activeValue / row.maxValue) * 100)) : 100;
+            const activeStr = formatDecorReportVal(row.activeValue, row.unit);
+            const maxStr = formatDecorReportVal(row.maxValue, row.unit);
+            const contribStr = row.contributors
+              .map(c =>
+                c.type === 'parkExpansion'
+                  ? `${c.label} (${formatDecorReportVal(c.totalValue, row.unit)})`
+                  : `${c.count}× ${c.label} (${formatDecorReportVal(c.totalValue, row.unit)})`
+              )
+              .join(' · ');
+            const extraHtml = row.extraLabel ? `<span class="pack-cap-extra">(${row.extraLabel})</span>` : '';
+            const numsStr =
+              row.id === 'cozyFloor'
+                ? (row.atMax ? `${activeStr} · Mood Perks MAX` : `${activeStr} / ${maxStr} Cap`)
+                : `${activeStr} / ${maxStr}${row.atMax ? ' MAX' : ''}`;
+            return `
+              <div class="pack-cap-card ${row.atMax ? 'is-capped' : ''}">
+                <div class="pack-cap-row-top">
+                  <span class="pack-cap-name">${row.label}${extraHtml}</span>
+                  <span class="pack-cap-nums">${numsStr}</span>
+                </div>
+                <div class="pack-cap-bar-track"><div class="pack-cap-bar-fill" style="width:${fillPct}%;"></div></div>
+                <div class="pack-cap-contribs">${contribStr}</div>
+              </div>
+            `;
+          })
+          .join('')
+      : '<div class="pack-aura-empty">No placed decorations yet — buy and place items from the Decor tab to stack park-wide Bone, Magic, XP, Pace, and Mood bonuses!</div>';
+
+    const specialHtml = report.specialEffects.length > 0
+      ? `
+        <div class="pack-report-section">
+          <div class="pack-report-section-title">Weather &amp; Interactive Decor Perks</div>
+          <div class="pack-cond-list">
+            ${report.specialEffects
+              .map(eff => `
+                <div class="pack-cond-card ${eff.isActive ? 'is-active' : ''}">
+                  <div class="pack-cond-top">
+                    <span class="pack-cond-breed">${eff.title}</span>
+                    <span class="pack-cond-state ${eff.isActive ? 'is-active' : 'is-standby'}">${eff.isActive ? 'Active Now' : 'Standby'}</span>
+                  </div>
+                  <div class="pack-cond-detail"><strong>${eff.triggerLabel}:</strong> ${eff.effectLabel}</div>
+                  ${eff.note ? `<div class="pack-cond-note">${eff.note}</div>` : ''}
+                </div>
+              `)
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const placedItemsHtml = report.placedItems.length > 0
+      ? `
+        <div class="pack-report-section">
+          <div class="pack-report-section-title">Placed Decor Breakdown (${report.totalPlaced} Placed)</div>
+          <div class="decor-report-item-list">
+            ${report.placedItems
+              .map(item => `
+                <div class="decor-report-item-card">
+                  <div class="pack-cond-top">
+                    <span class="pack-cond-breed">${item.label}</span>
+                    <span class="decor-report-item-count">${item.placed} / ${item.max} Placed</span>
+                  </div>
+                  <div class="pack-cond-detail">${item.bonusSummary}</div>
+                </div>
+              `)
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const unplacedItemsHtml = report.unplacedItems.length > 0
+      ? `
+        <div class="pack-report-section">
+          <div class="pack-report-section-title">Owned in Storage (Not Granting Bonuses Yet)</div>
+          <div class="decor-report-item-list">
+            ${report.unplacedItems
+              .map(item => `
+                <div class="decor-report-item-card is-unplaced">
+                  <div class="pack-cond-top">
+                    <span class="pack-cond-breed">${item.label}</span>
+                    <span class="decor-report-item-count">${item.unplaced} Unplaced</span>
+                  </div>
+                  <div class="pack-cond-detail">${item.bonusSummary}</div>
+                </div>
+              `)
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const html = `
+      <div class="pack-report-hero">
+        <div class="pack-grade-badge ${badgeClass}">
+          <span class="decor-report-badge-val">${capDisplay}</span>
+          <span class="pack-grade-score">Mood Cap</span>
+        </div>
+        <div class="pack-hero-meta">
+          <div class="pack-hero-top">
+            <span class="pack-hero-archetype">${heroTitle}</span>
+            <span class="pack-hero-status ${totals.ecstaticUnlocked ? '' : 'is-warn'}">${moodStatusText}</span>
+          </div>
+          <div class="pack-pillars-grid">
+            ${pillarHtml('Bones', `+${formatTraitPct(totals.boneBonus)}%`, statFill(totals.boneBonus, 'bone'))}
+            ${pillarHtml('Magic', `+${formatTraitPct(totals.magicAdd)}%`, statFill(totals.magicAdd, 'magic'))}
+            ${pillarHtml('Pup XP', `+${formatTraitPct(totals.xpBonus)}%`, statFill(totals.xpBonus, 'xp'))}
+            ${pillarHtml('Pace', `+${formatTraitPct(totals.paceBonus)}%`, statFill(totals.paceBonus, 'pace'))}
+          </div>
+        </div>
+      </div>
+
+      <div class="pack-report-section">
+        <div class="pack-report-section-title">Active Passive Decor Bonuses</div>
+        <div class="pack-cap-list">${rowsHtml}</div>
+      </div>
+
+      ${specialHtml}
+      ${placedItemsHtml}
+      ${unplacedItemsHtml}
+    `;
+
+    setHtmlIfChanged(bodyEl, html);
+  }
+
+  function openDecorReportModal(): void {
+    const modal = document.getElementById('decorReportModal');
+    if (!modal) return;
+    initAudio();
+    renderDecorReportModal();
+    modal.style.display = 'flex';
+  }
+
+  function closeDecorReportModal(): void {
+    const modal = document.getElementById('decorReportModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  document.getElementById('btnDecorReportStats')?.addEventListener('click', openDecorReportModal);
+  document.getElementById('btnDecorReportTab')?.addEventListener('click', openDecorReportModal);
+  document.getElementById('btnCloseDecorReportModal')?.addEventListener('click', () => {
+    initAudio();
+    closeDecorReportModal();
+  });
+  document.getElementById('btnDoneDecorReportModal')?.addEventListener('click', () => {
+    initAudio();
+    closeDecorReportModal();
+  });
+  document.getElementById('decorReportModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) {
+      closeDecorReportModal();
     }
   });
 
@@ -991,6 +1221,8 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     openPrestigeModal,
     renderPackAuraReportModal,
     closePackAuraModal,
+    renderDecorReportModal,
+    closeDecorReportModal,
     stopDraftTreasureAnimations,
     triggerPerkDraft,
     closeTreasureInspector,

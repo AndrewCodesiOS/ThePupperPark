@@ -12,6 +12,7 @@ import {
   getMatchingWeatherAffinity,
   weatherMatchesAffinity
 } from './breeds';
+import { buildDecorReport } from './decorReport';
 import {
   PACK_AURA_CAPS,
   type PackAuraContext,
@@ -175,6 +176,7 @@ import {
   NIGHT_SLEEP_MAX_MS,
   NIGHT_SLEEP_MIN_MS,
   NIGHT_SLEEP_START_HOUR,
+  PARK_EXPANSION_COZY_FLOOR_BONUS,
   PARK_EXPANSION_WALK_BONUS,
   PerkItem,
   PlacedDecor,
@@ -432,7 +434,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.01,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 0.5
+      cozyFloor: 1
     },
     mushrooms: {
       cost: 100,
@@ -448,7 +450,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.01,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 0.5
+      cozyFloor: 1
     },
     hydrant: {
       cost: 150,
@@ -480,7 +482,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 1.0
+      cozyFloor: 2
     },
     pineTree: {
       cost: 200,
@@ -496,7 +498,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 1.0
+      cozyFloor: 2
     },
     lamp: {
       cost: 300,
@@ -512,7 +514,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.01,
       payoutBonus: 0.02,
       paceBonus: 0,
-      cozyFloor: 1.0
+      cozyFloor: 3
     },
     campfire: {
       cost: 300,
@@ -528,7 +530,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 1.5
+      cozyFloor: 4
     },
     windmill: {
       cost: 500,
@@ -544,7 +546,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 1.5
+      cozyFloor: 4
     },
     fountain: {
       cost: 750,
@@ -560,7 +562,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0.05,
       paceBonus: 0,
-      cozyFloor: 1.5
+      cozyFloor: 5
     },
     slide: {
       cost: 1000,
@@ -576,7 +578,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0,
-      cozyFloor: 3.0
+      cozyFloor: 7
     },
     gazebo: {
       cost: 1250,
@@ -593,7 +595,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0,
       payoutBonus: 0.07,
       paceBonus: 0,
-      cozyFloor: 3.0
+      cozyFloor: 8
     },
     goldenHydrant: {
       cost: 1250,
@@ -609,7 +611,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.025,
       payoutBonus: 0.10,
       paceBonus: 0.05,
-      cozyFloor: 3.0
+      cozyFloor: 8
     },
     doghouseManor: {
       cost: 5000,
@@ -625,7 +627,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       magicBonus: 0.035,
       payoutBonus: 0.15,
       paceBonus: 0.08,
-      cozyFloor: 5.0
+      cozyFloor: 12
     }
   };
 
@@ -962,10 +964,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       packParts.push(`+${formatTraitPct(trait.packPetXpAura)}% Petting XP`);
     }
     if (trait.packMagicAura && trait.packMagicAura > 0) {
-      packParts.push(`+${formatTraitPct(trait.packMagicAura)}% Magic chance`);
-    }
-    if (trait.packExtraMagicChance && trait.packExtraMagicChance > 0) {
-      packParts.push(`+${formatTraitPct(trait.packExtraMagicChance)}% Extra Magic Bone on regular digs`);
+      packParts.push(`+${formatTraitPct(trait.packMagicAura)}% Magic Chance`);
     }
     if (trait.packLuckyDigChance && trait.packLuckyDigMult && trait.packLuckyDigMult > 1) {
       packParts.push(`+${formatTraitPct(trait.packLuckyDigChance)}% chance for ${formatTraitMult(trait.packLuckyDigMult)}x Lucky Dig`);
@@ -983,8 +982,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (wa.paceBonus) wParts.push(`+${formatTraitPct(wa.paceBonus)}% Pace`);
       if (wa.digSpeedBonus) wParts.push(`+${formatTraitPct(wa.digSpeedBonus)}% Dig Speed`);
       if (wa.xpBonus) wParts.push(`+${formatTraitPct(wa.xpBonus)}% Pup XP`);
-      if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic`);
-      if (wa.extraMagicChance) wParts.push(`+${formatTraitPct(wa.extraMagicChance)}% Extra Magic Bone`);
+      if (wa.magicAdd) wParts.push(`+${formatTraitPct(wa.magicAdd)}% Magic Chance`);
       if (wa.growthBonus) wParts.push(`+${formatTraitPct(wa.growthBonus)}% Pack Growth`);
       if (wa.treasureBonus) wParts.push(`+${formatTraitPct(wa.treasureBonus)}% Treasure`);
       if (wa.luckyDigChance && wa.luckyDigMult && wa.luckyDigMult > 1) {
@@ -1834,7 +1832,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getDecorFloorBonus(): number {
-    return getDecorBonuses().cozyFloorBonus;
+    return getDecorBonuses().cozyFloorBonus + (state.parkExpanded ? PARK_EXPANSION_COZY_FLOOR_BONUS : 0);
   }
 
   function getPackHappinessCap(): number {
@@ -1848,7 +1846,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function getEcstaticDecorDecayMult(): number {
     const extraDecor = Math.max(0, getDecorFloorBonus() - HAPPINESS_ECSTATIC_DECOR_REQ);
-    return Math.max(0.50, 1 - extraDecor * 0.028);
+    return Math.max(0.50, 1 - extraDecor * 0.02);
   }
 
   function getCozyFloor(now = Date.now()): number {
@@ -2532,7 +2530,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   function ensureCurrentDailyGoals(nowMs: number = Date.now()): DailyGoalsState {
     const todayKey = getLocalDateKey(nowMs);
     if (!state.dailyGoals || typeof state.dailyGoals !== 'object' || state.dailyGoals.dateKey !== todayKey) {
-      state.dailyGoals = createEmptyDailyGoalsState(todayKey);
+      const bpmSnapshot =
+        Array.isArray(state.roster) && state.roster.length > 0
+          ? Math.max(0, Math.round(getUntreatedPackBonesPerMin()))
+          : undefined;
+      state.dailyGoals = createEmptyDailyGoalsState(todayKey, bpmSnapshot);
       if (state.packHappiness >= 70) {
         state.dailyGoals.progress.joyfulReached = 1;
       }
@@ -2546,6 +2548,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       state.dailyGoals.bonusClaimed = Boolean(state.dailyGoals.bonusClaimed);
       if (typeof state.dailyGoals.lastCheckInAt !== 'number' || !Number.isFinite(state.dailyGoals.lastCheckInAt)) {
         state.dailyGoals.lastCheckInAt = 0;
+      }
+      if (
+        (typeof state.dailyGoals.bonesPerMinSnapshot !== 'number' ||
+          !Number.isFinite(state.dailyGoals.bonesPerMinSnapshot) ||
+          state.dailyGoals.bonesPerMinSnapshot < 0) &&
+        Array.isArray(state.roster) &&
+        state.roster.length > 0
+      ) {
+        const alreadyStartedBones =
+          (Number(state.dailyGoals.progress.bonesEarned) || 0) > 0 ||
+          Boolean(state.dailyGoals.claimed.daily_bones_1500) ||
+          Boolean(state.dailyGoals.claimed.daily_bones_5000);
+        state.dailyGoals.bonesPerMinSnapshot = alreadyStartedBones
+          ? 0
+          : Math.max(0, Math.round(getUntreatedPackBonesPerMin()));
       }
     }
     return state.dailyGoals;
@@ -2674,7 +2691,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const dg = ensureCurrentDailyGoals(nowMs);
     const weekDates = new Set(getWeekDateKeys(ws.weekKey));
     if (!weekDates.has(dg.dateKey)) return;
-    const dailyList = getDailyGoalsForDate(dg.dateKey);
+    const dailyList = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     const completedSet = new Set<string>(Array.isArray(ws.completedGoalKeys) ? ws.completedGoalKeys : []);
     let allComplete = dailyList.length > 0;
     let changed = false;
@@ -3171,7 +3188,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const prestigeMagicMult = getPrestigeMagicMult(getCurrentPrestigeBonus());
       const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
-      const totalExtraMagicChance = Math.min(1, (trait.extraMagicChance || 0) + packTraits.packExtraMagicChance);
+      const totalExtraMagicChance = Math.min(1, trait.extraMagicChance || 0);
       const extraMagicRate = totalExtraMagicChance * prestigeMagicMult;
       totalRegularDigsPerMin += digsPerMin * regularShare;
       let dogBonesPerMin = 0;
@@ -4967,6 +4984,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     spendRegularBones(PARK_EXPANSION_BONE_COST);
     state.magicBones = Math.max(0, state.magicBones - PARK_EXPANSION_MAGIC_COST);
     state.parkExpanded = true;
+    state.packHappiness = Math.max(getCozyFloor(), Math.min(getPackHappinessCap(), state.packHappiness || getCozyFloor()));
 
     cancelDecorPlacement();
     stopSingleClearMode();
@@ -4977,7 +4995,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const gridSize = getGridSize();
     const center = gridToScreen(gridSize / 2, gridSize / 2);
-    addFloatingText(center.x, center.y - 26, '8×8 Park & +2 Pup Slots!', '#ffeaa7');
+    addFloatingText(center.x, center.y - 26, '8×8 Park, +2 Slots & +12 Cozy!', '#ffeaa7');
     particles.push({
       x: center.x,
       y: center.y,
@@ -5950,6 +5968,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     getActiveTreatTypeCount: () => getActiveTreatTypeCount(),
     getPackHappinessCap,
     getPackHappinessInfo,
+    getDecorReportData: () =>
+      buildDecorReport({
+        placedDecorations: state.placedDecorations || [],
+        ownedDecor: state.ownedDecor || {},
+        customTiles: state.tileMap || {},
+        decorConfig: DECOR_CONFIG,
+        parkExpanded: Boolean(state.parkExpanded),
+        weatherId: getCurrentWeather().id,
+        happinessBaseCap: HAPPINESS_BASE_CAP,
+        ecstaticDecorReq: HAPPINESS_ECSTATIC_DECOR_REQ,
+        campfireAwayDecayReduction: CAMPFIRE_AWAY_DECAY_REDUCTION,
+        campfireSnowBoneBonus: CAMPFIRE_SNOW_BONE_BONUS,
+        campfireSnowXpBonus: CAMPFIRE_SNOW_XP_BONUS,
+        windmillWindyTreasureBonus: WINDMILL_WINDY_TREASURE_BONUS,
+        windmillWindyBoneBonus: WINDMILL_WINDY_BONE_BONUS
+      }),
     getTotalOfflineRate,
     getPerkMultipliers,
     getWaterBowlPos,
@@ -5980,6 +6014,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     renderPrestigeLegacyList,
     renderPackAuraReportModal,
     closePackAuraModal,
+    renderDecorReportModal,
+    closeDecorReportModal,
     stopDraftTreasureAnimations,
     triggerPerkDraft,
     closeTreasureInspector,
@@ -8340,7 +8376,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const parkGridSizeStatus = document.getElementById('parkGridSizeStatus');
     if (parkGridSizeStatus) {
       parkGridSizeStatus.textContent = state.parkExpanded
-        ? '8×8 Unlocked (64 tiles) | 8 Max Pups | +15% Walk'
+        ? '8×8 Unlocked (64 tiles) | 8 Max Pups | +15% Walk | +12 Cozy Floor'
         : '7×7 (49 tiles) | 6 Max Pups';
     }
     const btnExpandPark = document.getElementById('btnExpandPark') as HTMLButtonElement | null;
@@ -8574,9 +8610,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (packTraits.packMagicAura > 0) {
         addAuraItem('Magic Chance', magicInlineHtml(`+${formatPctStat(packTraits.packMagicAura)}%`), packTraits.packMagicAura >= PACK_AURA_CAPS.packMagicAura);
       }
-      if (packTraits.packExtraMagicChance > 0) {
-        addAuraItem('Extra Magic', magicInlineHtml(`+${formatPctStat(packTraits.packExtraMagicChance)}%`), packTraits.packExtraMagicChance >= PACK_AURA_CAPS.packExtraMagicChance);
-      }
       if (packTraits.packLuckyDigChance > 0) {
         addAuraItem(
           `Lucky Dig (${formatTraitMult(packTraits.packLuckyDigMult)}x)`,
@@ -8612,6 +8645,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (isModalCurrentlyOpen('packAuraModal')) {
       renderPackAuraReportModal();
+    }
+    if (isModalCurrentlyOpen('decorReportModal')) {
+      renderDecorReportModal();
     }
     const statPrestigeLevelEl = document.getElementById('statPrestigeLevel');
     if (statPrestigeLevelEl) {
@@ -8804,6 +8840,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (isModalCurrentlyOpen('packAuraModal')) {
       closePackAuraModal();
+      return true;
+    }
+    if (isModalCurrentlyOpen('decorReportModal')) {
+      closeDecorReportModal();
       return true;
     }
     if (isModalCurrentlyOpen('prestigeModal')) {

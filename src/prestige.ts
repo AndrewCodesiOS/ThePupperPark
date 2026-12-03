@@ -533,6 +533,14 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     isDraftingPerk: false,
     treasurePityProgress: 0,
     packHappiness: deps.baseHappinessFloor,
+    ...(prevState.dailyGoals && typeof prevState.dailyGoals === 'object'
+      ? {
+          dailyGoals: {
+            ...(prevState.dailyGoals as Record<string, unknown>),
+            bonesPerMinSnapshot: 0
+          }
+        }
+      : {}),
     lastWhistleBoostAt: 0,
     lastFreeTreatAt: 0,
     lastTreatAt: nowMs,

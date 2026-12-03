@@ -768,10 +768,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   background: linear-gradient(
     90deg,
     rgba(16, 13, 38, 0) 0%,
-    rgba(16, 13, 38, 0.68) 20%,
-    rgba(16, 13, 38, 0.68) 80%,
+    rgba(16, 13, 38, 0.86) 18%,
+    rgba(16, 13, 38, 0.86) 82%,
     rgba(16, 13, 38, 0) 100%
   );
+  backdrop-filter: blur(6px);
   pointer-events: none;
   user-select: none;
   z-index: 16;
@@ -780,11 +781,13 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 .park-arrival-banner.is-visible {
+  z-index: 45;
   opacity: 1;
   transform: translate(-50%, 0);
 }
 
 .park-arrival-banner.is-fading {
+  z-index: 45;
   opacity: 0;
   transform: translate(-50%, -6px);
   transition: opacity 0.72s ease, transform 0.72s ease;
@@ -3714,7 +3717,8 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .pack-aura-info-btn {
@@ -4081,6 +4085,44 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   font-size: 0.78rem;
   color: #dbeafe;
   line-height: 1.38;
+}
+
+.decor-report-badge-val {
+  font-size: 1.38rem;
+  letter-spacing: -0.02em;
+}
+
+.decor-report-item-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 7px;
+}
+
+.decor-report-item-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.decor-report-item-card.is-unplaced {
+  border-color: rgba(253, 203, 110, 0.38);
+  background: rgba(253, 203, 110, 0.055);
+}
+
+.decor-report-item-count {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.decor-report-item-card.is-unplaced .decor-report-item-count {
+  color: #fdcb6e;
 }
 
 .pack-report-footer {
