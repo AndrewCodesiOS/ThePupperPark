@@ -128,6 +128,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
   } = deps;
 
   let pendingRetireDogId: string | null = null;
+  let pendingToBoxDogId: string | null = null;
   let pendingRerollDogId: string | null = null;
 
   function findDogAnywhere(dogId: string): {
@@ -497,6 +498,57 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (retireConfirmModal) retireConfirmModal.style.display = 'none';
     if (idToRetire) {
       retireDog(idToRetire);
+    }
+  });
+
+  const toBoxConfirmModal = document.getElementById('toBoxConfirmModal');
+  const toBoxConfirmText = document.getElementById('toBoxConfirmText');
+
+  function openToBoxConfirm(dogId: string): void {
+    initAudio();
+    const state = deps.getState();
+    const target = state.roster.find(d => d.id === dogId);
+    if (!target) return;
+    if (state.roster.length <= 1) {
+      showRetireNotice('Keep at least 1 pup active in the park.');
+      return;
+    }
+    if (state.dogBox.length >= DOG_BOX_MAX) {
+      showRetireNotice(`Dog Box is full (${DOG_BOX_MAX}/${DOG_BOX_MAX}). Swap or retire a boxed pup first.`);
+      return;
+    }
+
+    pendingToBoxDogId = dogId;
+    const breedDef = BREED_BY_KEY[normalizeBreedKey(target.breed)] || BREED_BY_KEY.aussie;
+    const level = Math.max(1, Math.floor(target.level || 1));
+    if (toBoxConfirmText) {
+      toBoxConfirmText.textContent = `Send ${target.name} (${breedDef.name}, Lv. ${level}) to your Dog Box? You can swap them back into your pack anytime.`;
+    }
+    if (toBoxConfirmModal) {
+      toBoxConfirmModal.style.display = 'flex';
+    }
+  }
+
+  document.getElementById('btnCancelToBox')?.addEventListener('click', () => {
+    initAudio();
+    pendingToBoxDogId = null;
+    if (toBoxConfirmModal) toBoxConfirmModal.style.display = 'none';
+  });
+
+  document.getElementById('btnConfirmToBox')?.addEventListener('click', () => {
+    const idToBox = pendingToBoxDogId;
+    pendingToBoxDogId = null;
+    if (toBoxConfirmModal) toBoxConfirmModal.style.display = 'none';
+    if (idToBox) {
+      storeDogToBox(idToBox);
+    }
+  });
+
+  toBoxConfirmModal?.addEventListener('click', (e) => {
+    if (e.target === toBoxConfirmModal) {
+      initAudio();
+      pendingToBoxDogId = null;
+      toBoxConfirmModal.style.display = 'none';
     }
   });
 
@@ -1655,7 +1707,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       toBoxBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (canSendToBox) {
-          storeDogToBox(entry.id);
+          openToBoxConfirm(entry.id);
         }
       });
       boxActions.appendChild(toBoxBtn);
@@ -1716,10 +1768,17 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (retireConfirmModal) retireConfirmModal.style.display = "none";
   }
 
+  function closeToBoxConfirmModal(): void {
+    pendingToBoxDogId = null;
+    if (toBoxConfirmModal) toBoxConfirmModal.style.display = "none";
+  }
+
   function clearPendingDialogs(): void {
     pendingRetireDogId = null;
+    pendingToBoxDogId = null;
     pendingRerollDogId = null;
     if (retireConfirmModal) retireConfirmModal.style.display = "none";
+    if (toBoxConfirmModal) toBoxConfirmModal.style.display = "none";
     if (rerollModal) rerollModal.style.display = "none";
   }
 
@@ -1747,6 +1806,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     syncRosterSubtabCounts,
     closeRerollModal,
     closeRetireConfirmModal,
+    closeToBoxConfirmModal,
     clearPendingDialogs,
     refreshOpenRerollModal,
     hideRetireNotice,

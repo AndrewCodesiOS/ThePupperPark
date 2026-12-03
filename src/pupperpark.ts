@@ -820,7 +820,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       anyTreatActive,
       moodTier,
       isMaxHappiness,
-      currentOfflineRate: overrides?.currentOfflineRate
+      currentOfflineRate: overrides?.currentOfflineRate,
+      maxActiveDogs: overrides?.maxActiveDogs ?? (state.parkExpanded ? EXPANDED_MAX_DOGS : BASE_MAX_DOGS)
     };
   }
 
@@ -4139,6 +4140,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     syncRosterSubtabCounts,
     closeRerollModal,
     closeRetireConfirmModal,
+    closeToBoxConfirmModal,
     clearPendingDialogs,
     refreshOpenRerollModal,
     hideRetireNotice,
@@ -8786,6 +8788,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (isModalCurrentlyOpen('retireConfirmModal')) {
       closeRetireConfirmModal();
+      return true;
+    }
+    if (isModalCurrentlyOpen('toBoxConfirmModal')) {
+      closeToBoxConfirmModal();
       return true;
     }
     if (isModalCurrentlyOpen('rerollModal')) {

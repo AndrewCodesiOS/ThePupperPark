@@ -210,6 +210,50 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(report.tips.some(t => t.includes('over its cap'))).toBe(true);
   });
 
+  it('calibrates 8-dog grading to reach S/S+ and uses real-math swap tips instead of recommending weak dig-speed/lucky-dig swaps over Komondors', () => {
+    const eightKomondors = Array.from({ length: 8 }, () => ({ breed: 'komondor' }));
+    const sunnyKomReport = buildPackSynergyReport(
+      eightKomondors,
+      makeCtx({ weatherId: 'sunny', moodTier: 'ecstatic', isMaxHappiness: true, maxActiveDogs: 8 })
+    );
+    const rainKomReport = buildPackSynergyReport(
+      eightKomondors,
+      makeCtx({ weatherId: 'rain', moodTier: 'ecstatic', isMaxHappiness: true, maxActiveDogs: 8 })
+    );
+
+    // Full 8-dog Legend pack hits 100 Pack Power (fixed from old /20 scaling)
+    expect(sunnyKomReport.pillars.power).toBe(100);
+    expect(sunnyKomReport.totalScore).toBeGreaterThanOrEqual(72);
+    // Should NOT advise swapping a Komondor for Pitbull, Redbone Coonhound, or Dachshund
+    expect(sunnyKomReport.tips.some(t => /Pitbull|Redbone|Dachshund/i.test(t))).toBe(false);
+    expect(rainKomReport.tips.some(t => /Pitbull|Redbone|Dachshund/i.test(t))).toBe(false);
+    // Primary overcap tip focuses on core active auras (not secondary offline magic)
+    expect(sunnyKomReport.tips[0]).toMatch(/Magic Chance|Treasure Odds|Bone Yield/);
+    // Should recommend a real output upgrade (Russian Bear Dog in Sunny, Shepherd in Rain)
+    expect(sunnyKomReport.tips.some(t => /Russian Bear Dog/i.test(t))).toBe(true);
+    expect(rainKomReport.tips.some(t => /Shepherd/i.test(t))).toBe(true);
+
+    // Well-balanced endgame 8-dog pack legitimately reaches S+ (92+)
+    const optimizedEndgame = [
+      { breed: 'komondor' },
+      { breed: 'komondor' },
+      { breed: 'komondor' },
+      { breed: 'komondor' },
+      { breed: 'russianBearDog' },
+      { breed: 'russianBearDog' },
+      { breed: 'dalmatian' },
+      { breed: 'rottweiler' }
+    ];
+    const optReport = buildPackSynergyReport(
+      optimizedEndgame,
+      makeCtx({ weatherId: 'sunny', moodTier: 'ecstatic', isMaxHappiness: true, maxActiveDogs: 8 })
+    );
+    expect(optReport.totalScore).toBeGreaterThanOrEqual(92);
+    expect(optReport.grade).toBe('S+');
+    expect(optReport.pillars.coverage).toBe(100);
+    expect(optReport.pillars.power).toBeGreaterThanOrEqual(98);
+  });
+
   it('ensures all 40 breeds carry Pack Aura weather bonuses with 10-per-weather tier balance and dual-weather Snow breeds', () => {
     expect(BREED_LIST.length).toBe(40);
     const yearRoundWeathers: BreedWeatherId[] = ['sunny', 'windy', 'rain', 'twilight'];

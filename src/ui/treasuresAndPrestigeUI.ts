@@ -11,6 +11,8 @@ import {
 } from "../prestige";
 import { FloatingTextIcon, ParticleItem } from "../sim/simTypes";
 import {
+  BASE_MAX_DOGS,
+  EXPANDED_MAX_DOGS,
   GameState,
   HAPPINESS_BASE_FLOOR,
   HappinessInfo,
@@ -361,7 +363,8 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
       anyTreatActive,
       moodTier: moodInfo.tier,
       isMaxHappiness,
-      currentOfflineRate
+      currentOfflineRate,
+      maxActiveDogs: deps.getState().parkExpanded ? EXPANDED_MAX_DOGS : BASE_MAX_DOGS
     };
     const report = buildPackSynergyReport(deps.getState().roster || [], ctx);
 
@@ -505,6 +508,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
   }
 
   document.getElementById('btnPackAuraInfo')?.addEventListener('click', openPackAuraModal);
+  document.getElementById('btnRosterPackReport')?.addEventListener('click', openPackAuraModal);
   document.getElementById('btnClosePackAuraModal')?.addEventListener('click', () => {
     initAudio();
     closePackAuraModal();

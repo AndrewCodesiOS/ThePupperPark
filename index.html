@@ -520,13 +520,16 @@
       <div class="modal-body">
         <!-- Roster Tab -->
         <div class="tab-content active" id="tab-roster">
-          <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Roster view sections">
-            <button type="button" class="decor-subtab-btn active" data-roster-subtab="roster-sub-pack" aria-selected="true">
-              Active Pack (<span id="rosterPackTabCount">1/6</span>)
-            </button>
-            <button type="button" class="decor-subtab-btn" data-roster-subtab="roster-sub-box" aria-selected="false">
-              Dog Box (<span id="rosterBoxTabCount">0/50</span>)
-            </button>
+          <div class="roster-top-bar">
+            <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Roster view sections">
+              <button type="button" class="decor-subtab-btn active" data-roster-subtab="roster-sub-pack" aria-selected="true">
+                Active Pack (<span id="rosterPackTabCount">1/6</span>)
+              </button>
+              <button type="button" class="decor-subtab-btn" data-roster-subtab="roster-sub-box" aria-selected="false">
+                Dog Box (<span id="rosterBoxTabCount">0/50</span>)
+              </button>
+            </div>
+            <button type="button" id="btnRosterPackReport" class="pack-aura-info-btn roster-pack-report-btn" aria-label="Open Pack Synergy and Aura Cap Report">ⓘ Pack Report</button>
           </div>
 
           <div class="decor-subtab-panel active" id="roster-sub-pack">
@@ -1694,6 +1697,18 @@
       <div style="display: flex; gap: 10px; margin-top: 15px;">
         <button type="button" id="btnCancelRetire" class="action-btn" style="background: rgba(255,255,255,0.12); flex: 1;">Cancel</button>
         <button type="button" id="btnConfirmRetire" class="action-btn" style="background: linear-gradient(135deg, #e17055 0%, #fdcb6e 100%); flex: 1;">Retire</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Send to Dog Box Confirmation Modal -->
+  <div id="toBoxConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="toBoxConfirmTitle">
+    <div class="modal-window offline-box" style="max-width: 360px;">
+      <h2 id="toBoxConfirmTitle" style="color: #ffeaa7;">Send to Dog Box?</h2>
+      <p id="toBoxConfirmText">Send this pup to your Dog Box?</p>
+      <div style="display: flex; gap: 10px; margin-top: 15px;">
+        <button type="button" id="btnCancelToBox" class="action-btn" style="background: rgba(255,255,255,0.12); flex: 1;">Cancel</button>
+        <button type="button" id="btnConfirmToBox" class="action-btn" style="background: linear-gradient(135deg, #6c5ce7 0%, #8e7cf7 100%); flex: 1;">To Box</button>
       </div>
     </div>
   </div>

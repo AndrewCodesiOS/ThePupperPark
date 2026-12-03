@@ -2563,8 +2563,32 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 }
 
 /* Dog Storage Box Grid (30 slots) */
-.roster-subtabs {
+.roster-top-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+.roster-subtabs {
+  flex: 1 1 210px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.roster-subtabs .decor-subtab-btn {
+  padding: 8px 6px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster-pack-report-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .dog-box-header-card {
@@ -2819,6 +2843,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 /* Dog Management / Stats / Swap Modal */
 #retireConfirmModal,
+#toBoxConfirmModal,
 #rerollModal {
   z-index: 220;
 }

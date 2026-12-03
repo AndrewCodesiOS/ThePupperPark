@@ -6,7 +6,9 @@
 
 import {
   BREED_BY_KEY,
+  BREED_LIST,
   getBreedPackWeatherAuras,
+  getMatchingWeatherAffinity,
   weatherMatchesAffinity,
   type BreedWeatherId
 } from './breeds';
@@ -38,6 +40,7 @@ export interface PackAuraContext {
   moodTier: 'cozy' | 'happy' | 'joyful' | 'ecstatic';
   isMaxHappiness: boolean;
   currentOfflineRate?: number;
+  maxActiveDogs?: number;
 }
 
 export interface PackTraitBonuses {
@@ -260,6 +263,118 @@ export function computePackTraitBonuses(
     ),
     packPetXpAura: Math.min(PACK_AURA_CAPS.packPetXpAura, Math.round(packPetXpAura * 10000) / 10000)
   };
+}
+
+interface PackOutputEstimate {
+  bonesPerMin: number;
+  magicPerHr: number;
+  xpPerMin: number;
+  treasurePerHr: number;
+}
+
+/**
+ * Lightweight deterministic pack output simulator mirroring pupperpark.ts cycle,
+ * personal + pack lucky dig, pack growth scaling, and magic/XP formulas.
+ * Used by the Pack Report to verify whether a breed swap genuinely improves output.
+ */
+function estimatePackOutput(
+  roster: readonly PackAuraRosterEntry[],
+  ctx: PackAuraContext
+): PackOutputEstimate {
+  if (!Array.isArray(roster) || roster.length === 0) {
+    return { bonesPerMin: 0, magicPerHr: 0, xpPerMin: 0, treasurePerHr: 0 };
+  }
+
+  const bonuses = computePackTraitBonuses(roster, ctx);
+  let scalingSum = 0;
+  for (const entry of roster) {
+    const def = BREED_BY_KEY[entry.breed] || BREED_BY_KEY.aussie;
+    scalingSum += def.scalingMult || 1;
+  }
+  // Mirrors DIG_MULT_BASE (1) + dugSum * (1 + packGrowthAura) at representative progression
+  const packGrowthMult = 1 + 0.45 * scalingSum * (1 + bonuses.packGrowthAura);
+
+  const digChance = ctx.anyTreatActive ? 0.62 : 0.42;
+  const strollsPerDig = (1 - digChance) / digChance;
+  const avgWalkDist = 3.6;
+  const isHighMood = ctx.moodTier === 'joyful' || ctx.moodTier === 'ecstatic';
+  const baseVisualPace = 1 + bonuses.packPaceAura;
+
+  let bonesPerMin = 0;
+  let magicPerHr = 0;
+  let xpPerMin = 0;
+  let treasurePerHr = 0;
+
+  for (const entry of roster) {
+    const def = BREED_BY_KEY[entry.breed] || BREED_BY_KEY.aussie;
+    const trait = def.trait;
+    const weatherMatch = getMatchingWeatherAffinity(trait, ctx.weatherId);
+
+    const vPace = baseVisualPace * (1 + (weatherMatch?.paceBonus || 0));
+    const digRateMult =
+      1 +
+      (trait.digSpeedBonus || 0) +
+      (ctx.anyTreatActive ? trait.treatDigSpeedBonus || 0 : 0) +
+      bonuses.packDigSpeedAura;
+
+    const avgWalkSec = avgWalkDist / (Math.max(0.5, def.walkMult) * vPace);
+    const baseDigSec = Math.max(0.4, def.digSec) / (vPace * digRateMult);
+    const avgDigSec =
+      trait.quickBurrowEvery && trait.quickBurrowEvery > 1
+        ? (baseDigSec * (trait.quickBurrowEvery - 1) + 0.25) / trait.quickBurrowEvery
+        : baseDigSec;
+
+    const preWalkRestSec = 0.3125 * (4.85 + 1.45 / vPace) + 0.25 * (5.90 + 1.60 / vPace);
+    const postStrollSec =
+      0.35 * (4.85 + 1.45 / vPace) +
+      0.20 * (5.90 + 1.60 / vPace) +
+      0.45 * (2.30 / vPace);
+    const digBranchSec = avgWalkSec + avgDigSec + 2.0 / vPace + preWalkRestSec;
+    const strollBranchSec = avgWalkSec + postStrollSec + preWalkRestSec;
+    const napOverhead = 1 + 0.08 * (trait.napChanceMult ?? 1) * (trait.napDurationMult ?? 1);
+    const cycleSec = (digBranchSec + strollsPerDig * strollBranchSec) * napOverhead;
+    const digsPerMin = 60 / Math.max(0.5, cycleSec);
+
+    let personalBoneMult = 1;
+    if (ctx.anyTreatActive && trait.treatBoneBonus) personalBoneMult *= 1 + trait.treatBoneBonus;
+    if (isHighMood && trait.happyMoodBoneBonus) personalBoneMult *= 1 + trait.happyMoodBoneBonus;
+    if (weatherMatch?.boneBonus) personalBoneMult *= 1 + weatherMatch.boneBonus;
+    if (trait.digStreakMax) personalBoneMult *= 1 + trait.digStreakMax * 0.65;
+    if (trait.levelBonusRate) personalBoneMult *= 1 + trait.levelBonusRate * 25;
+
+    const pLuck =
+      trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 ? trait.luckyDigChance : 0;
+    const pLuckMult = pLuck > 0 ? trait.luckyDigMult || 1 : 1;
+    const packLuck =
+      bonuses.packLuckyDigChance > 0 && bonuses.packLuckyDigMult > 1
+        ? (1 - pLuck) * bonuses.packLuckyDigChance
+        : 0;
+    const luckyMult =
+      Math.max(0, 1 - pLuck - packLuck) + pLuck * pLuckMult + packLuck * bonuses.packLuckyDigMult;
+
+    const magicChance = Math.min(
+      0.65,
+      0.08 + (def.magicBonus || 0) + bonuses.packMagicAura + (weatherMatch?.magicAdd || 0)
+    );
+    const regularShare = Math.max(0, 1 - magicChance);
+    const extraMagic = Math.min(1, (trait.extraMagicChance || 0) + bonuses.packExtraMagicChance);
+
+    bonesPerMin +=
+      digsPerMin *
+      regularShare *
+      def.payoutMult *
+      personalBoneMult *
+      luckyMult *
+      (1 + bonuses.packBoneAura) *
+      packGrowthMult;
+
+    magicPerHr += digsPerMin * 60 * (magicChance + regularShare * extraMagic);
+    xpPerMin += digsPerMin * def.xpMult * (1 + bonuses.packXpAura) * (1 + bonuses.packRottweilerXpAura);
+    treasurePerHr +=
+      digsPerMin * 60 * def.treasureChance * (trait.personalTreasureMult || 1) * (1 + bonuses.packTreasureAura);
+  }
+
+  return { bonesPerMin, magicPerHr, xpPerMin, treasurePerHr };
 }
 
 export function buildPackSynergyReport(
@@ -694,7 +809,8 @@ export function buildPackSynergyReport(
   // Sort conditionals: active first, then standby
   conditionals.sort((a, b) => Number(b.isActive) - Number(a.isActive));
 
-  // Grade calculation across 4 balanced pillars (0–100 each)
+  // Grade calculation across 4 balanced pillars calibrated for real 6-8 dog parks (0–100 each)
+  const maxSlots = Math.max(1, ctx.maxActiveDogs ?? 8);
   const coreMultiplierChecks = [
     bonuses.packBoneAura > 0,
     bonuses.packPaceAura > 0,
@@ -706,42 +822,103 @@ export function buildPackSynergyReport(
     bonuses.packTreasureAura > 0
   ];
   const coveredCategories = coreMultiplierChecks.filter(Boolean).length;
-  const coverage = Math.min(100, Math.round((coveredCategories / 7) * 100));
+  const hasSupportAura =
+    bonuses.cozyFloorAdd > 0 ||
+    bonuses.moodDecayMult < 1 ||
+    bonuses.offlineBonus > 0 ||
+    bonuses.offlineMagicBonus > 0;
+  const targetCategories = maxSlots <= 6 ? 4 : 5;
+  const coverage =
+    totalDogs === 0
+      ? 0
+      : Math.min(100, Math.round(((coveredCategories + (hasSupportAura ? 0.75 : 0)) / targetCategories) * 100));
 
+  const CORE_AURA_IDS = new Set([
+    'bone',
+    'pace',
+    'digSpeed',
+    'xp',
+    'rottweilerXp',
+    'magic',
+    'extraMagic',
+    'luckyDig',
+    'growth',
+    'treasure'
+  ]);
   const overcappedRows = rows.filter(r => r.overcapValue > 0.005);
+  const coreOvercappedRows = overcappedRows.filter(r => CORE_AURA_IDS.has(r.id));
   const overcapCount = overcappedRows.length;
   const totalOvercapPctPoints = Math.round(
     overcappedRows.reduce((sum, r) => sum + r.overcapValue * 100, 0) * 10
   ) / 10;
+
+  // Measure overcap relative to each stat's own cap; discount temporary weather-only overflow and secondary utility side-perks
+  const weightedOvercapScore = overcappedRows.reduce((sum, r) => {
+    if (!r.cap || r.cap <= 0) return sum;
+    const isCore = CORE_AURA_IDS.has(r.id);
+    const permanentRaw = r.contributors
+      .filter(c => !c.conditionLabel || c.conditionLabel.includes('×'))
+      .reduce((acc, c) => acc + c.totalValue, 0);
+    const permanentOver = Math.max(0, permanentRaw - r.cap);
+    const weatherOnlyOver = Math.max(0, r.overcapValue - permanentOver);
+    const effectiveOverRatio = (permanentOver + weatherOnlyOver * 0.4) / r.cap;
+    return sum + effectiveOverRatio * (isCore ? 1 : 0.12);
+  }, 0);
+  const permanentCoreOvercapCount = coreOvercappedRows.filter(r => {
+    if (!r.cap || r.cap <= 0) return false;
+    const permanentRaw = r.contributors
+      .filter(c => !c.conditionLabel || c.conditionLabel.includes('×'))
+      .reduce((acc, c) => acc + c.totalValue, 0);
+    return permanentRaw - r.cap > 0.005;
+  }).length;
+  const weatherOnlyCoreOvercapCount = Math.max(0, coreOvercappedRows.length - permanentCoreOvercapCount);
   const efficiency = Math.max(
-    25,
-    Math.min(100, Math.round(100 - overcapCount * 10 - Math.min(45, totalOvercapPctPoints * 0.55)))
+    30,
+    Math.min(
+      100,
+      Math.round(
+        100 -
+          permanentCoreOvercapCount * 5 -
+          weatherOnlyCoreOvercapCount * 2 -
+          Math.min(50, weightedOvercapScore * 18)
+      )
+    )
   );
 
-  // Depth of active aura power relative to caps
+  // Depth of active aura power calibrated to what an actual 6-8 dog pack can fill simultaneously
   const fillRatios = [
-    bonuses.packBoneAura / PACK_AURA_CAPS.packBoneAura,
-    bonuses.packPaceAura / PACK_AURA_CAPS.packPaceAura,
-    bonuses.packDigSpeedAura / PACK_AURA_CAPS.packDigSpeedAura,
-    (bonuses.packXpAura + bonuses.packRottweilerXpAura) / PACK_AURA_CAPS.packXpAura,
-    (bonuses.packMagicAura / PACK_AURA_CAPS.packMagicAura +
-      bonuses.packExtraMagicChance / PACK_AURA_CAPS.packExtraMagicChance) * 0.5,
-    bonuses.packLuckyDigChance / PACK_AURA_CAPS.packLuckyDigChance,
-    bonuses.packGrowthAura / PACK_AURA_CAPS.packGrowthAura,
-    bonuses.packTreasureAura / PACK_AURA_CAPS.packTreasureAura
+    Math.min(1, bonuses.packBoneAura / PACK_AURA_CAPS.packBoneAura),
+    Math.min(1, bonuses.packPaceAura / PACK_AURA_CAPS.packPaceAura),
+    Math.min(1, bonuses.packDigSpeedAura / PACK_AURA_CAPS.packDigSpeedAura),
+    Math.min(1, (bonuses.packXpAura + bonuses.packRottweilerXpAura) / PACK_AURA_CAPS.packXpAura),
+    Math.min(1, bonuses.packMagicAura / PACK_AURA_CAPS.packMagicAura),
+    Math.min(1, bonuses.packExtraMagicChance / PACK_AURA_CAPS.packExtraMagicChance),
+    Math.min(1, bonuses.packLuckyDigChance / PACK_AURA_CAPS.packLuckyDigChance),
+    Math.min(1, bonuses.packGrowthAura / PACK_AURA_CAPS.packGrowthAura),
+    Math.min(1, bonuses.packTreasureAura / PACK_AURA_CAPS.packTreasureAura)
   ];
-  const avgFill = fillRatios.reduce((s, v) => s + Math.min(1, v), 0) / fillRatios.length;
-  const synergy = Math.min(
-    100,
-    Math.round(avgFill * 88 + Math.min(12, activeConditionalCount * 4 + (bonuses.rottweilerCount >= 2 ? 6 : 0)))
-  );
+  const totalFillSum = fillRatios.reduce((s, v) => s + v, 0);
+  const targetFillSum = maxSlots <= 6 ? 2.6 : 3.5;
+  const synergy =
+    totalDogs === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(
+            Math.min(88, (totalFillSum / targetFillSum) * 88) +
+              Math.min(14, activeConditionalCount * 4 + (bonuses.rottweilerCount >= 2 ? 6 : 0))
+          )
+        );
 
   const avgRank = totalDogs > 0 ? rankSum / totalDogs : 0;
-  const power = Math.min(100, Math.round((avgRank / 36) * 85 + Math.min(15, (totalDogs / 20) * 15)));
+  const power =
+    totalDogs === 0
+      ? 0
+      : Math.min(100, Math.round(Math.min(80, (avgRank / 36) * 80) + Math.min(20, (totalDogs / maxSlots) * 20)));
 
   const totalScore = totalDogs === 0
     ? 0
-    : Math.round(coverage * 0.30 + synergy * 0.32 + efficiency * 0.20 + power * 0.18);
+    : Math.round(coverage * 0.25 + synergy * 0.30 + efficiency * 0.20 + power * 0.25);
 
   const grade: PackSynergyReport['grade'] =
     totalScore >= 92 ? 'S+'
@@ -757,7 +934,7 @@ export function buildPackSynergyReport(
   let archetype = 'Starter Pack';
   if (totalDogs === 0) {
     archetype = 'Empty Park';
-  } else if (overcapCount >= 2 && totalOvercapPctPoints >= 30) {
+  } else if (permanentCoreOvercapCount >= 2 && weightedOvercapScore >= 1.1) {
     archetype = 'Overcapped Heavyweights';
   } else if (bonuses.packExtraMagicChance >= 0.12 || bonuses.packMagicAura >= 0.09) {
     archetype = 'Arcane Magic Farm';
@@ -767,20 +944,25 @@ export function buildPackSynergyReport(
     archetype = 'XP Power Levelers';
   } else if (bonuses.packPaceAura >= 0.35 && bonuses.packDigSpeedAura >= 0.35) {
     archetype = 'Turbo Diggers';
-  } else if (coveredCategories >= 6 && overcapCount === 0) {
+  } else if (coveredCategories >= 5 && permanentCoreOvercapCount <= 1 && weightedOvercapScore < 0.35) {
     archetype = 'Balanced Powerhouse';
   } else if (bonuses.packBoneAura >= 0.65) {
     archetype = 'Bone Yield Titans';
   } else if (activeConditionalCount >= 2) {
     archetype = `${formatWeatherLabel(ctx.weatherId)} Specialists`;
-  } else if (coveredCategories >= 4) {
+  } else if (coveredCategories >= 3) {
     archetype = 'Versatile Squad';
   }
 
-  // Smart, tailored build tips (max 3)
+  // Smart, real-math tailored build tips (max 3)
   const tips: string[] = [];
-  if (overcappedRows.length > 0) {
-    const worst = [...overcappedRows].sort((a, b) => b.overcapValue - a.overcapValue)[0];
+  const primaryOvercapPool = coreOvercappedRows;
+  if (primaryOvercapPool.length > 0) {
+    const worst = [...primaryOvercapPool].sort(
+      (a, b) =>
+        (b.cap && b.cap > 0 ? b.overcapValue / b.cap : b.overcapValue) -
+        (a.cap && a.cap > 0 ? a.overcapValue / a.cap : a.overcapValue)
+    )[0];
     const wastedText = `+${formatPctClean(worst.overcapValue)}%`;
     const dupContributor = [...worst.contributors].sort((a, b) => b.totalValue - a.totalValue)[0];
     tips.push(
@@ -805,18 +987,103 @@ export function buildPackSynergyReport(
     );
   }
 
-  if (tips.length < 3) {
-    if (bonuses.packDigSpeedAura <= 0 && totalDogs >= 4) {
-      tips.push('No Pack Dig Speed aura active yet — adding a Pitbull or Redbone Coonhound (+25% Dig Speed) multiplies every pup\'s dig rate.');
-    } else if (bonuses.packLuckyDigChance <= 0 && totalDogs >= 4) {
-      tips.push('No Pack Lucky Dig aura active — adding a Dachshund gives every pup a +10% chance for 1.5x Lucky Digs (up to 30%).');
-    } else if (bonuses.packExtraMagicChance <= 0 && totalDogs >= 6) {
-      tips.push('Adding a Standard Poodle (+5% always) or Afghan Hound (+12% in Twilight) grants extra Magic Bones on regular digs for the whole pack.');
+  // Simulate real breed swaps so recommendations only suggest moves that truly increase output
+  if (tips.length < 3 && totalDogs >= 4) {
+    const baseOut = estimatePackOutput(roster, ctx);
+    let maxRosterRank = 0;
+    let lowestRankBreed = '';
+    let lowestRank = Infinity;
+    for (const [bKey] of breedCounts.entries()) {
+      const def = BREED_BY_KEY[bKey];
+      if (!def) continue;
+      if (def.rank > maxRosterRank) maxRosterRank = def.rank;
+      if (def.rank < lowestRank) {
+        lowestRank = def.rank;
+        lowestRankBreed = bKey;
+      }
+    }
+
+    // Choose which slot to test replacing: an overcapped duplicate first, else the lowest-rank pup
+    const swapOutCandidates: string[] = [];
+    if (primaryOvercapPool.length > 0) {
+      const worstRow = [...primaryOvercapPool].sort(
+        (a, b) =>
+          (b.cap && b.cap > 0 ? b.overcapValue / b.cap : b.overcapValue) -
+          (a.cap && a.cap > 0 ? a.overcapValue / a.cap : a.overcapValue)
+      )[0];
+      const topDup = [...worstRow.contributors]
+        .filter(c => (breedCounts.get(c.breedKey) || 0) >= 2)
+        .sort((a, b) => b.totalValue - a.totalValue)[0];
+      if (topDup) swapOutCandidates.push(topDup.breedKey);
+    }
+    if (lowestRankBreed && !swapOutCandidates.includes(lowestRankBreed)) {
+      swapOutCandidates.push(lowestRankBreed);
+    }
+
+    const rankCeiling = Math.min(40, Math.max(18, maxRosterRank + 4));
+    const candidateBreeds = BREED_LIST.filter(b => b.rank <= rankCeiling);
+
+    let bestBoneSwap: { outKey: string; inKey: string; bonePct: number; magicPct: number } | null = null;
+    let bestMagicSwap: { outKey: string; inKey: string; magicPct: number; bonePct: number } | null = null;
+
+    for (const outKey of swapOutCandidates) {
+      const replaceIdx = roster.findIndex(r => (BREED_BY_KEY[r.breed] ? r.breed : 'aussie') === outKey);
+      if (replaceIdx < 0) continue;
+
+      for (const cand of candidateBreeds) {
+        if (cand.key === outKey) continue;
+        const simRoster = roster.map((entry, idx) => (idx === replaceIdx ? { breed: cand.key } : entry));
+        const simOut = estimatePackOutput(simRoster, ctx);
+
+        const bonePct = baseOut.bonesPerMin > 0 ? (simOut.bonesPerMin - baseOut.bonesPerMin) / baseOut.bonesPerMin : 0;
+        const magicPct = baseOut.magicPerHr > 0 ? (simOut.magicPerHr - baseOut.magicPerHr) / baseOut.magicPerHr : 0;
+
+        if (bonePct >= 0.035 && (!bestBoneSwap || bonePct > bestBoneSwap.bonePct)) {
+          bestBoneSwap = { outKey, inKey: cand.key, bonePct, magicPct };
+        }
+        if (
+          magicPct >= 0.06 &&
+          bonePct >= -0.10 &&
+          (!bestMagicSwap || magicPct > bestMagicSwap.magicPct)
+        ) {
+          bestMagicSwap = { outKey, inKey: cand.key, magicPct, bonePct };
+        }
+      }
+    }
+
+    if (bestBoneSwap && tips.length < 3) {
+      const outName = BREED_BY_KEY[bestBoneSwap.outKey]?.shortLabel || bestBoneSwap.outKey;
+      const inName = BREED_BY_KEY[bestBoneSwap.inKey]?.shortLabel || bestBoneSwap.inKey;
+      const gainPct = Math.round(bestBoneSwap.bonePct * 100);
+      const bonusMagicNote =
+        bestBoneSwap.magicPct >= 0.04 ? ` and ~+${Math.round(bestBoneSwap.magicPct * 100)}% Magic/hr` : '';
+      tips.push(
+        `Upgrade idea: Swapping 1× ${outName} → ${inName} increases estimated Bones/min by ~+${gainPct}%${bonusMagicNote} in ${formatWeatherLabel(ctx.weatherId)} weather.`
+      );
+    }
+
+    if (
+      bestMagicSwap &&
+      tips.length < 3 &&
+      (!bestBoneSwap || bestMagicSwap.inKey !== bestBoneSwap.inKey)
+    ) {
+      const outName = BREED_BY_KEY[bestMagicSwap.outKey]?.shortLabel || bestMagicSwap.outKey;
+      const inName = BREED_BY_KEY[bestMagicSwap.inKey]?.shortLabel || bestMagicSwap.inKey;
+      const gainPct = Math.round(bestMagicSwap.magicPct * 100);
+      const tradeNote =
+        bestMagicSwap.bonePct <= -0.03
+          ? ` (trades ~${Math.abs(Math.round(bestMagicSwap.bonePct * 100))}% Bones/min)`
+          : '';
+      tips.push(
+        `Magic farming option: Swapping 1× ${outName} → ${inName} boosts estimated Magic/hr by ~+${gainPct}%${tradeNote}.`
+      );
     }
   }
 
   if (tips.length === 0 && totalDogs > 0) {
-    tips.push('Clean aura balance with zero wasted overcap — keep mixing complementary Bone, Pace, Dig Speed, and Magic auras as your pack grows!');
+    tips.push(
+      `Strong pack synergy with zero wasted overcap — your current lineup already beats single-breed swaps for Bones/min in ${formatWeatherLabel(ctx.weatherId)} weather!`
+    );
   }
 
   return {
