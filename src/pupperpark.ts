@@ -5557,22 +5557,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   window.addEventListener('pagehide', flushPendingPrestigeOnLeave);
   window.addEventListener('beforeunload', flushPendingPrestigeOnLeave);
 
-  document.getElementById('btnWatchPrestigeCutscene')?.addEventListener('click', () => {
-    initAudio();
-    const preview = getPrestigePreview(state);
-    const hasPrestiged = preview.currentLevel >= 1;
-    const displayBonuses = hasPrestiged ? preview.currentBonuses : preview.nextBonuses;
-    startParkPrestigeCutscene({
-      isPreview: true,
-      targetRank: hasPrestiged ? preview.currentLevel : preview.nextLevel,
-      boneMult: displayBonuses.boneMult,
-      magicMult: displayBonuses.magicMult,
-      boneCapLabel: formatCompactBoneCap(displayBonuses.boneCap),
-      shinyBoost: displayBonuses.shinyBoost,
-      carriedShiniesCount: preview.shinyDogsToKeep.length
-    });
-  });
-
   btnSkipCutsceneEl?.addEventListener('click', () => {
     skipActiveCutscene();
   });
@@ -6625,37 +6609,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   document.getElementById('btnConfirmReset')?.addEventListener('click', () => {
     performReset(0, 0, true);
-  });
-
-  const devTestStatusEl = document.getElementById('devTestStatus');
-  let devTestStatusTimer: number | null = null;
-  document.getElementById('btnDevTestGrant')?.addEventListener('click', () => {
-    initAudio();
-    const grantBones = 10000000;
-    const grantMagic = 50000;
-    const currentBoneCap = getCurrentBoneCap();
-    const prevBones = state.bones;
-    state.bones = Math.min(currentBoneCap, state.bones + grantBones);
-    const addedBones = Math.max(0, state.bones - prevBones);
-    state.magicBones += grantMagic;
-    state.lifetimeBones += addedBones + grantMagic;
-    state.lifetimeMagicBones += grantMagic;
-    state.runBonesEarned = Math.max(0, Number(state.runBonesEarned) || 0) + addedBones;
-    if (state.bones >= currentBoneCap) {
-      state.runBoneCapReached = true;
-    }
-    sfx.magicCollect();
-    updateUI();
-    saveGameAt(Date.now());
-    if (devTestStatusEl) {
-      devTestStatusEl.textContent = `Added +${grantBones.toLocaleString()} Bones & +${grantMagic.toLocaleString()} Magic Bones!`;
-      devTestStatusEl.classList.remove('is-error');
-      devTestStatusEl.style.display = 'block';
-      if (devTestStatusTimer !== null) window.clearTimeout(devTestStatusTimer);
-      devTestStatusTimer = window.setTimeout(() => {
-        if (devTestStatusEl) devTestStatusEl.style.display = 'none';
-      }, 3000);
-    }
   });
 
   let orientationRecoveryTimers: number[] = [];
@@ -9061,11 +9014,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btnOpenPrestigeSub.textContent = prestigePreview.eligibility.canPrestige
         ? `+${runTotalPct}% · ${prestigePreview.shinyDogsToKeep.length} Shiny Kept`
         : 'Requires Milestones';
-    }
-    const btnWatchPrestigeCutscene = document.getElementById('btnWatchPrestigeCutscene');
-    if (btnWatchPrestigeCutscene) {
-      btnWatchPrestigeCutscene.textContent =
-        prestigePreview.currentLevel >= 1 ? 'Watch Cutscene' : 'Preview Cutscene';
     }
 
     // Custom Ground Tiles UI sync

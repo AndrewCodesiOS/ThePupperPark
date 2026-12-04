@@ -7349,14 +7349,6 @@ html.pwa-resuming .pwa-snapshot-cover {
   font-variant-numeric: tabular-nums;
 }
 
-.prestige-card-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
 .prestige-action-btn {
   flex-shrink: 0;
   min-width: 136px;
@@ -7364,36 +7356,6 @@ html.pwa-resuming .pwa-snapshot-cover {
   background: linear-gradient(135deg, #f39c12 0%, #ffeaa7 100%);
   color: #1f142e;
   transition: transform 0.16s ease, opacity 0.16s ease;
-}
-
-.prestige-cutscene-btn {
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 224, 130, 0.34);
-  background: rgba(255, 234, 167, 0.08);
-  color: #ffeaa7;
-  font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
-}
-
-.prestige-cutscene-btn:hover {
-  background: rgba(255, 234, 167, 0.18);
-  border-color: rgba(255, 224, 130, 0.62);
-}
-
-.prestige-cutscene-btn:active {
-  transform: scale(0.98);
-}
-
-.prestige-cutscene-btn:focus-visible {
-  outline: 2px solid #ffeaa7;
-  outline-offset: 2px;
 }
 
 .prestige-action-btn .btn-name,
@@ -7807,15 +7769,8 @@ html.pwa-resuming .pwa-snapshot-cover {
     flex-direction: column;
     align-items: stretch;
   }
-  .prestige-card-actions {
+  .prestige-action-btn {
     width: 100%;
-  }
-  .prestige-action-btn,
-  .prestige-cutscene-btn {
-    width: 100%;
-  }
-  .prestige-cutscene-btn {
-    min-height: 42px;
   }
   .prestige-requirements,
   .prestige-summary-grid {
