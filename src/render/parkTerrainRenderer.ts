@@ -40,13 +40,13 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     drawMiniSparkleBase(targetCtx, x, y, r, color, alpha);
   };
 
-  function drawIslandBase(): void {
+  function drawIslandBase(overrideGridSize?: number): void {
     const scale = getScale();
     const depth = 22 * scale;
     const subDepth = 10 * scale;
 
     // Soft floating island shadow
-    const gridSize = getGridSize();
+    const gridSize = typeof overrideGridSize === 'number' && overrideGridSize > 0 ? overrideGridSize : getGridSize();
     const center = gridToScreen(gridSize / 2, gridSize / 2);
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
@@ -211,17 +211,24 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     ctx.stroke();
   }
 
-  function drawIsometricTile(gx: number, gy: number): void {
+  function drawIsometricTile(gx: number, gy: number, yOffsetPx = 0, tileAlpha = 1): void {
+    const style = getTileStyle(gx, gy);
+    if (style === 'water') return;
     const top = gridToScreen(gx, gy);
     const right = gridToScreen(gx + 1, gy);
     const bottom = gridToScreen(gx + 1, gy + 1);
     const left = gridToScreen(gx, gy + 1);
 
     const isChecker = (gx + gy) % 2 === 0;
-    const style = getTileStyle(gx, gy);
-    if (style === 'water') return;
     const scale = getScale();
     const seed = ((gx * 37 + gy * 17) % 11) / 11;
+    const hasLift = Math.abs(yOffsetPx) > 0.05 || tileAlpha < 0.999;
+
+    if (hasLift) {
+      ctx.save();
+      ctx.translate(0, yOffsetPx);
+      ctx.globalAlpha *= Math.max(0, Math.min(1, tileAlpha));
+    }
 
     ctx.beginPath();
     ctx.moveTo(top.x, top.y);
@@ -456,6 +463,10 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
 
     if (deps.getSnowGroundCover() > 0.005) {
       drawTileSnowOverlay(gx, gy, top, right, bottom, left, style, isChecker, seed, scale);
+    }
+
+    if (hasLift) {
+      ctx.restore();
     }
   }
 
@@ -732,13 +743,25 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     ctx.restore();
   }
 
-  function drawTileGrassTufts(): void {
+  function drawTileGrassTufts(
+    getTileRise?: (gx: number, gy: number) => { visible: boolean; offsetY: number; alpha: number }
+  ): void {
     const scale = getScale();
     const greenFade = Math.max(0, 1 - deps.getSnowGroundCover() * 1.15);
     if (greenFade <= 0.02 && deps.getSnowGroundCover() > 0.85) return;
     ctx.save();
     ctx.lineCap = 'round';
     tileDetails.forEach(td => {
+      const rise = getTileRise ? getTileRise(td.gx, td.gy) : null;
+      if (rise && !rise.visible) return;
+      const offsetY = rise ? rise.offsetY : 0;
+      const tuftAlpha = rise ? Math.max(0, Math.min(1, rise.alpha)) : 1;
+      const hasShift = Math.abs(offsetY) > 0.05 || tuftAlpha < 0.999;
+      if (hasShift) {
+        ctx.save();
+        ctx.translate(0, offsetY);
+        ctx.globalAlpha *= tuftAlpha;
+      }
       const style = getTileStyle(td.gx, td.gy);
       if (style === 'grass') {
         if (greenFade > 0.02) {
@@ -796,6 +819,9 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
             ctx.stroke();
           }
         });
+      }
+      if (hasShift) {
+        ctx.restore();
       }
     });
     ctx.restore();

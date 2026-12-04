@@ -14,6 +14,14 @@ import {
 } from './breeds';
 import { buildDecorReport } from './decorReport';
 import {
+  ParkExpansionCutscene,
+  type ExpansionCutsceneCallbacks
+} from './render/expansionCutscene';
+import {
+  ParkPrestigeCutscene,
+  type PrestigeCutsceneCallbacks
+} from './render/prestigeCutscene';
+import {
   PACK_AURA_CAPS,
   type PackAuraContext,
   type PackTraitBonuses,
@@ -3382,6 +3390,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let cameraVelocity = 0;
   let userZoom = 1;
   let autoFitScale = 1;
+  const expansionCutscene = new ParkExpansionCutscene();
+  const prestigeCutscene = new ParkPrestigeCutscene();
+  let pendingPrestigeCommit: (() => void) | null = null;
+  let cutsceneShakeX = 0;
+  let cutsceneShakeY = 0;
+
+  function isAnyCutsceneActive(): boolean {
+    return expansionCutscene.isActive() || prestigeCutscene.isActive();
+  }
 
   function getScale(): number {
     return autoFitScale * userZoom;
@@ -5103,9 +5120,476 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     startTilePaintMode('grass');
   });
 
+  const expansionCutsceneOverlayEl = document.getElementById('expansionCutsceneOverlay');
+  const cutsceneStarCrestEl = document.getElementById('cutsceneStarCrest');
+  const cutsceneEyebrowEl = document.getElementById('cutsceneEyebrow');
+  const cutsceneTitleEl = document.getElementById('cutsceneTitle');
+  const cutsceneBenefitsEl = document.getElementById('cutsceneBenefits');
+  const cutsceneCaptionEl = document.getElementById('cutsceneCaption');
+  const btnSkipCutsceneEl = document.getElementById('btnSkipCutscene');
+
+  const expansionCutsceneCallbacks: ExpansionCutsceneCallbacks = {
+    onTileStart: tile => {
+      const pos = getCenteredTilePos(tile.gx, tile.gy);
+      // Play one rising pentatonic chime per symmetric pair (gx === 7 covers every waveIndex 0..7)
+      if (tile.gx === 7) {
+        sfx.expansionTilePop(tile.waveIndex, getScreenPan(pos.x));
+      }
+      const scale = getScale();
+      const sparkCount = tile.isKeystone ? 10 : 4;
+      for (let s = 0; s < sparkCount; s++) {
+        particles.push({
+          x: pos.x + (Math.random() - 0.5) * 28 * scale,
+          y: pos.y + (20 + Math.random() * 24) * scale,
+          vx: (Math.random() - 0.5) * 42,
+          vy: -(48 + Math.random() * 58),
+          life: 0.55 + Math.random() * 0.35,
+          maxLife: 0.9,
+          color: tile.isKeystone ? '#ffeaa7' : s % 2 === 0 ? '#55efc4' : '#ffeaa7',
+          size: (tile.isKeystone ? 3.2 : 2.3) * Math.max(0.75, scale)
+        });
+      }
+    },
+    onTileLand: tile => {
+      const pos = getCenteredTilePos(tile.gx, tile.gy);
+      const scale = getScale();
+      tileRipples.push({
+        gx: tile.gx,
+        gy: tile.gy,
+        age: 0,
+        duration: tile.isKeystone ? 0.85 : 0.55,
+        color: tile.isKeystone ? '#ffeaa7' : tile.gx === 7 ? '#ffeaa7' : '#55efc4'
+      });
+      const puffCount = tile.isKeystone ? 16 : 5;
+      for (let p = 0; p < puffCount; p++) {
+        const ang = (Math.PI * 2 * p) / puffCount + Math.random() * 0.35;
+        const spd = (tile.isKeystone ? 42 : 22) + Math.random() * (tile.isKeystone ? 64 : 32);
+        particles.push({
+          x: pos.x + Math.cos(ang) * 8 * scale,
+          y: pos.y + Math.sin(ang) * 4 * scale,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.55 - (tile.isKeystone ? 56 : 32),
+          life: 0.45 + Math.random() * 0.32,
+          maxLife: 0.77,
+          color: p % 3 === 0 ? '#ffeaa7' : p % 3 === 1 ? '#55efc4' : '#c8e6c9',
+          size: (tile.isKeystone ? 3.4 : 2.2) * Math.max(0.75, scale)
+        });
+      }
+    },
+    onCelebrationStart: () => {
+      sfx.expansionFanfare();
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.add('is-celebrating');
+      }
+      if (cutsceneCaptionEl) {
+        cutsceneCaptionEl.textContent = '8×8 Park Unlocked!';
+      }
+
+      const center = gridToScreen(4, 4);
+      particles.push({
+        x: center.x,
+        y: center.y,
+        vx: 0,
+        vy: 0,
+        life: 0.95,
+        maxLife: 0.95,
+        color: '#ffd700',
+        size: 6,
+        isRing: true
+      });
+
+      // Joyful pack celebration: hops, floating hearts, staggered barks, and excited sprints onto new turf
+      const exploreTargets = [
+        { gx: 7.45, gy: 6.45 },
+        { gx: 6.45, gy: 7.45 },
+        { gx: 7.45, gy: 7.45 },
+        { gx: 7.45, gy: 4.5 },
+        { gx: 4.5, gy: 7.45 },
+        { gx: 7.45, gy: 2.5 },
+        { gx: 2.5, gy: 7.45 },
+        { gx: 7.45, gy: 5.5 }
+      ];
+      dogs.forEach((dog, idx) => {
+        dog.petBounce = 0.55;
+        const dp = gridToScreen(dog.gx, dog.gy);
+        particles.push({
+          x: dp.x + (Math.random() - 0.5) * 14,
+          y: dp.y - 24 * getScale(),
+          vx: (Math.random() - 0.5) * 16,
+          vy: -26 - Math.random() * 14,
+          life: 1.05,
+          maxLife: 1.05,
+          color: idx % 2 === 0 ? '#ff9ff3' : '#ffeaa7',
+          size: 5.2,
+          isHeart: true
+        });
+        if (idx < 3) {
+          window.setTimeout(() => {
+            if (!dogs.includes(dog)) return;
+            dog.barkCooldown = 0;
+            dog.triggerBark();
+          }, idx * 240);
+        }
+        const target = exploreTargets[idx % exploreTargets.length];
+        if (target) {
+          dog.cancelSlide();
+          dog.cancelDrink();
+          dog.cancelSwim();
+          dog.cancelEat();
+          dog.onReachToy = null;
+          dog.digOnArrival = false;
+          const safe = pushOutsideAllObstacles(target.gx, target.gy, 0.12);
+          dog.setWalkTarget(safe.gx, safe.gy);
+          dog.state = 'WALK';
+        }
+      });
+    },
+    onOutroStart: () => {
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.add('is-outro');
+      }
+      document.body.classList.remove('is-cutscene-active');
+    },
+    onFinish: () => {
+      cutsceneShakeX = 0;
+      cutsceneShakeY = 0;
+      document.body.classList.remove('is-cutscene-active');
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.remove('is-active', 'is-celebrating', 'is-outro', 'is-prestige-mode');
+        expansionCutsceneOverlayEl.setAttribute('aria-hidden', 'true');
+      }
+      state.cameraAngle = cameraAngle;
+      state.zoomLevel = userZoom;
+      updateUI();
+      requestSave();
+    }
+  };
+
+  const prestigeCutsceneCallbacks: PrestigeCutsceneCallbacks = {
+    onApexStart: () => {
+      sfx.prestigeApex();
+      if (cutsceneCaptionEl) {
+        cutsceneCaptionEl.textContent = 'Ascending to a Star Park…';
+      }
+    },
+    onApexCommit: () => {
+      const commitFn = pendingPrestigeCommit;
+      pendingPrestigeCommit = null;
+      if (commitFn) {
+        commitFn();
+      }
+    },
+    onRebirthStart: () => {
+      sfx.prestigeFanfare();
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.add('is-celebrating');
+      }
+      if (cutsceneCaptionEl) {
+        cutsceneCaptionEl.textContent = prestigeCutscene.getIsPreview()
+          ? 'Star Park Preview'
+          : `Welcome to ★ ${prestigeCutscene.getTargetRank()} Star Park!`;
+      }
+
+      const center = gridToScreen(getGridSize() / 2, getGridSize() / 2);
+      for (let i = 0; i < 28; i++) {
+        const ang = (Math.PI * 2 * i) / 28 + Math.random() * 0.2;
+        const spd = 48 + Math.random() * 98;
+        particles.push({
+          x: center.x,
+          y: center.y - 12 * getScale(),
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.65 - 38,
+          life: 0.85 + Math.random() * 0.45,
+          maxLife: 1.3,
+          color: i % 3 === 0 ? '#ffeaa7' : i % 3 === 1 ? '#7efce0' : '#a29bfe',
+          size: 3.0 + Math.random() * 2.2
+        });
+      }
+
+      dogs.forEach((dog, idx) => {
+        dog.petBounce = 0.65;
+        const dp = gridToScreen(dog.gx, dog.gy);
+        particles.push({
+          x: dp.x + (Math.random() - 0.5) * 12,
+          y: dp.y - 26 * getScale(),
+          vx: (Math.random() - 0.5) * 14,
+          vy: -28 - Math.random() * 14,
+          life: 1.15,
+          maxLife: 1.15,
+          color: idx % 2 === 0 ? '#ffeaa7' : '#ff9ff3',
+          size: 5.4,
+          isHeart: true
+        });
+        if (idx < 3) {
+          window.setTimeout(() => {
+            if (!dogs.includes(dog)) return;
+            dog.barkCooldown = 0;
+            dog.triggerBark();
+          }, idx * 240);
+        }
+      });
+    },
+    onOutroStart: () => {
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.add('is-outro');
+      }
+      document.body.classList.remove('is-cutscene-active');
+    },
+    onFinish: () => {
+      const commitFn = pendingPrestigeCommit;
+      pendingPrestigeCommit = null;
+      if (commitFn) {
+        commitFn();
+      }
+      cutsceneShakeX = 0;
+      cutsceneShakeY = 0;
+      document.body.classList.remove('is-cutscene-active');
+      if (expansionCutsceneOverlayEl) {
+        expansionCutsceneOverlayEl.classList.remove('is-active', 'is-celebrating', 'is-outro', 'is-prestige-mode');
+        expansionCutsceneOverlayEl.setAttribute('aria-hidden', 'true');
+      }
+      state.cameraAngle = cameraAngle;
+      state.zoomLevel = userZoom;
+      updateUI();
+      requestSave();
+    }
+  };
+
+  function skipActiveCutscene(): void {
+    if (expansionCutscene.isActive()) {
+      sfx.uiClick();
+      cameraAngle = 0;
+      userZoom = 1;
+      expansionCutscene.skip(expansionCutsceneCallbacks);
+      return;
+    }
+    if (prestigeCutscene.isActive()) {
+      sfx.uiClick();
+      cameraAngle = 0;
+      userZoom = 1;
+      prestigeCutscene.skip(prestigeCutsceneCallbacks);
+    }
+  }
+
+  function startParkExpansionCutscene(isReplay: boolean): void {
+    if (isAnyCutsceneActive()) return;
+    closeMenu();
+    closeWeatherPopover();
+    closeMoodPopover();
+    closeParkScorePopover();
+    cancelDecorPlacement();
+    stopSingleClearMode();
+    stopTilePaintMode();
+    resetCanvasGestureState(true);
+    cameraVelocity = 0;
+
+    // On replays, gently pull any pups currently standing on the outer rim slightly inward before the tiles rise
+    dogs.forEach(dog => {
+      if (dog.state === 'SLEEP') {
+        dog.sleepCooldown = DAY_SLEEP_COOLDOWN_MIN_SEC + Math.random() * 20;
+        dog.state = 'IDLE';
+      }
+      if (dog.isNightSleep) {
+        dog.isNightSleep = false;
+        dog.nightSleepUntilMs = 0;
+      }
+      if (dog.gx >= 6.75 || dog.gy >= 6.75) {
+        const inward = pushOutsideAllObstacles(
+          Math.min(6.35, dog.gx),
+          Math.min(6.35, dog.gy),
+          0.12
+        );
+        dog.gx = inward.gx;
+        dog.gy = inward.gy;
+        dog.setWalkTarget(inward.gx, inward.gy);
+      }
+      dog.petBounce = 0.28;
+    });
+
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const parkDisplayName =
+      typeof state.parkName === 'string' && state.parkName.trim().length > 0
+        ? state.parkName.trim()
+        : 'PupperPark';
+
+    if (cutsceneEyebrowEl) {
+      cutsceneEyebrowEl.textContent = isReplay ? 'Park Expansion Replay' : 'Park Expanded';
+    }
+    if (cutsceneTitleEl) {
+      cutsceneTitleEl.textContent = parkDisplayName;
+    }
+    if (cutsceneBenefitsEl) {
+      cutsceneBenefitsEl.textContent = '64 Tiles · 8 Active Pups · +15% Walk Speed · +12 Cozy Floor';
+    }
+    if (cutsceneCaptionEl) {
+      cutsceneCaptionEl.textContent = 'New ground is rising…';
+    }
+
+    document.body.classList.add('is-cutscene-active');
+    if (expansionCutsceneOverlayEl) {
+      expansionCutsceneOverlayEl.classList.remove('is-celebrating', 'is-outro', 'is-prestige-mode');
+      expansionCutsceneOverlayEl.setAttribute('aria-hidden', 'false');
+      void expansionCutsceneOverlayEl.offsetWidth;
+      expansionCutsceneOverlayEl.classList.add('is-active');
+    }
+
+    expansionCutscene.start({
+      startAngle: cameraAngle,
+      startZoom: userZoom,
+      targetAngle: 0,
+      targetZoom: 1,
+      reducedMotion,
+      isReplay,
+      parkName: parkDisplayName
+    });
+    sfx.expansionBuild();
+  }
+
+  function startParkPrestigeCutscene(opts: {
+    isPreview: boolean;
+    targetRank: number;
+    boneMult: number;
+    magicMult: number;
+    boneCapLabel: string;
+    shinyBoost: number;
+    carriedShiniesCount: number;
+    commitPrestige?: () => void;
+  }): void {
+    if (isAnyCutsceneActive()) return;
+    closeMenu();
+    closeWeatherPopover();
+    closeMoodPopover();
+    closeParkScorePopover();
+    cancelDecorPlacement();
+    stopSingleClearMode();
+    stopTilePaintMode();
+    resetCanvasGestureState(true);
+    cameraVelocity = 0;
+
+    pendingPrestigeCommit = opts.commitPrestige || null;
+
+    dogs.forEach(dog => {
+      if (dog.state === 'SLEEP') {
+        dog.sleepCooldown = DAY_SLEEP_COOLDOWN_MIN_SEC + Math.random() * 20;
+        dog.state = 'IDLE';
+      }
+      if (dog.isNightSleep) {
+        dog.isNightSleep = false;
+        dog.nightSleepUntilMs = 0;
+      }
+      dog.petBounce = 0.34;
+    });
+
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const parkDisplayName =
+      typeof state.parkName === 'string' && state.parkName.trim().length > 0
+        ? state.parkName.trim()
+        : 'PupperPark';
+
+    if (cutsceneStarCrestEl) {
+      cutsceneStarCrestEl.textContent = `★ Rank ${opts.targetRank}`;
+    }
+    if (cutsceneEyebrowEl) {
+      cutsceneEyebrowEl.textContent = opts.isPreview ? 'Star Park Cutscene' : 'Star Park Ascended';
+    }
+    if (cutsceneTitleEl) {
+      cutsceneTitleEl.textContent = parkDisplayName;
+    }
+    if (cutsceneBenefitsEl) {
+      const benefitParts = [
+        `${opts.boneMult.toFixed(2)}× Bones`,
+        `${opts.magicMult.toFixed(2)}× Magic`,
+        `${opts.boneCapLabel} Cap`,
+        `${opts.shinyBoost.toFixed(2)}× Shiny`
+      ];
+      if (!opts.isPreview && opts.carriedShiniesCount > 0) {
+        benefitParts.push(
+          opts.carriedShiniesCount === 1
+            ? '1 Shiny Carried'
+            : `${opts.carriedShiniesCount} Shinies Carried`
+        );
+      }
+      cutsceneBenefitsEl.textContent = benefitParts.join(' · ');
+    }
+    if (cutsceneCaptionEl) {
+      cutsceneCaptionEl.textContent = 'Gathering your park’s legacy…';
+    }
+
+    document.body.classList.add('is-cutscene-active');
+    if (expansionCutsceneOverlayEl) {
+      expansionCutsceneOverlayEl.classList.remove('is-celebrating', 'is-outro');
+      expansionCutsceneOverlayEl.classList.add('is-prestige-mode');
+      expansionCutsceneOverlayEl.setAttribute('aria-hidden', 'false');
+      void expansionCutsceneOverlayEl.offsetWidth;
+      expansionCutsceneOverlayEl.classList.add('is-active');
+    }
+
+    prestigeCutscene.start({
+      startAngle: cameraAngle,
+      startZoom: userZoom,
+      targetAngle: 0,
+      targetZoom: 1,
+      reducedMotion,
+      isPreview: opts.isPreview,
+      parkName: parkDisplayName,
+      targetRank: opts.targetRank,
+      boneMult: opts.boneMult,
+      magicMult: opts.magicMult,
+      boneCapLabel: opts.boneCapLabel,
+      shinyBoost: opts.shinyBoost,
+      carriedShiniesCount: opts.carriedShiniesCount
+    });
+    sfx.prestigeAscend();
+  }
+
+  // Guarantee a live Prestige commits & saves if the player closes/refreshes mid-cutscene
+  const flushPendingPrestigeOnLeave = (): void => {
+    const commitFn = pendingPrestigeCommit;
+    pendingPrestigeCommit = null;
+    if (commitFn) {
+      commitFn();
+    }
+  };
+  window.addEventListener('pagehide', flushPendingPrestigeOnLeave);
+  window.addEventListener('beforeunload', flushPendingPrestigeOnLeave);
+
+  document.getElementById('btnWatchPrestigeCutscene')?.addEventListener('click', () => {
+    initAudio();
+    const preview = getPrestigePreview(state);
+    const hasPrestiged = preview.currentLevel >= 1;
+    const displayBonuses = hasPrestiged ? preview.currentBonuses : preview.nextBonuses;
+    startParkPrestigeCutscene({
+      isPreview: true,
+      targetRank: hasPrestiged ? preview.currentLevel : preview.nextLevel,
+      boneMult: displayBonuses.boneMult,
+      magicMult: displayBonuses.magicMult,
+      boneCapLabel: formatCompactBoneCap(displayBonuses.boneCap),
+      shinyBoost: displayBonuses.shinyBoost,
+      carriedShiniesCount: preview.shinyDogsToKeep.length
+    });
+  });
+
+  btnSkipCutsceneEl?.addEventListener('click', () => {
+    skipActiveCutscene();
+  });
+
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && isAnyCutsceneActive()) {
+      e.preventDefault();
+      skipActiveCutscene();
+    }
+  });
+
   document.getElementById('btnExpandPark')?.addEventListener('click', () => {
     initAudio();
-    if (state.parkExpanded) return;
+    if (state.parkExpanded) {
+      startParkExpansionCutscene(true);
+      return;
+    }
     if (state.bones < PARK_EXPANSION_BONE_COST || state.magicBones < PARK_EXPANSION_MAGIC_COST) {
       sfx.thud();
       return;
@@ -5123,31 +5607,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     invalidateNavCache();
     resize(true);
 
-    const gridSize = getGridSize();
-    const center = gridToScreen(gridSize / 2, gridSize / 2);
-    addFloatingText(center.x, center.y - 26, '8×8 Park, +2 Slots & +12 Cozy!', '#ffeaa7');
-    particles.push({
-      x: center.x,
-      y: center.y,
-      vx: 0,
-      vy: 0,
-      life: 0.9,
-      maxLife: 0.9,
-      color: '#ffd700',
-      size: 6,
-      isRing: true
-    });
-    for (let i = 0; i < gridSize; i++) {
-      tileRipples.push({ gx: gridSize - 1, gy: i, age: 0, duration: 0.65, color: '#ffeaa7' });
-      if (i < gridSize - 1) {
-        tileRipples.push({ gx: i, gy: gridSize - 1, age: 0, duration: 0.65, color: '#55efc4' });
-      }
-    }
-
-    sfx.upgrade();
-    closeMenu();
     updateUI();
     saveGame();
+    startParkExpansionCutscene(false);
   });
 
   const clearDecorConfirmModal = document.getElementById('clearDecorConfirmModal');
@@ -6088,6 +6550,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       floatingTexts.length = 0;
       tileRipples.length = 0;
     },
+    startParkPrestigeCutscene,
     initAudio,
     bindReliableCloseButton,
     formatCompactBoneCap,
@@ -6404,8 +6867,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function gridToScreen(gx: number, gy: number): { x: number; y: number } {
     const gridSize = getGridSize();
-    const cx = gridSize / 2;
-    const cy = gridSize / 2;
+    const centerCoord = expansionCutscene.isActive()
+      ? expansionCutscene.getGridCenterCoordinate()
+      : gridSize / 2;
+    const cx = centerCoord;
+    const cy = centerCoord;
 
     const relX = gx - cx;
     const relY = gy - cy;
@@ -6419,8 +6885,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const th = getTileH();
 
     return {
-      x: originX + (rotX - rotY) * (tw / 2),
-      y: originY + (rotX + rotY) * (th / 2)
+      x: originX + cutsceneShakeX + (rotX - rotY) * (tw / 2),
+      y: originY + cutsceneShakeY + (rotX + rotY) * (th / 2)
     };
   }
 
@@ -6652,6 +7118,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   canvas.addEventListener('wheel', (e: WheelEvent) => {
     e.preventDefault();
+    if (isAnyCutsceneActive()) return;
     const step = Math.max(-0.14, Math.min(0.14, -e.deltaY * 0.0012));
     const factor = step === 0 ? (e.deltaY > 0 ? 0.92 : 1.08) : 1 + step;
     userZoom = clampUserZoom(userZoom * factor);
@@ -6807,6 +7274,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   canvas.addEventListener('pointerdown', (e: PointerEvent) => {
+    if (isAnyCutsceneActive()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     lastPointerDownAt = performance.now();
     if (e.pointerType === 'mouse' && activePointers.size > 0) {
@@ -8522,9 +8990,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const nameSpan = btnExpandPark.querySelector('.btn-name');
       const costSpan = document.getElementById('costExpandPark');
       if (state.parkExpanded) {
-        if (nameSpan) nameSpan.textContent = 'Unlocked';
+        if (nameSpan) nameSpan.textContent = 'Watch Cutscene';
         if (costSpan) costSpan.style.display = 'none';
-        btnExpandPark.disabled = true;
+        btnExpandPark.disabled = false;
       } else {
         if (nameSpan) nameSpan.textContent = 'Expand Park';
         if (costSpan) costSpan.style.display = '';
@@ -8593,6 +9061,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       btnOpenPrestigeSub.textContent = prestigePreview.eligibility.canPrestige
         ? `+${runTotalPct}% · ${prestigePreview.shinyDogsToKeep.length} Shiny Kept`
         : 'Requires Milestones';
+    }
+    const btnWatchPrestigeCutscene = document.getElementById('btnWatchPrestigeCutscene');
+    if (btnWatchPrestigeCutscene) {
+      btnWatchPrestigeCutscene.textContent =
+        prestigePreview.currentLevel >= 1 ? 'Watch Cutscene' : 'Preview Cutscene';
     }
 
     // Custom Ground Tiles UI sync
@@ -8918,6 +9391,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   } = hudAndGoals;
 
   function handleAndroidBackNavigation(): boolean {
+    if (isAnyCutsceneActive()) {
+      skipActiveCutscene();
+      return true;
+    }
     if (parkScorePopoverEl && parkScorePopoverEl.style.display !== 'none') {
       closeParkScorePopover();
       return true;
@@ -9109,24 +9586,44 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       }
 
-      // Smooth rotational inertia after flicking the park (hard-clamped against NaN/runaway velocity)
+      // Smooth rotational inertia or choreographed Park Expansion / Prestige Cutscene camera
       if (!Number.isFinite(cameraAngle)) {
         cameraAngle = 0;
       }
-      if (!Number.isFinite(cameraVelocity) || activePointers.size > 0) {
+      if (expansionCutscene.isActive()) {
         cameraVelocity = 0;
-      }
-      if (!isRotating && Math.abs(cameraVelocity) > 0.002) {
-        cameraVelocity = Math.max(-MAX_CAMERA_VELOCITY, Math.min(MAX_CAMERA_VELOCITY, cameraVelocity));
-        cameraAngle += cameraVelocity * dt;
-        if (cameraAngle > Math.PI || cameraAngle < -Math.PI) {
-          cameraAngle = ((cameraAngle + Math.PI) % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2) - Math.PI;
-        }
-        cameraVelocity *= Math.pow(0.06, dt);
-        if (Math.abs(cameraVelocity) <= 0.002) {
+        expansionCutscene.step(dt, expansionCutsceneCallbacks);
+        const cam = expansionCutscene.getCameraState();
+        cameraAngle = cam.angle;
+        userZoom = cam.zoom;
+        cutsceneShakeX = cam.shakeX;
+        cutsceneShakeY = cam.shakeY;
+      } else if (prestigeCutscene.isActive()) {
+        cameraVelocity = 0;
+        prestigeCutscene.step(dt, prestigeCutsceneCallbacks);
+        const cam = prestigeCutscene.getCameraState();
+        cameraAngle = cam.angle;
+        userZoom = cam.zoom;
+        cutsceneShakeX = cam.shakeX;
+        cutsceneShakeY = cam.shakeY;
+      } else {
+        cutsceneShakeX = 0;
+        cutsceneShakeY = 0;
+        if (!Number.isFinite(cameraVelocity) || activePointers.size > 0) {
           cameraVelocity = 0;
-          state.cameraAngle = cameraAngle;
-          requestSave();
+        }
+        if (!isRotating && Math.abs(cameraVelocity) > 0.002) {
+          cameraVelocity = Math.max(-MAX_CAMERA_VELOCITY, Math.min(MAX_CAMERA_VELOCITY, cameraVelocity));
+          cameraAngle += cameraVelocity * dt;
+          if (cameraAngle > Math.PI || cameraAngle < -Math.PI) {
+            cameraAngle = ((cameraAngle + Math.PI) % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2) - Math.PI;
+          }
+          cameraVelocity *= Math.pow(0.06, dt);
+          if (Math.abs(cameraVelocity) <= 0.002) {
+            cameraVelocity = 0;
+            state.cameraAngle = cameraAngle;
+            requestSave();
+          }
         }
       }
 
@@ -9597,17 +10094,77 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       syncRootBackgroundColor();
 
       // 3D Soil & Bedrock Island Platform
-      drawIslandBase();
-
       const activeGridSize = getGridSize();
-      for (let gx = 0; gx < activeGridSize; gx++) {
-        for (let gy = 0; gy < activeGridSize; gy++) {
-          drawIsometricTile(gx, gy);
-        }
+      const cutsceneActive = expansionCutscene.isActive();
+      const prestigeCutsceneActive = prestigeCutscene.isActive();
+      if (prestigeCutsceneActive) {
+        prestigeCutscene.drawBackgroundAtmosphere(
+          ctx,
+          viewportW,
+          viewportH,
+          gridToScreen(activeGridSize * 0.5, activeGridSize * 0.5),
+          getScale()
+        );
       }
+      const baseIslandSize = cutsceneActive ? expansionCutscene.getBaseIslandSize() : activeGridSize;
+      drawIslandBase(baseIslandSize);
 
-      drawConnectedWaterLayer();
-      drawTileGrassTufts();
+      if (cutsceneActive) {
+        const curScale = getScale();
+        expansionCutscene.drawSurveyOutline(ctx, gridToScreen, curScale);
+        // Draw original 7×7 interior tiles first
+        for (let gx = 0; gx < 7; gx++) {
+          for (let gy = 0; gy < 7; gy++) {
+            drawIsometricTile(gx, gy);
+          }
+        }
+        // Draw rising outer-rim tiles back-to-front with their own 3D soil/bedrock block while mid-air
+        const outerTiles: Array<{
+          gx: number;
+          gy: number;
+          sortY: number;
+          rise: ReturnType<ParkExpansionCutscene['getTileRiseState']>;
+        }> = [];
+        for (let gx = 0; gx < activeGridSize; gx++) {
+          for (let gy = 0; gy < activeGridSize; gy++) {
+            if (gx < 7 && gy < 7) continue;
+            const rise = expansionCutscene.getTileRiseState(gx, gy, curScale);
+            if (!rise.visible) continue;
+            outerTiles.push({
+              gx,
+              gy,
+              sortY: gridToScreen(gx + 0.5, gy + 0.5).y,
+              rise
+            });
+          }
+        }
+        outerTiles.sort((a, b) => a.sortY - b.sortY);
+        outerTiles.forEach(item => {
+          if (baseIslandSize < 8 || Math.abs(item.rise.offsetY) > 0.5) {
+            expansionCutscene.drawRisingTileSkirt(
+              ctx,
+              item.gx,
+              item.gy,
+              item.rise.offsetY,
+              item.rise.alpha,
+              item.rise.glowAlpha,
+              gridToScreen,
+              curScale
+            );
+          }
+          drawIsometricTile(item.gx, item.gy, item.rise.offsetY, item.rise.alpha);
+        });
+        drawConnectedWaterLayer();
+        drawTileGrassTufts((gx, gy) => expansionCutscene.getTileRiseState(gx, gy, curScale));
+      } else {
+        for (let gx = 0; gx < activeGridSize; gx++) {
+          for (let gy = 0; gy < activeGridSize; gy++) {
+            drawIsometricTile(gx, gy);
+          }
+        }
+        drawConnectedWaterLayer();
+        drawTileGrassTufts();
+      }
 
       // Occupied-Tile & Water-Tile Overlay while placing decor or moving the Park Sign so open dry tiles are unmistakable
       if (state.isPlacingDecor || state.isMovingParkSign) {
@@ -9841,28 +10398,51 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       windmillSpinPhase += dt * (0.55 + weatherWeights.windy * 4.2 + weatherWeights.heavyRain * 1.15);
 
       if (state.placedDecorations) {
+        const curDecorScale = getScale();
         state.placedDecorations.forEach(dec => {
+          let decorLiftY = 0;
+          let decorAlpha = 1;
+          if (cutsceneActive) {
+            const footprint = getDecorFootprint(dec.type, dec.gx, dec.gy);
+            const outerTile = footprint.find(t => t.gx === 7 || t.gy === 7);
+            if (outerTile) {
+              const rise = expansionCutscene.getTileRiseState(outerTile.gx, outerTile.gy, curDecorScale);
+              if (!rise.visible) return;
+              decorLiftY = rise.offsetY;
+              decorAlpha = rise.alpha;
+            }
+          }
+          const wrapDecorDraw = (drawFn: () => void): (() => void) => {
+            if (Math.abs(decorLiftY) <= 0.05 && decorAlpha >= 0.999) return drawFn;
+            return () => {
+              ctx.save();
+              ctx.translate(0, decorLiftY);
+              ctx.globalAlpha *= Math.max(0, Math.min(1, decorAlpha));
+              drawFn();
+              ctx.restore();
+            };
+          };
           const centeredY = getCenteredTilePos(dec.gx, dec.gy).y;
           if (dec.type === 'tree') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawCustomTree(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawCustomTree(dec.gx, dec.gy))
             });
           } else if (dec.type === 'pineTree') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawPineTree(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawPineTree(dec.gx, dec.gy))
             });
           } else if (dec.type === 'flowers') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawFlowerPatch(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawFlowerPatch(dec.gx, dec.gy))
             });
           } else if (dec.type === 'mushrooms') {
             const palette = MUSHROOM_COLOR_PALETTES[dec.color || 'lavender'] || MUSHROOM_COLOR_PALETTES.lavender;
             renderables.push({
               sortY: centeredY,
-              draw: () =>
+              draw: wrapDecorDraw(() =>
                 drawMushroomCluster({
                   gx: dec.gx,
                   gy: dec.gy,
@@ -9870,47 +10450,48 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
                   capDark: palette.capDark,
                   glow: palette.glow
                 })
+              )
             });
           } else if (dec.type === 'fountain') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawWaterFountain(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawWaterFountain(dec.gx, dec.gy))
             });
           } else if (dec.type === 'hydrant') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawFireHydrant(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawFireHydrant(dec.gx, dec.gy))
             });
           } else if (dec.type === 'slide') {
             const endY = getCenteredTilePos(dec.gx + 1, dec.gy).y;
             renderables.push({
               sortY: (centeredY + endY) * 0.5,
-              draw: () => drawDogSlide(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawDogSlide(dec.gx, dec.gy))
             });
           } else if (dec.type === 'lamp') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawLampPost(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawLampPost(dec.gx, dec.gy))
             });
           } else if (dec.type === 'campfire') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawCampfire(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawCampfire(dec.gx, dec.gy))
             });
           } else if (dec.type === 'windmill') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawWindmill(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawWindmill(dec.gx, dec.gy))
             });
           } else if (dec.type === 'gazebo') {
             renderables.push({
               sortY: gridToScreen(dec.gx + 1.0, dec.gy + 1.0).y,
-              draw: () => drawGazebo(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawGazebo(dec.gx, dec.gy))
             });
           } else if (dec.type === 'goldenHydrant') {
             renderables.push({
               sortY: centeredY,
-              draw: () => drawGoldenFireHydrant(dec.gx, dec.gy)
+              draw: wrapDecorDraw(() => drawGoldenFireHydrant(dec.gx, dec.gy))
             });
           }
         });
@@ -10006,6 +10587,22 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         snowFlakes,
         auroraMotes
       });
+
+      if (cutsceneActive) {
+        expansionCutscene.drawCelebrationEffects(ctx, viewportW, viewportH, gridToScreen, scale);
+      }
+      if (prestigeCutsceneActive) {
+        const dogScreenPts = dogs.map(d => gridToScreen(d.gx, d.gy));
+        prestigeCutscene.drawForegroundEffects(
+          ctx,
+          viewportW,
+          viewportH,
+          gridToScreen,
+          activeGridSize,
+          scale,
+          dogScreenPts
+        );
+      }
 
       for (let i = barkPopups.length - 1; i >= 0; i--) {
         const b = barkPopups[i];

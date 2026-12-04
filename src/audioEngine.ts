@@ -202,6 +202,12 @@ export interface PupperParkSfx {
   treasure: () => void;
   goalClaim: () => void;
   upgrade: () => void;
+  expansionBuild: () => void;
+  expansionTilePop: (stepIndex?: number, pan?: number) => void;
+  expansionFanfare: () => void;
+  prestigeAscend: () => void;
+  prestigeApex: () => void;
+  prestigeFanfare: () => void;
   shiny: () => void;
   gather: () => void;
   pet: (pan?: number) => void;
@@ -1564,6 +1570,231 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
           gain: 0.042,
           pan: (idx - 1) * 0.14,
           reverb: 0.26
+        });
+      });
+    },
+
+    expansionBuild: () => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Soft earth-swell hum + shimmering warm fifth anticipation chord (C4 -> G4 -> D5)
+      scheduleWarmTone({
+        freq: 130.81,
+        endFreq: 196.0,
+        type: 'sine',
+        startTime: now,
+        attack: 0.18,
+        duration: 0.85,
+        gain: 0.048,
+        reverb: 0.35
+      });
+      [261.63, 392.0, 587.33].forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'sine',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.15,
+          overtoneType: 'triangle',
+          startTime: now + 0.08 + idx * 0.14,
+          attack: 0.05,
+          duration: 0.62,
+          gain: 0.026,
+          pan: (idx - 1) * 0.22,
+          reverb: 0.45
+        });
+      });
+    },
+
+    expansionTilePop: (stepIndex = 0, pan = 0) => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Climbing C-major pentatonic marimba pop as the outer tiles rise into place
+      const scaleNotes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+      const idx = Math.max(0, Math.min(scaleNotes.length - 1, Math.floor(stepIndex)));
+      const freq = scaleNotes[idx];
+      const isKeystone = idx >= scaleNotes.length - 1;
+      scheduleWarmTone({
+        freq: isKeystone ? 164.81 : 220 + idx * 14,
+        endFreq: isKeystone ? 110.0 : 145 + idx * 10,
+        type: 'sine',
+        startTime: now,
+        attack: 0.005,
+        duration: isKeystone ? 0.24 : 0.12,
+        gain: isKeystone ? 0.052 : 0.024,
+        pan: pan * 0.65,
+        reverb: 0.18
+      });
+      scheduleWarmTone({
+        freq,
+        type: 'sine',
+        overtoneRatio: 2.0,
+        overtoneGain: isKeystone ? 0.24 : 0.16,
+        overtoneType: 'triangle',
+        startTime: now + 0.015,
+        attack: 0.006,
+        duration: isKeystone ? 0.42 : 0.22,
+        gain: isKeystone ? 0.048 : 0.032,
+        pan: pan * 0.75,
+        reverb: isKeystone ? 0.48 : 0.30
+      });
+    },
+
+    expansionFanfare: () => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Warm celebratory storybook fanfare: rich Cmaj9 swell + sparkling celesta glissando
+      const padNotes = [261.63, 329.63, 392.0, 493.88, 587.33];
+      padNotes.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'triangle',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.12,
+          overtoneType: 'sine',
+          startTime: now + idx * 0.04,
+          attack: 0.04,
+          duration: 1.15,
+          gain: 0.026,
+          pan: -0.35 + (idx / (padNotes.length - 1)) * 0.7,
+          reverb: 0.56
+        });
+      });
+      const sparkleNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+      sparkleNotes.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'sine',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.22,
+          overtoneType: 'triangle',
+          startTime: now + 0.12 + idx * 0.072,
+          attack: 0.008,
+          duration: 0.36 + idx * 0.08,
+          gain: 0.042 - idx * 0.0025,
+          pan: -0.45 + (idx / (sparkleNotes.length - 1)) * 0.9,
+          reverb: 0.58
+        });
+      });
+    },
+
+    prestigeAscend: () => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Deep celestial warm swell + ascending starlight harp spiral (C4 -> G4 -> B4 -> D5 -> G5 -> B5)
+      scheduleWarmTone({
+        freq: 130.81,
+        endFreq: 196.0,
+        type: 'sine',
+        startTime: now,
+        attack: 0.35,
+        duration: 1.75,
+        gain: 0.052,
+        reverb: 0.6
+      });
+      scheduleWarmTone({
+        freq: 196.0,
+        endFreq: 261.63,
+        type: 'triangle',
+        startTime: now + 0.15,
+        attack: 0.3,
+        duration: 1.55,
+        gain: 0.026,
+        reverb: 0.58
+      });
+      const spiral = [261.63, 392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+      spiral.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'sine',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.22,
+          overtoneType: 'triangle',
+          startTime: now + 0.12 + idx * 0.2,
+          attack: 0.025,
+          duration: 0.65,
+          gain: 0.028,
+          pan: Math.sin(idx * 1.1) * 0.55,
+          reverb: 0.62
+        });
+      });
+    },
+
+    prestigeApex: () => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Luminous harmonic starlight buildup converging into the golden supernova flash
+      const climb = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+      climb.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'sine',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.24,
+          overtoneType: 'triangle',
+          startTime: now + idx * 0.19,
+          attack: 0.02,
+          duration: 0.58 + idx * 0.06,
+          gain: 0.026 + idx * 0.0025,
+          pan: -0.42 + (idx / (climb.length - 1)) * 0.84,
+          reverb: 0.66
+        });
+      });
+      // Golden shimmer crest right at flash apex (~1.55s after apexStart)
+      scheduleWarmTone({
+        freq: 261.63,
+        endFreq: 523.25,
+        type: 'triangle',
+        startTime: now + 1.1,
+        attack: 0.25,
+        duration: 0.7,
+        gain: 0.044,
+        reverb: 0.68
+      });
+    },
+
+    prestigeFanfare: () => {
+      if (!hooks.isSfxEnabled() || !ctx) return;
+      const now = ctx.currentTime;
+      // Grand Star Park Rebirth Fanfare: resonant bass bloom + majestic warm Cmaj9 chord + double celesta shimmer
+      scheduleWarmTone({
+        freq: 130.81,
+        type: 'sine',
+        startTime: now,
+        attack: 0.03,
+        duration: 1.65,
+        gain: 0.06,
+        reverb: 0.55
+      });
+      const grandChord = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99];
+      grandChord.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'triangle',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.16,
+          overtoneType: 'sine',
+          startTime: now + idx * 0.035,
+          attack: 0.035,
+          duration: 1.5,
+          gain: 0.028,
+          pan: -0.45 + (idx / (grandChord.length - 1)) * 0.9,
+          reverb: 0.64
+        });
+      });
+      const cascade = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 2093.0, 2637.02];
+      cascade.forEach((f, idx) => {
+        scheduleWarmTone({
+          freq: f,
+          type: 'sine',
+          overtoneRatio: 2.0,
+          overtoneGain: 0.26,
+          overtoneType: 'triangle',
+          startTime: now + 0.14 + idx * 0.075,
+          attack: 0.008,
+          duration: 0.44 + idx * 0.08,
+          gain: 0.044 - idx * 0.0022,
+          pan: -0.5 + (idx / (cascade.length - 1)) * 1.0,
+          reverb: 0.68
         });
       });
     },

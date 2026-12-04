@@ -7349,13 +7349,51 @@ html.pwa-resuming .pwa-snapshot-cover {
   font-variant-numeric: tabular-nums;
 }
 
+.prestige-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .prestige-action-btn {
   flex-shrink: 0;
-  min-width: 128px;
+  min-width: 136px;
   min-height: 46px;
   background: linear-gradient(135deg, #f39c12 0%, #ffeaa7 100%);
   color: #1f142e;
   transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.prestige-cutscene-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 224, 130, 0.34);
+  background: rgba(255, 234, 167, 0.08);
+  color: #ffeaa7;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.prestige-cutscene-btn:hover {
+  background: rgba(255, 234, 167, 0.18);
+  border-color: rgba(255, 224, 130, 0.62);
+}
+
+.prestige-cutscene-btn:active {
+  transform: scale(0.98);
+}
+
+.prestige-cutscene-btn:focus-visible {
+  outline: 2px solid #ffeaa7;
+  outline-offset: 2px;
 }
 
 .prestige-action-btn .btn-name,
@@ -7769,8 +7807,15 @@ html.pwa-resuming .pwa-snapshot-cover {
     flex-direction: column;
     align-items: stretch;
   }
-  .prestige-action-btn {
+  .prestige-card-actions {
     width: 100%;
+  }
+  .prestige-action-btn,
+  .prestige-cutscene-btn {
+    width: 100%;
+  }
+  .prestige-cutscene-btn {
+    min-height: 42px;
   }
   .prestige-requirements,
   .prestige-summary-grid {
@@ -8026,6 +8071,251 @@ html.pwa-resuming .pwa-snapshot-cover {
 .prestige-shiny-meta {
   --base-size: 0.74rem;
   font-size: calc(var(--base-size) * var(--text-scale));
+}
+
+/* ==========================================================================
+   Park Expansion Cinematic Cutscene Overlay
+   ========================================================================== */
+
+#hudHeader,
+#weatherTopBar,
+#bottomBar,
+#onboardingHint {
+  transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.is-cutscene-active #hudHeader,
+body.is-cutscene-active #weatherTopBar,
+body.is-cutscene-active #bottomBar,
+body.is-cutscene-active #parkArrivalBanner,
+body.is-cutscene-active #onboardingHint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.expansion-cutscene-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.expansion-cutscene-overlay.is-active {
+  opacity: 1;
+}
+
+.expansion-cutscene-overlay.is-outro {
+  opacity: 0;
+  transition: opacity 0.72s ease;
+}
+
+.cutscene-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: linear-gradient(180deg, rgba(12, 10, 28, 0.94) 0%, rgba(16, 13, 36, 0.9) 100%);
+  backdrop-filter: blur(8px);
+  transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cutscene-bar-top {
+  top: 0;
+  height: calc(clamp(32px, 6.2vh, 54px) + env(safe-area-inset-top));
+  border-bottom: 1px solid rgba(255, 224, 130, 0.28);
+  transform: translateY(-100%);
+}
+
+.cutscene-bar-bottom {
+  bottom: 0;
+  min-height: calc(clamp(54px, 8.2vh, 70px) + env(safe-area-inset-bottom));
+  padding: 8px clamp(16px, 4vw, 32px) calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(255, 224, 130, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transform: translateY(100%);
+  pointer-events: auto;
+}
+
+.expansion-cutscene-overlay.is-active .cutscene-bar-top,
+.expansion-cutscene-overlay.is-active .cutscene-bar-bottom {
+  transform: translateY(0);
+}
+
+.expansion-cutscene-overlay.is-outro .cutscene-bar-top {
+  transform: translateY(-100%);
+  transition: transform 0.65s ease;
+}
+
+.expansion-cutscene-overlay.is-outro .cutscene-bar-bottom {
+  transform: translateY(100%);
+  transition: transform 0.65s ease;
+  pointer-events: none;
+}
+
+.cutscene-caption {
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(248, 244, 232, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cutscene-skip-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 224, 130, 0.42);
+  background: rgba(255, 234, 167, 0.12);
+  color: #fff8e3;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.cutscene-skip-btn:hover {
+  background: rgba(255, 234, 167, 0.22);
+  border-color: rgba(255, 224, 130, 0.72);
+}
+
+.cutscene-skip-btn:active {
+  transform: scale(0.97);
+}
+
+.cutscene-skip-btn:focus-visible {
+  outline: 2px solid #ffeaa7;
+  outline-offset: 2px;
+}
+
+.cutscene-title-card {
+  position: fixed;
+  left: 50%;
+  top: calc(clamp(46px, 8.2vh, 72px) + env(safe-area-inset-top));
+  transform: translate(-50%, 14px) scale(0.97);
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: min(520px, 90vw);
+  padding: 14px 28px;
+  text-align: center;
+  background: linear-gradient(
+    90deg,
+    rgba(14, 11, 34, 0) 0%,
+    rgba(14, 11, 34, 0.84) 16%,
+    rgba(14, 11, 34, 0.84) 84%,
+    rgba(14, 11, 34, 0) 100%
+  );
+  backdrop-filter: blur(7px);
+  pointer-events: none;
+  transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1), transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.expansion-cutscene-overlay.is-celebrating .cutscene-title-card {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.expansion-cutscene-overlay.is-outro .cutscene-title-card {
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.99);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+
+.cutscene-title-rule {
+  width: 72%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 224, 130, 0.78) 50%, transparent 100%);
+}
+
+.cutscene-eyebrow {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffeaa7;
+  text-shadow: 0 1px 8px rgba(10, 8, 24, 0.85);
+}
+
+.cutscene-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.38rem, 4.8vw, 1.92rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fff9ec;
+  line-height: 1.16;
+  text-wrap: balance;
+  text-shadow: 0 3px 16px rgba(10, 8, 24, 0.92), 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.cutscene-benefits {
+  font-size: clamp(0.76rem, 2.6vw, 0.88rem);
+  font-weight: 600;
+  color: rgba(226, 252, 244, 0.94);
+  line-height: 1.35;
+  text-wrap: balance;
+  text-shadow: 0 1px 8px rgba(10, 8, 24, 0.85);
+}
+
+.cutscene-star-crest {
+  display: none;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 4.2vw, 1.48rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgba(255, 224, 130, 0.72), 0 2px 10px rgba(10, 8, 24, 0.9);
+  margin-bottom: 1px;
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-star-crest {
+  display: block;
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-bar {
+  background: linear-gradient(180deg, rgba(10, 8, 28, 0.96) 0%, rgba(18, 12, 44, 0.92) 100%);
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-bar-top {
+  border-bottom-color: rgba(255, 224, 130, 0.44);
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-bar-bottom {
+  border-top-color: rgba(255, 224, 130, 0.44);
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-title-card {
+  background: linear-gradient(
+    90deg,
+    rgba(14, 10, 38, 0) 0%,
+    rgba(16, 12, 44, 0.88) 15%,
+    rgba(16, 12, 44, 0.88) 85%,
+    rgba(14, 10, 38, 0) 100%
+  );
+}
+
+.expansion-cutscene-overlay.is-prestige-mode .cutscene-title-rule {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(126, 252, 224, 0.65) 25%,
+    rgba(255, 234, 167, 0.92) 50%,
+    rgba(126, 252, 224, 0.65) 75%,
+    transparent 100%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

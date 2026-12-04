@@ -56,6 +56,16 @@ export interface TreasuresAndPrestigeUIDeps {
   baseMagicChance: number;
   buildDefaultCostsMap: () => Record<string, number>;
   applyPrestigedState: (nextState: GameState, nowMs: number) => void;
+  startParkPrestigeCutscene: (opts: {
+    isPreview: boolean;
+    targetRank: number;
+    boneMult: number;
+    magicMult: number;
+    boneCapLabel: string;
+    shinyBoost: number;
+    carriedShiniesCount: number;
+    commitPrestige?: () => void;
+  }) => void;
   initAudio: () => void;
   bindReliableCloseButton: (btn: HTMLElement | null, onClose: () => void) => void;
   formatCompactBoneCap: (cap: number) => string;
@@ -271,6 +281,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     closeTreasureInspector();
     stopDraftTreasureAnimations();
 
+    const preview = getPrestigePreview(deps.getState());
     const nextState = buildPrestigedState<GameState, RosterEntry>({
       nowMs: now,
       todayDateKey: getLocalDateKey(now),
@@ -290,42 +301,28 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
       rebuildNamePool: usedNames => buildShuffledNamePool(usedNames),
       prevState: deps.getState()
     });
-    deps.applyPrestigedState(nextState, now);
+
+    let committed = false;
+    const commitPrestige = (): void => {
+      if (committed) return;
+      committed = true;
+      deps.applyPrestigedState(nextState, now);
+      updateUI();
+      renderRosterTab();
+      saveGameAt(now);
+    };
 
     closeMenu();
-    sfx.shiny();
-    for (let i = 0; i < 32; i++) {
-      const ang = (Math.PI * 2 * i) / 32 + Math.random() * 0.15;
-      const spd = 48 + Math.random() * 95;
-      particles.push({
-        x: deps.getViewport().w * 0.5,
-        y: deps.getViewport().h * 0.44,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 30,
-        life: 0.9 + Math.random() * 0.45,
-        maxLife: 1.35,
-        color: i % 3 === 0 ? '#ffeaa7' : (i % 3 === 1 ? '#fdcb6e' : '#55efc4'),
-        size: 3.2 + Math.random() * 2.4
-      });
-    }
-    addFloatingText(
-      deps.getViewport().w * 0.5,
-      deps.getViewport().h * 0.36,
-      `Park Prestiged! ★ ${deps.getState().prestigeLevel}`,
-      '#ffeaa7',
-      'center'
-    );
-    addFloatingText(
-      deps.getViewport().w * 0.5,
-      deps.getViewport().h * 0.42,
-      `Star Park Active! (${getPrestigeBoneMult(getCurrentPrestigeBonus()).toFixed(2)}×)`,
-      '#55efc4',
-      'center'
-    );
-
-    updateUI();
-    renderRosterTab();
-    saveGameAt(now);
+    deps.startParkPrestigeCutscene({
+      isPreview: false,
+      targetRank: nextState.prestigeLevel,
+      boneMult: preview.nextBonuses.boneMult,
+      magicMult: preview.nextBonuses.magicMult,
+      boneCapLabel: formatCompactBoneCap(preview.nextBonuses.boneCap),
+      shinyBoost: preview.nextBonuses.shinyBoost,
+      carriedShiniesCount: preview.shinyDogsToKeep.length,
+      commitPrestige
+    });
   }
 
   document.getElementById('btnOpenPrestigeModal')?.addEventListener('click', openPrestigeModal);

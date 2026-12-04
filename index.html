@@ -488,6 +488,23 @@
     <div class="park-arrival-rule"></div>
   </div>
 
+  <!-- Park Expansion & Prestige Cinematic Cutscene Overlay -->
+  <div id="expansionCutsceneOverlay" class="expansion-cutscene-overlay" aria-live="polite" aria-hidden="true">
+    <div class="cutscene-bar cutscene-bar-top" aria-hidden="true"></div>
+    <div class="cutscene-title-card">
+      <div class="cutscene-title-rule" aria-hidden="true"></div>
+      <div id="cutsceneStarCrest" class="cutscene-star-crest" aria-hidden="true">★ 1</div>
+      <div id="cutsceneEyebrow" class="cutscene-eyebrow">Park Expanded</div>
+      <div id="cutsceneTitle" class="cutscene-title">PupperPark</div>
+      <div id="cutsceneBenefits" class="cutscene-benefits">64 Tiles · 8 Active Pups · +15% Walk Speed · +12 Cozy Floor</div>
+      <div class="cutscene-title-rule" aria-hidden="true"></div>
+    </div>
+    <div class="cutscene-bar cutscene-bar-bottom">
+      <span id="cutsceneCaption" class="cutscene-caption">New ground is rising…</span>
+      <button type="button" id="btnSkipCutscene" class="cutscene-skip-btn">Skip</button>
+    </div>
+  </div>
+
   <!-- Bottom Right Mini Bar -->
   <div id="bottomBar">
     <div class="mini-stat" title="Active pups in park"><span class="mini-stat-icon" data-pp-icon="pup" aria-hidden="true"></span><span id="miniDogs">1/6</span></div>
@@ -1137,10 +1154,15 @@
                     <p>Start a fresh park with permanent Star Park multipliers (+5% base, up to +15% with Park Legacy milestones) and +25M Bone Cap. All your Shiny Dogs auto-carry over at Level 1, along with Treasures, Achievements, Ground Tiles, and Manor Colors.</p>
                   </div>
                 </div>
-                <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
-                  <span class="btn-name" id="btnOpenPrestigeLabel">Prestige Park</span>
-                  <span class="btn-cost" id="btnOpenPrestigeSub">Requires Milestones</span>
-                </button>
+                <div class="prestige-card-actions">
+                  <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
+                    <span class="btn-name" id="btnOpenPrestigeLabel">Prestige Park</span>
+                    <span class="btn-cost" id="btnOpenPrestigeSub">Requires Milestones</span>
+                  </button>
+                  <button type="button" class="prestige-cutscene-btn" id="btnWatchPrestigeCutscene">
+                    Preview Cutscene
+                  </button>
+                </div>
               </div>
               <div class="prestige-requirements" aria-label="Prestige unlock requirements">
                 <div class="prestige-req-row">
