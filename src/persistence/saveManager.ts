@@ -68,6 +68,7 @@ export interface AwayProgressSummary {
   foundTreasures: OfflineTreasureResult[];
   moodBefore?: number;
   moodAfter?: number;
+  overnightRestSec?: number;
   offlineXpTotal?: number;
   offlineLevelUps?: number;
 }
@@ -345,6 +346,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
       foundTreasures: [...target.foundTreasures, ...incoming.foundTreasures],
       moodBefore: typeof target.moodBefore === 'number' ? target.moodBefore : incoming.moodBefore,
       moodAfter: typeof incoming.moodAfter === 'number' ? incoming.moodAfter : target.moodAfter,
+      overnightRestSec: (target.overnightRestSec || 0) + (incoming.overnightRestSec || 0),
       offlineXpTotal: (target.offlineXpTotal || 0) + (incoming.offlineXpTotal || 0),
       offlineLevelUps: (target.offlineLevelUps || 0) + (incoming.offlineLevelUps || 0)
     };
@@ -500,6 +502,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
       let totalExpectedTreasures = 0;
       let freshDuckTreasureWeightSum = 0;
       let totalSimulatedSec = 0;
+      let totalOvernightRestSec = 0;
 
       const baseDigPower = Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, Number(deps.getState().digPower) || BASE_DIG_POWER));
       const baseSpeedMult = Math.max(
@@ -518,6 +521,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
         const segMin = segSec / 60;
         const segHr = segSec / 3600;
         totalSimulatedSec += segSec;
+        if (slice.overnightRest) {
+          totalOvernightRestSec += segSec;
+        }
 
         if (slice.moodEnd >= 70) {
           deps.getState().everJoyful = true;
@@ -558,9 +564,6 @@ export function createSaveManager(deps: SaveManagerDeps) {
           totalOfflineRainDigs += segDigs;
         } else if (slice.weatherId === 'snow') {
           totalOfflineSnowDigs += segDigs;
-          if ((deps.getState().placedDecorations || []).some(d => d.type === 'campfire')) {
-            deps.getState().everCampfireInSnow = true;
-          }
         }
 
         const segFreshDuckTreasureMult = slice.freshDuckActive ? 1 + FRESH_DUCK_TREASURE_BONUS : 1;
@@ -650,6 +653,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
         for (const slice of postCap.slices) {
           if (slice.durationSec > 0) {
             applyParkScoreHappinessSegment(slice.startMs, slice.endMs, slice.moodMid);
+            if (slice.overnightRest) {
+              totalOvernightRestSec += slice.durationSec;
+            }
           }
         }
         nextMood = postCap.endMood;
@@ -734,6 +740,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
           foundTreasures: foundTreasure ? [foundTreasure] : [],
           moodBefore: moodBeforeRounded,
           moodAfter: moodAfterRounded,
+          overnightRestSec: totalOvernightRestSec,
           offlineXpTotal,
           offlineLevelUps
         };
@@ -1983,6 +1990,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
       foundTreasures: [...summary.foundTreasures],
       moodBefore: summary.moodBefore,
       moodAfter: summary.moodAfter,
+      overnightRestSec: summary.overnightRestSec || 0,
       offlineXpTotal: summary.offlineXpTotal || 0,
       offlineLevelUps: summary.offlineLevelUps || 0
     };
@@ -2034,7 +2042,17 @@ export function createSaveManager(deps: SaveManagerDeps) {
       ) {
         const moodLine = document.createElement('div');
         moodLine.className = 'offline-mood-note';
-        moodLine.textContent = `Your pups missed you — Pack Happiness cooled from ${summary.moodBefore}% to ${summary.moodAfter}%. Pet or treat them to perk them right back up!`;
+        moodLine.textContent = (summary.overnightRestSec || 0) >= 600
+          ? `Overnight Rest (10 PM – 7 AM) paused decay while you slept. During daytime hours, Pack Happiness cooled from ${summary.moodBefore}% to ${summary.moodAfter}%.`
+          : `Your pups missed you — Pack Happiness cooled from ${summary.moodBefore}% to ${summary.moodAfter}%. Pet or treat them to perk them right back up!`;
+        text.appendChild(moodLine);
+      } else if (
+        typeof summary.moodAfter === 'number' &&
+        (summary.overnightRestSec || 0) >= 1800
+      ) {
+        const moodLine = document.createElement('div');
+        moodLine.className = 'offline-mood-note offline-mood-note-rest';
+        moodLine.textContent = `Your pack rested peacefully overnight (10 PM – 7 AM) — Pack Happiness stayed cozy at ${summary.moodAfter}%!`;
         text.appendChild(moodLine);
       }
 

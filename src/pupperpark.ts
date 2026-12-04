@@ -39,7 +39,9 @@ import {
 } from './weather';
 import {
   buildOfflineTimelineSlices,
+  computeAwakeElapsedMs,
   getTreatAppetiteInfo,
+  isOvernightRestAt,
   type TreatAppetiteInfo,
   type TreatAppetiteState
 } from './offlineSim';
@@ -1738,6 +1740,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function recordWeatherExperience(weatherId: WeatherId, nowMs = Date.now()): boolean {
     if (!VALID_WEATHER_IDS.has(weatherId)) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
     let changed = false;
     if (!Array.isArray(state.weathersSeen)) state.weathersSeen = [];
     if (!state.weathersSeen.includes(weatherId)) {
@@ -2014,7 +2017,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const lastFed = typeof state.lastTreatAt === 'number' && Number.isFinite(state.lastTreatAt) && state.lastTreatAt > 0
       ? state.lastTreatAt
       : nowMs;
-    return getTreatAppetiteInfo(nowMs - lastFed, hasShopTreat, {
+    return getTreatAppetiteInfo(computeAwakeElapsedMs(lastFed, nowMs), hasShopTreat, {
       satisfiedMs: TREAT_SATISFIED_LIVE_MS,
       hungryMs: TREAT_HUNGRY_LIVE_MS,
       hungryDecayMult: TREAT_HUNGRY_DECAY_MULT,
@@ -7135,6 +7138,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       resetCanvasGestureState(true);
+    } else if (recordWeatherExperience(getCurrentWeather().id, Date.now())) {
+      requestSave();
+      updateUI();
     }
   });
 
@@ -7532,6 +7538,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             dogs.forEach(d => {
               d.slideCooldown = Math.min(d.slideCooldown, 1.2);
             });
+          }
+          if (placedType === 'campfire') {
+            recordWeatherExperience(getCurrentWeather().id);
           }
           cancelDecorPlacement();
           addPackHappiness(2.5);
@@ -9498,6 +9507,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let lastFreshToyTickSec = 0;
   let lastFreeTreatTickSec = -1;
   let lastLiveAppetiteState: TreatAppetiteState | null = null;
+  let lastLiveOvernightRest: boolean | null = null;
   let lastWhistleCooldownTickSec = -1;
 
   function loop(now: number): void {
@@ -9706,6 +9716,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const activeTreats = getActiveTreatTypeCount();
       const moodCap = getPackHappinessCap();
       const currentAppetite = getLiveTreatAppetiteInfo(freshNowMs);
+      const overnightRestNow = isOvernightRestAt(freshNowMs);
       if (activeTreats > 0) {
         state.lastTreatAt = freshNowMs;
         const trickle = Math.min(0.45, activeTreats * HAPPINESS_TREAT_TRICKLE_PER_SEC) * dt;
@@ -9723,7 +9734,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         if (cur < effectiveFloor) {
           // Smoothly warm back up toward Cozy Floor once pack is fed again
           cur = Math.min(effectiveFloor, cur + HAPPINESS_FLOOR_RECOVERY_PER_SEC * dt);
-        } else if (cur >= 90) {
+        } else if (!overnightRestNow && cur >= 90) {
           // Ecstatic zone requires active care; extra decor & traits slow cooling, hunger speeds it up
           const ecstaticCoolPerSec =
             (HAPPINESS_ECSTATIC_LIVE_COOL_PER_MIN / 60) *
@@ -9731,7 +9742,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             getPackTraitBonuses().moodDecayMult *
             currentAppetite.decayMult;
           cur = Math.max(effectiveFloor, cur - ecstaticCoolPerSec * dt);
-        } else if (cur > effectiveFloor) {
+        } else if (!overnightRestNow && cur > effectiveFloor) {
           // Live-park cooldown below Ecstatic, scaled by treat-appetite state
           const decayableSpan = Math.max(0, 90 - cozyFloor);
           const liveCoolPerSec =
@@ -9744,6 +9755,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       const appetiteChanged = lastLiveAppetiteState !== currentAppetite.state;
       lastLiveAppetiteState = currentAppetite.state;
+      const overnightRestChanged = lastLiveOvernightRest !== overnightRestNow;
+      lastLiveOvernightRest = overnightRestNow;
       const nextMoodInfo = getPackHappinessInfo();
       const rolledOverWeek = applyParkScoreHappinessSegment(
         Math.max(0, freshNowMs - dt * 1000),
@@ -9761,7 +9774,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       }
       if (nextMoodInfo.tier !== prevMoodTier) {
         updateUI();
-      } else if (nextMoodInfo.roundedPct !== prevMoodRounded || appetiteChanged) {
+      } else if (nextMoodInfo.roundedPct !== prevMoodRounded || appetiteChanged || overnightRestChanged) {
         refreshMoodHUD();
       }
 
@@ -9807,7 +9820,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       const nowMs = Date.now();
       const liveHour = getHourBucket(nowMs);
-      if (liveHour !== currentWeatherHour) {
+      if (!document.hidden && liveHour !== currentWeatherHour) {
         const prevWeatherId = getCurrentWeather().id;
         currentWeatherHour = liveHour;
         const w = getCurrentWeather();

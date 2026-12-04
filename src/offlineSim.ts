@@ -13,6 +13,98 @@
 
 import { getHourBucket, getWeatherIdForHour, type WeatherId } from './weather';
 
+export const OVERNIGHT_REST_START_HOUR = 22; // 10:00 PM local time
+export const OVERNIGHT_REST_END_HOUR = 7;    // 7:00 AM local time
+
+/** True when `tsMs` falls inside local Overnight Rest hours (10:00 PM – 7:00 AM). */
+export function isOvernightRestAt(tsMs: number): boolean {
+  const hour = new Date(tsMs).getHours();
+  return hour >= OVERNIGHT_REST_START_HOUR || hour < OVERNIGHT_REST_END_HOUR;
+}
+
+/**
+ * Computes milliseconds elapsed between `fromMs` and `toMs` EXCLUDING
+ * Overnight Rest hours (10:00 PM – 7:00 AM local time).
+ */
+export function computeAwakeElapsedMs(fromMs: number, toMs: number): number {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return 0;
+  const span = toMs - fromMs;
+  if (span > 365 * 86_400_000) {
+    return span * ((OVERNIGHT_REST_START_HOUR - OVERNIGHT_REST_END_HOUR) / 24);
+  }
+  const startDate = new Date(fromMs);
+  const endDate = new Date(toMs);
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const lastDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+  let awakeMs = 0;
+  while (cursor.getTime() <= lastDay.getTime()) {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const d = cursor.getDate();
+    const awakeStart = new Date(y, m, d, OVERNIGHT_REST_END_HOUR, 0, 0, 0).getTime();
+    const awakeEnd = new Date(y, m, d, OVERNIGHT_REST_START_HOUR, 0, 0, 0).getTime();
+    const lo = Math.max(fromMs, awakeStart);
+    const hi = Math.min(toMs, awakeEnd);
+    if (hi > lo) {
+      awakeMs += hi - lo;
+    }
+    cursor.setDate(d + 1);
+  }
+  return awakeMs;
+}
+
+/**
+ * Finds the exact timestamp at which `targetAwakeMs` of non-overnight time
+ * has elapsed after `anchorMs`, skipping local Overnight Rest (10 PM – 7 AM).
+ */
+export function addAwakeMs(anchorMs: number, targetAwakeMs: number): number {
+  if (!Number.isFinite(anchorMs) || !Number.isFinite(targetAwakeMs) || targetAwakeMs <= 0) {
+    return anchorMs;
+  }
+  const startDate = new Date(anchorMs);
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  let rem = targetAwakeMs;
+  for (let dayOffset = 0; dayOffset < 60; dayOffset++) {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const d = cursor.getDate();
+    const awakeStart = new Date(y, m, d, OVERNIGHT_REST_END_HOUR, 0, 0, 0).getTime();
+    const awakeEnd = new Date(y, m, d, OVERNIGHT_REST_START_HOUR, 0, 0, 0).getTime();
+    const segStart = Math.max(anchorMs, awakeStart);
+    if (segStart < awakeEnd) {
+      const avail = awakeEnd - segStart;
+      if (rem <= avail) {
+        return segStart + rem;
+      }
+      rem -= avail;
+    }
+    cursor.setDate(d + 1);
+  }
+  return anchorMs + targetAwakeMs;
+}
+
+function collectOvernightRestBoundaries(startMs: number, endMs: number): number[] {
+  const out: number[] = [];
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return out;
+  const startDate = new Date(startMs);
+  const endDate = new Date(endMs);
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const lastDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+  let safety = 0;
+  while (cursor.getTime() <= lastDay.getTime() && safety < 400) {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const d = cursor.getDate();
+    const wakeTs = new Date(y, m, d, OVERNIGHT_REST_END_HOUR, 0, 0, 0).getTime();
+    const restTs = new Date(y, m, d, OVERNIGHT_REST_START_HOUR, 0, 0, 0).getTime();
+    if (wakeTs > startMs + EPS_MS && wakeTs < endMs - EPS_MS) out.push(wakeTs);
+    if (restTs > startMs + EPS_MS && restTs < endMs - EPS_MS) out.push(restTs);
+    cursor.setDate(d + 1);
+    safety += 1;
+  }
+  return out;
+}
+
 export type TreatAppetiteState = 'satisfied' | 'hungry' | 'craving';
 
 export interface TreatAppetiteThresholds {
@@ -62,6 +154,8 @@ export interface OfflineTimelineInput {
   freshDuckUntil: number;
   getCozyFloorAt: (tsMs: number) => number;
   treatCare?: OfflineTreatCareConfig;
+  /** Pause mood decay & hunger progression during local 10:00 PM – 7:00 AM Overnight Rest (defaults to true). */
+  pauseOvernightRest?: boolean;
 }
 
 export interface OfflineTimelineSlice {
@@ -70,6 +164,7 @@ export interface OfflineTimelineSlice {
   durationSec: number;
   midMs: number;
   weatherId: WeatherId;
+  overnightRest: boolean;
   cupActive: boolean;
   feastActive: boolean;
   baconActive: boolean;
@@ -190,6 +285,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     ? Math.max(initialLastTreatAtMs, maxActiveTreatUntil)
     : initialLastTreatAtMs;
 
+  const pauseOvernightRest = input.pauseOvernightRest !== false;
   const rawBoundaries: number[] = [startMs, endMs];
 
   // Hourly boundaries capture every deterministic weather transition
@@ -199,6 +295,13 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
       rawBoundaries.push(hourCursor);
     }
     hourCursor += 3_600_000;
+  }
+
+  // Exact local 10:00 PM / 7:00 AM Overnight Rest boundaries (handles all timezones & DST)
+  if (pauseOvernightRest) {
+    for (const restTs of collectOvernightRestBoundaries(startMs, endMs)) {
+      rawBoundaries.push(restTs);
+    }
   }
 
   // Treat expiration, Happy Snaps expiration, Fresh Toy expiration & appetite transition boundaries
@@ -215,8 +318,8 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
   ];
   if (treatCare) {
     eventTsList.push(
-      appetiteAnchorMs + treatCare.satisfiedMs,
-      appetiteAnchorMs + treatCare.hungryMs
+      pauseOvernightRest ? addAwakeMs(appetiteAnchorMs, treatCare.satisfiedMs) : appetiteAnchorMs + treatCare.satisfiedMs,
+      pauseOvernightRest ? addAwakeMs(appetiteAnchorMs, treatCare.hungryMs) : appetiteAnchorMs + treatCare.hungryMs
     );
   }
   for (const ts of eventTsList) {
@@ -252,6 +355,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
 
     const segMid = (segStart + segEnd) * 0.5;
     const weatherId = getWeatherIdForHour(getHourBucket(segMid));
+    const overnightRest = pauseOvernightRest && isOvernightRestAt(segMid);
     const cupActive = segMid < cupUntil;
     const feastActive = segMid < feastUntil;
     const baconActive = segMid < baconUntil;
@@ -275,8 +379,11 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     const freshDuckActive = Number.isFinite(input.freshDuckUntil) && input.freshDuckUntil > segMid;
 
     const cozyFloor = Math.max(0, Math.min(input.moodCap, input.getCozyFloorAt(segMid)));
+    const unfedElapsedMs = pauseOvernightRest
+      ? computeAwakeElapsedMs(lastFedAtMs, segMid)
+      : Math.max(0, segMid - lastFedAtMs);
     const appetite: TreatAppetiteInfo = treatCare
-      ? getTreatAppetiteInfo(segMid - lastFedAtMs, activeTreatCount > 0, treatCare)
+      ? getTreatAppetiteInfo(unfedElapsedMs, activeTreatCount > 0, treatCare)
       : { state: 'satisfied', decayMult: 1, floorDrop: 0, msSinceTreat: 0 };
     const effectiveFloor = treatCare
       ? resolveEffectiveFloor(cozyFloor, input.moodCap, appetite.floorDrop, treatCare.minCravingFloor)
@@ -296,6 +403,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
         durationSec: (t1 - t0) / 1000,
         midMs: (t0 + t1) * 0.5,
         weatherId,
+        overnightRest,
         cupActive,
         feastActive,
         baconActive,
@@ -381,6 +489,9 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
           tCursor = tNext;
         }
       }
+    } else if (overnightRest) {
+      // Overnight Rest (10:00 PM – 7:00 AM local time): zero mood decay & zero hunger progression
+      pushSlice(segStart, segEnd, curMood, curMood);
     } else {
       // Mirrors away cooling: Ecstatic buffer (>90) cools at Ecstatic rate, then below 90 cools toward effectiveFloor
       const ecstaticCoolPerSec =

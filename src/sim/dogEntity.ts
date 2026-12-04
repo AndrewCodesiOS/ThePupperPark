@@ -962,7 +962,7 @@ export function createDogClass(deps: DogEntityDeps) {
       this.timer = SWIM_DURATION_MIN_SEC + Math.random() * (SWIM_DURATION_MAX_SEC - SWIM_DURATION_MIN_SEC);
       this.swimLapAngle = Math.random() * Math.PI * 2;
       this.swimLapDir = Math.random() < 0.5 ? 1 : -1;
-      if (!deps.getState().everSkatedOnIce) {
+      if (!(typeof document !== 'undefined' && document.hidden) && !deps.getState().everSkatedOnIce) {
         deps.getState().everSkatedOnIce = true;
         refreshGoalBadges();
       }
@@ -1459,7 +1459,12 @@ export function createDogClass(deps: DogEntityDeps) {
         deps.getState().everSwamInPond = true;
         refreshGoalBadges();
       }
-      if (onFrozenIceNow && (this.state === 'WALK' || this.state === 'SKATE') && !deps.getState().everSkatedOnIce) {
+      if (
+        !(typeof document !== 'undefined' && document.hidden) &&
+        onFrozenIceNow &&
+        (this.state === 'WALK' || this.state === 'SKATE') &&
+        !deps.getState().everSkatedOnIce
+      ) {
         deps.getState().everSkatedOnIce = true;
         refreshGoalBadges();
       }

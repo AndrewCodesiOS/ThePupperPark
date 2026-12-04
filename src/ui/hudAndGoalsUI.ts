@@ -15,7 +15,7 @@ import {
   getDailyGoalsForDate,
   getMsUntilLocalMidnight
 } from "../goals";
-import { TreatAppetiteInfo } from "../offlineSim";
+import { TreatAppetiteInfo, isOvernightRestAt } from "../offlineSim";
 import {
   BEAUTY_SCORE_CAP,
   CARE_SCORE_CAP,
@@ -199,9 +199,14 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
         ? deps.getState().weathersSeen.filter((w): w is WeatherId => VALID_WEATHER_IDS.has(w))
         : []
     );
+    const isDocumentVisible = typeof document === 'undefined' || !document.hidden;
     const currentWeatherNow = getCurrentWeather().id;
-    weathersSeenSet.add(currentWeatherNow);
-    const everCampfireInSnow = Boolean(deps.getState().everCampfireInSnow) || (currentWeatherNow === 'snow' && hasCampfire);
+    if (isDocumentVisible) {
+      weathersSeenSet.add(currentWeatherNow);
+    }
+    const everCampfireInSnow =
+      Boolean(deps.getState().everCampfireInSnow) ||
+      (isDocumentVisible && currentWeatherNow === 'snow' && hasCampfire);
     const auroraNightsCount = Array.isArray(deps.getState().auroraNightsVisited)
       ? deps.getState().auroraNightsVisited.length
       : (weathersSeenSet.has('aurora') ? 1 : 0);
@@ -766,6 +771,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     }
 
     const appetite = getLiveTreatAppetiteInfo(nowMs);
+    const overnightRestActive = isOvernightRestAt(nowMs);
     const effectiveFloorPct = Math.round(getEffectiveHappinessFloor(nowMs));
     const freeRemMs = getFreeTreatCooldownMs(nowMs);
 
@@ -780,14 +786,28 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
             : `Appetite: Well-Fed (${activeTreats} treat${activeTreats > 1 ? 's' : ''} active)`;
       } else if (appetite.state === 'craving') {
         popAppetiteEl.classList.add('is-craving');
-        popAppetiteEl.textContent = `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give a treat!`;
+        popAppetiteEl.textContent = overnightRestActive
+          ? 'Craving Treats (paused until 7 AM) • Give a treat!'
+          : `Craving Treats (2.25x decay, -${TREAT_CRAVING_FLOOR_DROP}% floor) • Give a treat!`;
       } else if (appetite.state === 'hungry') {
         popAppetiteEl.classList.add('is-hungry');
-        popAppetiteEl.textContent = `Getting Hungry (1.5x decay • fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
+        popAppetiteEl.textContent = overnightRestActive
+          ? 'Getting Hungry (paused until 7 AM)'
+          : `Getting Hungry (1.5x decay • fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
       } else {
         popAppetiteEl.classList.add('is-satisfied');
-        popAppetiteEl.textContent = `Appetite: Well-Fed (fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
+        popAppetiteEl.textContent = overnightRestActive
+          ? 'Appetite: Well-Fed (paused until 7 AM)'
+          : `Appetite: Well-Fed (fed ${formatTimeSinceTreatShort(appetite.msSinceTreat)})`;
       }
+    }
+
+    const popRestEl = document.getElementById('moodPopoverRest');
+    if (popRestEl) {
+      popRestEl.classList.toggle('is-active', overnightRestActive);
+      popRestEl.textContent = overnightRestActive
+        ? 'Overnight Rest active (10 PM – 7 AM) • Mood & hunger paused'
+        : 'Overnight Rest (10 PM – 7 AM) • No mood or hunger decay';
     }
 
     if (popFloorLabelEl) {

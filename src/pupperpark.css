@@ -753,6 +753,30 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   color: #ffb3b3;
 }
 
+.mood-rest-row {
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(162, 155, 254, 0.18);
+  background: rgba(162, 155, 254, 0.06);
+  color: #c7d2fe;
+}
+
+.mood-rest-row.is-active {
+  border-color: rgba(162, 155, 254, 0.44);
+  background: rgba(108, 92, 231, 0.22);
+  color: #e9e7ff;
+  font-weight: 700;
+}
+
+.offline-mood-note-rest {
+  border-color: rgba(162, 155, 254, 0.36);
+  background: rgba(108, 92, 231, 0.16);
+  color: #e6e4ff;
+}
+
 .park-arrival-banner {
   position: fixed;
   left: 50%;

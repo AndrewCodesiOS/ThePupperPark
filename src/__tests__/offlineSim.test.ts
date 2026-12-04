@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildOfflineTimelineSlices, type OfflineTimelineInput } from '../offlineSim';
+import {
+  addAwakeMs,
+  buildOfflineTimelineSlices,
+  computeAwakeElapsedMs,
+  isOvernightRestAt,
+  type OfflineTimelineInput
+} from '../offlineSim';
 import { getHourBucket, getWeatherIdForHour } from '../weather';
 
 function makeBaseInput(overrides?: Partial<OfflineTimelineInput>): OfflineTimelineInput {
@@ -61,7 +67,8 @@ describe('Chronological Offline Timeline Simulator', () => {
         initialMood: 100,
         moodCap: 100,
         ecstaticUnlocked: true,
-        getCozyFloorAt: () => 40
+        getCozyFloorAt: () => 40,
+        pauseOvernightRest: false
       })
     );
 
@@ -329,6 +336,134 @@ describe('Chronological Offline Timeline Simulator', () => {
 
     expect(part2.endMood).toBeCloseTo(continuous.endMood, 4);
     expect(part2.endLastTreatAtMs).toBeCloseTo(continuous.endLastTreatAtMs, 1);
+  });
+
+  it('pauses both mood decay and hunger completely during Overnight Rest (10 PM – 7 AM) and resumes at 7 AM', () => {
+    const startMs = new Date(2026, 5, 15, 22, 0, 0, 0).getTime(); // 10:00 PM
+    const wakeMs = new Date(2026, 5, 16, 7, 0, 0, 0).getTime();   // 7:00 AM next day (9h sleep)
+    const morningMs = new Date(2026, 5, 16, 10, 0, 0, 0).getTime(); // 10:00 AM (3h awake after 7 AM)
+
+    expect(isOvernightRestAt(startMs)).toBe(true);
+    expect(isOvernightRestAt(new Date(2026, 5, 16, 6, 59, 0, 0).getTime())).toBe(true);
+    expect(isOvernightRestAt(wakeMs)).toBe(false);
+    expect(computeAwakeElapsedMs(startMs, wakeMs)).toBe(0);
+    expect(computeAwakeElapsedMs(startMs, morningMs)).toBe(3 * 3_600_000);
+    expect(addAwakeMs(startMs, 2 * 3_600_000)).toBe(new Date(2026, 5, 16, 9, 0, 0, 0).getTime());
+
+    const treatCare = {
+      lastTreatAtMs: startMs,
+      satisfiedMs: 2 * 3_600_000,
+      hungryMs: 6 * 3_600_000,
+      hungryDecayMult: 1.5,
+      cravingDecayMult: 2.25,
+      cravingFloorDrop: 15,
+      minCravingFloor: 20,
+      floorRecoveryPerSec: 0.2
+    };
+
+    // Pure overnight sleep (10 PM – 7 AM): zero mood drop, zero hunger progression
+    const sleepOnly = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs: wakeMs,
+        initialMood: 96,
+        moodCap: 100,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare
+      })
+    );
+    expect(sleepOnly.endMood).toBeCloseTo(96, 5);
+    expect(sleepOnly.slices.every(s => s.overnightRest)).toBe(true);
+    expect(sleepOnly.slices.every(s => s.appetiteState === 'satisfied')).toBe(true);
+
+    // Away from 10 PM until 10 AM: 0 decay until 7 AM, then Satisfied 7–9 AM and Hungry 9–10 AM
+    const sleepPlusMorning = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs,
+        endMs: morningMs,
+        initialMood: 96,
+        moodCap: 100,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare
+      })
+    );
+    const overnightSec = sleepPlusMorning.slices
+      .filter(s => s.overnightRest)
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    const awakeSatisfiedSec = sleepPlusMorning.slices
+      .filter(s => !s.overnightRest && s.appetiteState === 'satisfied')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    const awakeHungrySec = sleepPlusMorning.slices
+      .filter(s => !s.overnightRest && s.appetiteState === 'hungry')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+
+    expect(overnightSec).toBeCloseTo(9 * 3600, 1);
+    expect(awakeSatisfiedSec).toBeCloseTo(2 * 3600, 1);
+    expect(awakeHungrySec).toBeCloseTo(1 * 3600, 1);
+    expect(sleepPlusMorning.endMood).toBeLessThan(96);
+    expect(sleepPlusMorning.endMood).toBeGreaterThan(70);
+  });
+
+  it('preserves exact continuity when split across Overnight Rest and pre-bedtime unfed time', () => {
+    const fedAt = new Date(2026, 5, 15, 21, 0, 0, 0).getTime();   // Fed 9:00 PM (1h before rest)
+    const capMs = new Date(2026, 5, 16, 4, 0, 0, 0).getTime();    // Split mid-sleep at 4:00 AM
+    const endMs = new Date(2026, 5, 16, 10, 0, 0, 0).getTime();   // Return 10:00 AM (1h + 3h = 4h awake)
+    const treatCareBase = {
+      satisfiedMs: 2 * 3_600_000,
+      hungryMs: 6 * 3_600_000,
+      hungryDecayMult: 1.5,
+      cravingDecayMult: 2.25,
+      cravingFloorDrop: 15,
+      minCravingFloor: 20,
+      floorRecoveryPerSec: 0.2
+    };
+
+    const continuous = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs: fedAt,
+        endMs,
+        initialMood: 90,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: fedAt }
+      })
+    );
+
+    const part1 = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs: fedAt,
+        endMs: capMs,
+        initialMood: 90,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: fedAt }
+      })
+    );
+    const part2 = buildOfflineTimelineSlices(
+      makeBaseInput({
+        startMs: capMs,
+        endMs,
+        initialMood: part1.endMood,
+        ecstaticAwayFullHours: 1,
+        awayFullDecayHours: 9,
+        getCozyFloorAt: () => 50,
+        treatCare: { ...treatCareBase, lastTreatAtMs: part1.endLastTreatAtMs }
+      })
+    );
+
+    expect(part2.endMood).toBeCloseTo(continuous.endMood, 4);
+    // 9–10 PM (1h Satisfied) + 7–8 AM (1h Satisfied) = 2h Satisfied; 8–10 AM = 2h Hungry; 0 Craving
+    const awakeHungrySec = continuous.slices
+      .filter(s => !s.overnightRest && s.appetiteState === 'hungry')
+      .reduce((sum, s) => sum + s.durationSec, 0);
+    expect(awakeHungrySec).toBeCloseTo(2 * 3600, 1);
+    expect(continuous.slices.some(s => s.appetiteState === 'craving')).toBe(false);
   });
 });
 
