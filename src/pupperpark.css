@@ -2570,19 +2570,25 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
 .roster-subtabs {
-  flex: 1 1 210px;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 3px;
+  flex: 1 1 200px;
   min-width: 0;
   margin-bottom: 0;
 }
 
 .roster-subtabs .decor-subtab-btn {
-  padding: 8px 6px;
-  font-size: 0.78rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 6px;
+  font-size: clamp(0.7rem, 2.95vw, 0.78rem);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2592,6 +2598,22 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   flex: 0 0 auto;
   margin-left: auto;
   white-space: nowrap;
+}
+
+@media (max-width: 440px) {
+  .roster-top-bar {
+    gap: 5px;
+  }
+
+  .roster-subtabs .decor-subtab-btn {
+    padding: 7px 5px;
+    font-size: 0.71rem;
+  }
+
+  .roster-pack-report-btn {
+    padding: 4px 7px;
+    font-size: 0.69rem;
+  }
 }
 
 .dog-box-header-card {
