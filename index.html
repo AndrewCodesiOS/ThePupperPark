@@ -416,9 +416,9 @@
     <div id="weatherPopover" class="weather-popover" style="display: none;" role="region" aria-label="Park Weather Forecast">
       <div class="weather-popover-head">
         <strong id="weatherPopoverTitle"><span data-pp-icon="weatherSunny"></span> Sunny</strong>
-        <span id="weatherPopoverMod" class="weather-popover-mod">+12% Dig Speed</span>
+        <span id="weatherPopoverMod" class="weather-popover-mod">+12% Pack Pace</span>
       </div>
-      <p id="weatherPopoverDesc" class="weather-popover-desc">Warm sunbeams energize the pack to dig 12% faster.</p>
+      <p id="weatherPopoverDesc" class="weather-popover-desc">Warm sunbeams energize your pack with +12% Pack Pace.</p>
       <div id="weatherSkyStatus" class="weather-sky-status"><span data-pp-icon="skySunrise"></span> Sunrise | <span data-pp-icon="moonFull"></span> Full Moon</div>
       <div class="weather-popover-foot">
         <span id="weatherCountdown">Next change in --m</span>
@@ -471,7 +471,7 @@
       </button>
       <button type="button" id="weatherBadge" class="weather-chip-btn" aria-expanded="false" aria-controls="weatherPopover" title="Current park weather">
         <span id="weatherBadgeIcon" class="hud-chip-icon" data-pp-icon="weatherSunny" aria-hidden="true"></span>
-        <span id="weatherBadgeText">Sunny | +12% Speed</span>
+        <span id="weatherBadgeText">Sunny | +12% Pace</span>
       </button>
       <button type="button" id="parkScoreBadge" class="park-score-chip-btn tier-starter" aria-expanded="false" aria-controls="parkScorePopover" title="Weekly Park Score">
         <span id="parkScoreBadgeIcon" class="hud-chip-icon" data-pp-icon="trophy" aria-hidden="true"></span>
@@ -760,7 +760,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorFlowers" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Flower Patch</h3>
-                  <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +1 Cozy Floor. (Max 5)</p>
+                  <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +1% pup XP | +1 Cozy Floor. (Max 5)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorFlowers">0</span> | Placed: <span id="countDecorFlowers">0</span> / 5</div>
                 </div>
               </div>
@@ -781,7 +781,7 @@
                   <div class="shop-art-thumb" id="thumbDecorMushrooms" data-pp-shop-art="decorMushrooms" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Glowing Mushrooms</h3>
-                    <p>Fairy-ring shrooms in 6 glowing colors. Each placed cluster gives +1% Magic Bone chance | +1 Cozy Floor. (Max 5)</p>
+                    <p>Fairy-ring shrooms in 6 glowing colors. Each placed cluster gives +1% Magic Bone chance | +1% pup XP | +1 Cozy Floor. (Max 5)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorMushrooms">0</span> | Placed: <span id="countDecorMushrooms">0</span> / 5</div>
                   </div>
                 </div>
@@ -825,7 +825,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorHydrant" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Fire Hydrant</h3>
-                  <p>Classic neighborhood hydrant. Each placed hydrant gives +3% pack walk &amp; dig pace | +1 Cozy Floor. (Max 3)</p>
+                  <p>Classic neighborhood hydrant. Each placed hydrant gives +3% pack walk &amp; dig pace | +2% pup XP | +1 Cozy Floor. (Max 3)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorHydrant">0</span> | Placed: <span id="countDecorHydrant">0</span> / 3</div>
                 </div>
               </div>
@@ -893,7 +893,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorLamp" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Warm Lamp Post</h3>
-                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +3 Cozy Floor. (Max 4)</p>
+                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +3 Cozy Floor, plus +0.5% Magic &amp; +2% bone yield in Twilight &amp; Rain. (Max 4)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorLamp">0</span> | Placed: <span id="countDecorLamp">0</span> / 4</div>
                 </div>
               </div>
@@ -953,7 +953,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorFountain" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Water Fountain</h3>
-                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +5 Cozy Floor. (Max 2)</p>
+                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +5 Cozy Floor, plus +8% Sunny bone yield &amp; +10% Sunny Treasure odds. (Max 2)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorFountain">0</span> | Placed: <span id="countDecorFountain">0</span> / 2</div>
                 </div>
               </div>
@@ -973,7 +973,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorSlide" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Dog Slide</h3>
-                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +7 Cozy Floor. (Max 1)</p>
+                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +7 Cozy Floor, plus +12% Sunny pup XP &amp; +8% Sunny pace. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorSlide">0</span> | Placed: <span id="countDecorSlide">0</span> / 1</div>
                 </div>
               </div>
@@ -993,7 +993,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorGazebo" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Park Gazebo</h3>
-                  <p>Grand 4-tile cedar pavilion with carved railings, tiered wooden roof &amp; warm fairy lights. Gives +7% bone yield | +8 Cozy Floor. (Max 1)</p>
+                  <p>Grand 4-tile cedar pavilion with carved railings, tiered wooden roof &amp; warm fairy lights. Gives +7% bone yield | +8 Cozy Floor, plus +12% bone yield &amp; +12% pup XP in Twilight &amp; Rain. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorGazebo">0</span> | Placed: <span id="countDecorGazebo">0</span> / 1</div>
                 </div>
               </div>
@@ -1013,7 +1013,7 @@
                 <div class="shop-art-thumb" data-pp-shop-art="decorGoldenHydrant" aria-hidden="true"></div>
                 <div class="shop-info">
                   <h3>Golden Fire Hydrant</h3>
-                  <p>Prestige 24k gold park monument. Gives +10% bone payout | +5% pack pace | +2.5% Magic chance | +8 Cozy Floor. (Max 1)</p>
+                  <p>Prestige 24k gold park monument. Gives +10% bone payout | +6% pup XP | +5% pack pace | +2.5% Magic chance | +8 Cozy Floor. (Max 1)</p>
                   <div class="shop-owned">Owned: <span id="ownedDecorGoldenHydrant">0</span> | Placed: <span id="countDecorGoldenHydrant">0</span> / 1</div>
                 </div>
               </div>

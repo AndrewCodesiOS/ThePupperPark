@@ -330,6 +330,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const CAMPFIRE_AWAY_DECAY_REDUCTION = 0.12;
   const CAMPFIRE_SNOW_BONE_BONUS = 0.10;
   const CAMPFIRE_SNOW_XP_BONUS = 0.15;
+  const SLIDE_SUNNY_XP_BONUS = 0.12;
+  const SLIDE_SUNNY_PACE_BONUS = 0.08;
+  const FOUNTAIN_SUNNY_BONE_BONUS = 0.08;
+  const FOUNTAIN_SUNNY_TREASURE_BONUS = 0.10;
+  const LAMP_TWILIGHT_RAIN_MAGIC_BONUS = 0.005;
+  const LAMP_TWILIGHT_RAIN_BONE_BONUS = 0.02;
+  const GAZEBO_TWILIGHT_RAIN_BONE_BONUS = 0.12;
+  const GAZEBO_TWILIGHT_RAIN_XP_BONUS = 0.12;
   const MANUAL_TAP_COOLDOWN_MS = 250;
   const KONG_TAP_MAGIC_COOLDOWN_MS = 2000;
   const PACK_GROWTH_DUG_CAP = 250000;
@@ -430,7 +438,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorFlowers',
       buyBtnId: 'btnBuyDecorFlowers',
       placeBtnId: 'btnPlaceDecorFlowers',
-      xpBonus: 0,
+      xpBonus: 0.01,
       magicBonus: 0.01,
       payoutBonus: 0,
       paceBonus: 0,
@@ -446,7 +454,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorMushrooms',
       buyBtnId: 'btnBuyDecorMushrooms',
       placeBtnId: 'btnPlaceDecorMushrooms',
-      xpBonus: 0,
+      xpBonus: 0.01,
       magicBonus: 0.01,
       payoutBonus: 0,
       paceBonus: 0,
@@ -462,11 +470,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorHydrant',
       buyBtnId: 'btnBuyDecorHydrant',
       placeBtnId: 'btnPlaceDecorHydrant',
-      xpBonus: 0,
+      xpBonus: 0.02,
       magicBonus: 0,
       payoutBonus: 0,
       paceBonus: 0.03,
-      cozyFloor: 1.0
+      cozyFloor: 1
     },
     tree: {
       cost: 200,
@@ -607,7 +615,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       countId: 'countDecorGoldenHydrant',
       buyBtnId: 'btnBuyDecorGoldenHydrant',
       placeBtnId: 'btnPlaceDecorGoldenHydrant',
-      xpBonus: 0,
+      xpBonus: 0.06,
       magicBonus: 0.025,
       payoutBonus: 0.10,
       paceBonus: 0.05,
@@ -1239,6 +1247,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     fountainCount: number;
     campfireCount: number;
     windmillCount: number;
+    slideCount: number;
+    lampCount: number;
+    gazeboCount: number;
     xpMult: number;
     magicAdd: number;
     payoutMult: number;
@@ -1249,6 +1260,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     windyBoneAdd: number;
     snowBoneAdd: number;
     snowXpAdd: number;
+    sunnyXpAdd: number;
+    sunnyPaceAdd: number;
+    sunnyBoneAdd: number;
+    sunnyTreasureAdd: number;
+    twilightRainMagicAdd: number;
+    twilightRainBoneAdd: number;
+    twilightRainXpAdd: number;
   } {
     const placed = Array.isArray(state.placedDecorations) ? state.placedDecorations : [];
     const counts = createEmptyDecorInventory();
@@ -1277,14 +1295,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     const campfireCount = counts.campfire || 0;
     const windmillCount = counts.windmill || 0;
+    const fountainCount = counts.fountain || 0;
+    const slideCount = counts.slide || 0;
+    const lampCount = counts.lamp || 0;
+    const gazeboCount = counts.gazebo || 0;
 
     return {
       counts,
       treeCount: counts.tree,
       flowerCount: counts.flowers,
-      fountainCount: counts.fountain,
+      fountainCount,
       campfireCount,
       windmillCount,
+      slideCount,
+      lampCount,
+      gazeboCount,
       xpMult: 1 + xpBonus,
       magicAdd,
       payoutMult: 1 + payoutBonus,
@@ -1294,7 +1319,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       windyTreasureAdd: windmillCount * WINDMILL_WINDY_TREASURE_BONUS,
       windyBoneAdd: windmillCount * WINDMILL_WINDY_BONE_BONUS,
       snowBoneAdd: campfireCount * CAMPFIRE_SNOW_BONE_BONUS,
-      snowXpAdd: campfireCount * CAMPFIRE_SNOW_XP_BONUS
+      snowXpAdd: campfireCount * CAMPFIRE_SNOW_XP_BONUS,
+      sunnyXpAdd: slideCount * SLIDE_SUNNY_XP_BONUS,
+      sunnyPaceAdd: slideCount * SLIDE_SUNNY_PACE_BONUS,
+      sunnyBoneAdd: fountainCount * FOUNTAIN_SUNNY_BONE_BONUS,
+      sunnyTreasureAdd: fountainCount * FOUNTAIN_SUNNY_TREASURE_BONUS,
+      twilightRainMagicAdd: lampCount * LAMP_TWILIGHT_RAIN_MAGIC_BONUS,
+      twilightRainBoneAdd: lampCount * LAMP_TWILIGHT_RAIN_BONE_BONUS + gazeboCount * GAZEBO_TWILIGHT_RAIN_BONE_BONUS,
+      twilightRainXpAdd: gazeboCount * GAZEBO_TWILIGHT_RAIN_XP_BONUS
     };
   }
 
@@ -1584,9 +1616,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       id: 'sunny',
       name: 'Sunny',
       icon: 'weatherSunny',
-      shortMod: '+12% Speed',
-      modLabel: '+12% Dig Speed',
-      desc: 'Warm sunbeams energize your pack to walk and dig 12% faster.',
+      shortMod: '+12% Pace',
+      modLabel: '+12% Pack Pace',
+      desc: 'Warm sunbeams energize your pack with +12% Pack Pace.',
       digSpeedMult: 1.12,
       walkSpeedMult: 1,
       boneMult: 1,
@@ -1629,15 +1661,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       id: 'heavyRain',
       name: 'Heavy Rain',
       icon: 'weatherHeavyRain',
-      shortMod: '+35% XP, -15% Walk',
-      modLabel: '+35% Pup XP · -15% Walk Speed',
-      desc: 'Rolling thunderstorms slow pups’ walking pace by 15%, but boost all Pup XP by +35%.',
+      shortMod: '+25% Pup XP',
+      modLabel: '+25% Pup XP',
+      desc: 'Rolling thunderstorms energize the park and boost all Pup XP by +25%.',
       digSpeedMult: 1,
-      walkSpeedMult: 0.85,
+      walkSpeedMult: 1,
       boneMult: 1,
       treasureMult: 1,
       magicAdd: 0,
-      xpMult: 1.35,
+      xpMult: 1.25,
       shinyMult: 1
     },
     twilight: {
@@ -1741,6 +1773,53 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function getEffectiveWeatherConfig(weatherId: WeatherId): WeatherConfig {
     const base = WEATHER_TYPES[weatherId] || WEATHER_TYPES.sunny;
+    const formatPctShort = (v: number): string => {
+      const pct = Math.round(v * 1000) / 10;
+      return Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
+    };
+
+    if (base.id === 'sunny') {
+      const decorBonuses = getDecorBonuses();
+      if (decorBonuses.slideCount <= 0 && decorBonuses.fountainCount <= 0) return base;
+      const digSpeedMult = Math.round((base.digSpeedMult + decorBonuses.sunnyPaceAdd) * 100) / 100;
+      const xpMult = Math.round((base.xpMult + decorBonuses.sunnyXpAdd) * 100) / 100;
+      const boneMult = Math.round((base.boneMult + decorBonuses.sunnyBoneAdd) * 100) / 100;
+      const treasureMult = Math.round((base.treasureMult + decorBonuses.sunnyTreasureAdd) * 100) / 100;
+
+      const pacePct = Math.round((digSpeedMult - 1) * 100);
+      const xpPct = Math.round((xpMult - 1) * 100);
+      const bonePct = Math.round((boneMult - 1) * 100);
+      const treasurePct = Math.round((treasureMult - 1) * 100);
+
+      const sources: string[] = [];
+      if (decorBonuses.slideCount > 0) sources.push('Slide');
+      if (decorBonuses.fountainCount > 0) {
+        sources.push(decorBonuses.fountainCount === 1 ? 'Fountain' : `${decorBonuses.fountainCount} Fountains`);
+      }
+      const sourceLabel = sources.join(' & ');
+
+      const modParts: string[] = [`+${pacePct}% Pace`];
+      if (bonePct > 0) modParts.push(`+${bonePct}% Bones`);
+      if (xpPct > 0) modParts.push(`+${xpPct}% XP`);
+      if (treasurePct > 0) modParts.push(`+${treasurePct}% Treasure`);
+
+      const shortMod =
+        bonePct > 0
+          ? `+${pacePct}% Pace, +${bonePct}% Bones`
+          : `+${pacePct}% Pace, +${xpPct}% XP`;
+
+      return {
+        ...base,
+        digSpeedMult,
+        xpMult,
+        boneMult,
+        treasureMult,
+        shortMod,
+        modLabel: `${modParts.join(' · ')} (${sourceLabel})`,
+        desc: `Warm sunbeams energize your ${sourceLabel} — boosting ${modParts.join(', ')}.`
+      };
+    }
+
     if (base.id === 'windy') {
       const decorBonuses = getDecorBonuses();
       if (decorBonuses.windmillCount <= 0) return base;
@@ -1758,6 +1837,57 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         desc: `Crisp gusts spin your ${millLabel} — uncovering +${treasurePct}% rare treasures and boosting Bone payouts by +${bonePct}%.`
       };
     }
+
+    if (base.id === 'rain' || base.id === 'heavyRain' || base.id === 'twilight' || base.id === 'aurora') {
+      const decorBonuses = getDecorBonuses();
+      if (decorBonuses.lampCount <= 0 && decorBonuses.gazeboCount <= 0) return base;
+      const magicAdd = Math.round((base.magicAdd + decorBonuses.twilightRainMagicAdd) * 10000) / 10000;
+      const boneMult = Math.round((base.boneMult + decorBonuses.twilightRainBoneAdd) * 100) / 100;
+      const xpMult = Math.round((base.xpMult + decorBonuses.twilightRainXpAdd) * 100) / 100;
+
+      const magicPctStr = formatPctShort(magicAdd);
+      const bonePct = Math.round((boneMult - 1) * 100);
+      const xpPct = Math.round((xpMult - 1) * 100);
+
+      const sources: string[] = [];
+      if (decorBonuses.lampCount > 0) {
+        sources.push(decorBonuses.lampCount === 1 ? 'Lamp' : `${decorBonuses.lampCount} Lamps`);
+      }
+      if (decorBonuses.gazeboCount > 0) sources.push('Gazebo');
+      const sourceLabel = sources.join(' & ');
+
+      const modParts: string[] = [];
+      if (base.shinyMult > 1) modParts.push(`${base.shinyMult}× Shiny`);
+      if (magicAdd > 0) modParts.push(`+${magicPctStr}% Magic`);
+      if (bonePct > 0) modParts.push(`+${bonePct}% Bones`);
+      if (xpPct > 0) modParts.push(`+${xpPct}% XP`);
+      if (base.walkSpeedMult < 1) modParts.push(`-${Math.round((1 - base.walkSpeedMult) * 100)}% Walk`);
+
+      const shortMod =
+        base.id === 'aurora'
+          ? `2× Shiny, +${bonePct}% Bones`
+          : base.id === 'rain'
+            ? `+${magicPctStr}% Magic, +${bonePct}% Bones`
+            : `+${xpPct}% XP, +${bonePct}% Bones`;
+
+      const weatherMood =
+        base.id === 'rain' || base.id === 'heavyRain'
+          ? 'in the rain'
+          : base.id === 'aurora'
+            ? 'under the aurora'
+            : 'in the twilight glow';
+
+      return {
+        ...base,
+        magicAdd,
+        boneMult,
+        xpMult,
+        shortMod,
+        modLabel: `${modParts.join(' · ')} (${sourceLabel})`,
+        desc: `Your cozy ${sourceLabel} shines ${weatherMood} — granting ${modParts.join(', ')}.`
+      };
+    }
+
     if (base.id === 'snow') {
       const decorBonuses = getDecorBonuses();
       if (decorBonuses.campfireCount <= 0) return base;
@@ -5982,7 +6112,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         campfireSnowBoneBonus: CAMPFIRE_SNOW_BONE_BONUS,
         campfireSnowXpBonus: CAMPFIRE_SNOW_XP_BONUS,
         windmillWindyTreasureBonus: WINDMILL_WINDY_TREASURE_BONUS,
-        windmillWindyBoneBonus: WINDMILL_WINDY_BONE_BONUS
+        windmillWindyBoneBonus: WINDMILL_WINDY_BONE_BONUS,
+        slideSunnyXpBonus: SLIDE_SUNNY_XP_BONUS,
+        slideSunnyPaceBonus: SLIDE_SUNNY_PACE_BONUS,
+        fountainSunnyBoneBonus: FOUNTAIN_SUNNY_BONE_BONUS,
+        fountainSunnyTreasureBonus: FOUNTAIN_SUNNY_TREASURE_BONUS,
+        lampTwilightRainMagicBonus: LAMP_TWILIGHT_RAIN_MAGIC_BONUS,
+        lampTwilightRainBoneBonus: LAMP_TWILIGHT_RAIN_BONE_BONUS,
+        gazeboTwilightRainBoneBonus: GAZEBO_TWILIGHT_RAIN_BONE_BONUS,
+        gazeboTwilightRainXpBonus: GAZEBO_TWILIGHT_RAIN_XP_BONUS
       }),
     getTotalOfflineRate,
     getPerkMultipliers,

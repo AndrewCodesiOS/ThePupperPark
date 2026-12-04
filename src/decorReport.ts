@@ -43,6 +43,14 @@ export interface DecorReportInput {
   campfireSnowXpBonus: number;
   windmillWindyTreasureBonus: number;
   windmillWindyBoneBonus: number;
+  slideSunnyXpBonus?: number;
+  slideSunnyPaceBonus?: number;
+  fountainSunnyBoneBonus?: number;
+  fountainSunnyTreasureBonus?: number;
+  lampTwilightRainMagicBonus?: number;
+  lampTwilightRainBoneBonus?: number;
+  gazeboTwilightRainBoneBonus?: number;
+  gazeboTwilightRainXpBonus?: number;
 }
 
 export interface DecorBonusContributor {
@@ -114,10 +122,10 @@ export const DECOR_DISPLAY_NAMES: Readonly<Record<DecorType, string>> = {
   hydrant: 'Fire Hydrant',
   tree: 'Park Tree',
   pineTree: 'Pine Tree',
-  lamp: 'Lamp Post',
+  lamp: 'Warm Lamp Post',
   campfire: 'Cozy Campfire',
   windmill: 'Park Windmill',
-  fountain: 'Park Fountain',
+  fountain: 'Water Fountain',
   slide: 'Dog Slide',
   gazebo: 'Park Gazebo',
   goldenHydrant: 'Golden Fire Hydrant',
@@ -198,6 +206,15 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
   const placedItems: DecorPlacedItemSummary[] = [];
   const unplacedItems: DecorPlacedItemSummary[] = [];
 
+  const slideSunnyXp = input.slideSunnyXpBonus ?? 0.12;
+  const slideSunnyPace = input.slideSunnyPaceBonus ?? 0.08;
+  const fountainSunnyBone = input.fountainSunnyBoneBonus ?? 0.08;
+  const fountainSunnyTreasure = input.fountainSunnyTreasureBonus ?? 0.10;
+  const lampTwRainMagic = input.lampTwilightRainMagicBonus ?? 0.005;
+  const lampTwRainBone = input.lampTwilightRainBoneBonus ?? 0.02;
+  const gazeboTwRainBone = input.gazeboTwilightRainBoneBonus ?? 0.12;
+  const gazeboTwRainXp = input.gazeboTwilightRainXpBonus ?? 0.12;
+
   for (const type of DECOR_REPORT_ORDER) {
     const cfg = input.decorConfig[type];
     if (!cfg) continue;
@@ -249,6 +266,11 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
         cozyContribs.push({ type, label, count: placed, totalValue: val });
         itemEffects.push(`+${formatFlatClean(val)} Cozy Floor`);
       }
+      if (type === 'lamp') {
+        itemEffects.push(
+          `Twilight & Rain: +${formatPctClean(placed * lampTwRainMagic)}% Magic & +${formatPctClean(placed * lampTwRainBone)}% Bones`
+        );
+      }
       if (type === 'campfire') {
         const rawDecay = round4(placed * input.campfireAwayDecayReduction);
         awayDecayContribs.push({ type, label, count: placed, totalValue: rawDecay });
@@ -262,9 +284,22 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
           `Windy: +${formatPctClean(placed * input.windmillWindyTreasureBonus)}% Treasure & +${formatPctClean(placed * input.windmillWindyBoneBonus)}% Bones`
         );
       }
+      if (type === 'fountain') {
+        itemEffects.push(
+          `Sunny: +${formatPctClean(placed * fountainSunnyBone)}% Bones & +${formatPctClean(placed * fountainSunnyTreasure)}% Treasure`
+        );
+      }
       if (type === 'slide') {
         itemEffects.push(
+          `Sunny: +${formatPctClean(placed * slideSunnyXp)}% XP & +${formatPctClean(placed * slideSunnyPace)}% Pace`
+        );
+        itemEffects.push(
           `Slide Rush (+${formatPctClean(SLIDE_RUSH_PACE_BONUS)}% Pace, +${formatPctClean(SLIDE_RUSH_BONE_BONUS)}% Bones)`
+        );
+      }
+      if (type === 'gazebo') {
+        itemEffects.push(
+          `Twilight & Rain: +${formatPctClean(placed * gazeboTwRainBone)}% Bones & +${formatPctClean(placed * gazeboTwRainXp)}% XP`
         );
       }
       if (type === 'doghouseManor') {
@@ -289,9 +324,12 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
       if (cfg.xpBonus > 0) perUnitParts.push(`+${formatPctClean(cfg.xpBonus)}% XP`);
       if (cfg.paceBonus > 0) perUnitParts.push(`+${formatPctClean(cfg.paceBonus)}% Pace`);
       if (cfg.cozyFloor > 0) perUnitParts.push(`+${formatFlatClean(cfg.cozyFloor)} Cozy Floor`);
+      if (type === 'lamp') perUnitParts.push('Twilight & Rain Magic & Bone Boost');
       if (type === 'campfire') perUnitParts.push('Away Decay & Snow Boost');
       if (type === 'windmill') perUnitParts.push('Windy Treasure & Bone Boost');
-      if (type === 'slide') perUnitParts.push('Slide Rush Play Boost');
+      if (type === 'fountain') perUnitParts.push('Sunny Bone & Treasure Boost');
+      if (type === 'slide') perUnitParts.push('Sunny XP/Pace & Slide Rush Boost');
+      if (type === 'gazebo') perUnitParts.push('Twilight & Rain Bone & XP Boost');
 
       unplacedItems.push({
         type,
@@ -416,6 +454,58 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
   }
 
   const specialEffects: DecorSpecialEffectRow[] = [];
+  const isSunny = input.weatherId === 'sunny';
+  const isTwilightOrRain =
+    input.weatherId === 'twilight' ||
+    input.weatherId === 'aurora' ||
+    input.weatherId === 'rain' ||
+    input.weatherId === 'heavyRain';
+
+  if (counts.fountain > 0) {
+    const bonePct = formatPctClean(counts.fountain * fountainSunnyBone);
+    const treasurePct = formatPctClean(counts.fountain * fountainSunnyTreasure);
+    specialEffects.push({
+      id: 'fountainSunny',
+      title: `${counts.fountain}× Water Fountain`,
+      triggerLabel: 'Sunny Weather',
+      effectLabel: `+${bonePct}% Bone Yield · +${treasurePct}% Treasure`,
+      isActive: isSunny
+    });
+  }
+
+  if (counts.slide > 0) {
+    specialEffects.push({
+      id: 'slideSunny',
+      title: '1× Dog Slide',
+      triggerLabel: 'Sunny Weather',
+      effectLabel: `+${formatPctClean(slideSunnyXp)}% Pup XP · +${formatPctClean(slideSunnyPace)}% Pack Pace`,
+      isActive: isSunny
+    });
+  }
+
+  if (counts.lamp > 0) {
+    const magicPct = formatPctClean(counts.lamp * lampTwRainMagic);
+    const bonePct = formatPctClean(counts.lamp * lampTwRainBone);
+    specialEffects.push({
+      id: 'lampTwilightRain',
+      title: `${counts.lamp}× Warm Lamp Post`,
+      triggerLabel: 'Twilight & Rain',
+      effectLabel: `+${magicPct}% Magic · +${bonePct}% Bone Yield`,
+      isActive: isTwilightOrRain,
+      note: 'Also active during Heavy Rain & Aurora nights.'
+    });
+  }
+
+  if (counts.gazebo > 0) {
+    specialEffects.push({
+      id: 'gazeboTwilightRain',
+      title: '1× Park Gazebo',
+      triggerLabel: 'Twilight & Rain',
+      effectLabel: `+${formatPctClean(gazeboTwRainBone)}% Bone Yield · +${formatPctClean(gazeboTwRainXp)}% Pup XP`,
+      isActive: isTwilightOrRain,
+      note: 'Also active during Heavy Rain & Aurora nights.'
+    });
+  }
 
   if (campfireCount > 0) {
     const isSnow = input.weatherId === 'snow';
