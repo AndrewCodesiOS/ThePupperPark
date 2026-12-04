@@ -1,4 +1,5 @@
 import { UiIconId } from '../uiIcons';
+import { getLunarDayPhase, LUNAR_PRIMARY_HALF_WINDOW } from '../weather';
 import { RgbTuple, SkyKeyframe, lerpNum, lerpRgb, rgbaStr } from './isoProjection';
 
 export const SKY_KEYFRAMES: SkyKeyframe[] = [
@@ -35,31 +36,10 @@ export function getMoonPhaseInfo(nowMs = Date.now()): {
   name: string;
   icon: UiIconId;
 } {
-  const SYNODIC_MONTH_DAYS = 29.53058867;
-  const SYNODIC_MONTH_MS = SYNODIC_MONTH_DAYS * 86400000;
-  const KNOWN_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
-
-  // Continuous lunar phase for smooth sky moon terminator & illumination
-  const raw = (nowMs - KNOWN_NEW_MOON_MS) / SYNODIC_MONTH_MS;
-  const phase = ((raw % 1) + 1) % 1;
-  const illumination = 0.5 * (1 - Math.cos(phase * Math.PI * 2));
-
-  // Anchor named phase to the local calendar day (local noon) so it never flips mid-day
-  const localDate = new Date(nowMs);
-  const localNoonMs = new Date(
-    localDate.getFullYear(),
-    localDate.getMonth(),
-    localDate.getDate(),
-    12,
-    0,
-    0,
-    0
-  ).getTime();
-  const dayRaw = (localNoonMs - KNOWN_NEW_MOON_MS) / SYNODIC_MONTH_MS;
-  const dayPhase = ((dayRaw % 1) + 1) % 1;
+  const { phase, illumination, dayPhase } = getLunarDayPhase(nowMs);
 
   // Primary phases (New, First Quarter, Full, Last Quarter) span the 1 calendar day containing the exact phase instant
-  const primaryHalfWindow = 0.5 / SYNODIC_MONTH_DAYS;
+  const primaryHalfWindow = LUNAR_PRIMARY_HALF_WINDOW;
 
   let name = 'New Moon';
   let icon: UiIconId = 'moonNew';
@@ -329,18 +309,32 @@ export function renderSkyBackdrop(params: SkyBackdropParams): SkyBackdropResult 
     const moonArc = Math.sin(nightProgress * Math.PI);
     const minMoonY = viewportW <= 660 ? 148 : 72;
     const moonY = Math.max(minMoonY, viewportH * (0.20 - moonArc * 0.07));
-    const moonR = Math.max(15, Math.min(24, Math.min(viewportW, viewportH) * 0.034));
+    const isFullMoon = moonInfo.name === 'Full Moon';
+    const moonR = Math.max(15, Math.min(24, Math.min(viewportW, viewportH) * 0.034)) * (isFullMoon ? 1.12 : 1);
 
-    // Ambient moonlight halo scaled by lunar illumination
-    const haloStrength = (0.14 + 0.18 * moonInfo.illumination) * moonVis;
-    const haloGrad = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 4.4);
-    haloGrad.addColorStop(0, `rgba(235, 240, 255, ${haloStrength.toFixed(3)})`);
-    haloGrad.addColorStop(0.5, `rgba(188, 198, 255, ${(haloStrength * 0.35).toFixed(3)})`);
+    // Ambient moonlight halo scaled by lunar illumination (enhanced luminous glow on Full Moon nights)
+    const haloRadius = moonR * (isFullMoon ? 5.6 : 4.4);
+    const haloStrength = ((isFullMoon ? 0.24 : 0.14) + (isFullMoon ? 0.22 : 0.18) * moonInfo.illumination) * moonVis;
+    const haloGrad = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, haloRadius);
+    haloGrad.addColorStop(0, `rgba(240, 245, 255, ${haloStrength.toFixed(3)})`);
+    haloGrad.addColorStop(0.45, `rgba(196, 214, 255, ${(haloStrength * (isFullMoon ? 0.48 : 0.35)).toFixed(3)})`);
     haloGrad.addColorStop(1, 'rgba(188, 198, 255, 0)');
     ctx.fillStyle = haloGrad;
     ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR * 4.4, 0, Math.PI * 2);
+    ctx.arc(moonX, moonY, haloRadius, 0, Math.PI * 2);
     ctx.fill();
+
+    if (isFullMoon) {
+      const pulse = 0.85 + 0.15 * Math.sin(now * 0.0014);
+      ctx.save();
+      ctx.globalAlpha = 0.16 * moonVis * pulse;
+      ctx.strokeStyle = '#dbeafe';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, moonR * 2.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Moon disc + accurate lunar phase terminator
     ctx.save();

@@ -19,6 +19,7 @@ export const MAX_PRESTIGE_BONUS_TOTAL =
   Math.round(MAX_PRESTIGE_LEVEL * PRESTIGE_MAX_BONUS_PER_RUN * 10_000) / 10_000; // 150
 export const PRESTIGE_SHINY_BOOST_CAP = 3.0; // Capped at 3x base Shiny odds
 
+export const STARTER_SHINY_ODDS = 1 / 325;
 export const BASE_SPAWN_SHINY_ODDS = 1 / 650;
 export const MANOR_SPAWN_SHINY_ODDS = 1 / 458;
 export const BASE_REROLL_SHINY_ODDS = 1 / 1300;
@@ -76,26 +77,30 @@ export function getPrestigeShinyBoost(prestigeBonusTotal: number): number {
   return Math.min(PRESTIGE_SHINY_BOOST_CAP, mult);
 }
 
-/** Effective recruit/spawn Shiny probability given Manor status, Prestige bonus, and weather multiplier. */
+/** Effective adopt/spawn Shiny probability given Manor status, Prestige bonus, weather multiplier, and Full Moon multiplier. */
 export function getEffectiveSpawnShinyOdds(
   hasManorPlaced: boolean,
   prestigeBonusTotal: number,
-  weatherShinyMult = 1
+  weatherShinyMult = 1,
+  fullMoonShinyMult = 1
 ): number {
   const base = hasManorPlaced ? MANOR_SPAWN_SHINY_ODDS : BASE_SPAWN_SHINY_ODDS;
   const safeWeatherMult = Number.isFinite(weatherShinyMult) && weatherShinyMult > 0 ? weatherShinyMult : 1;
-  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult);
+  const safeFullMoonMult = Number.isFinite(fullMoonShinyMult) && fullMoonShinyMult > 0 ? fullMoonShinyMult : 1;
+  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult * safeFullMoonMult);
 }
 
-/** Effective reroll Shiny probability given Manor status, Prestige bonus, and weather multiplier. */
+/** Effective reroll Shiny probability given Manor status, Prestige bonus, weather multiplier, and Full Moon multiplier. */
 export function getEffectiveRerollShinyOdds(
   hasManorPlaced: boolean,
   prestigeBonusTotal: number,
-  weatherShinyMult = 1
+  weatherShinyMult = 1,
+  fullMoonShinyMult = 1
 ): number {
   const base = hasManorPlaced ? MANOR_REROLL_SHINY_ODDS : BASE_REROLL_SHINY_ODDS;
   const safeWeatherMult = Number.isFinite(weatherShinyMult) && weatherShinyMult > 0 ? weatherShinyMult : 1;
-  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult);
+  const safeFullMoonMult = Number.isFinite(fullMoonShinyMult) && fullMoonShinyMult > 0 ? fullMoonShinyMult : 1;
+  return Math.min(0.5, base * getPrestigeShinyBoost(prestigeBonusTotal) * safeWeatherMult * safeFullMoonMult);
 }
 
 /**

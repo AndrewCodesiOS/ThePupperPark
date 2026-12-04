@@ -5,16 +5,25 @@ import {
   getMatchingWeatherAffinity
 } from '../breeds';
 import {
+  STARTER_SHINY_ODDS,
   getEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds
 } from '../economy';
+import { buildOfflineTimelineSlices } from '../offlineSim';
+import { getMoonPhaseInfo } from '../render/skyWeatherRenderer';
 import {
   AURORA_NIGHT_HOURS,
+  FULL_MOON_BONE_MULT,
+  FULL_MOON_MAGIC_ADD,
+  FULL_MOON_SHINY_MULT,
   computeInitialSnowCover,
   getAuroraDayOfWeekForWeek,
   getAuroraWindowForWeek,
+  getDaysUntilNextFullMoon,
+  getFullMoonBonuses,
   getWeatherIdForHour,
   isAuroraHourBucket,
+  isFullMoonDay,
   isSnowSeason,
   stepSnowCover
 } from '../weather';
@@ -271,5 +280,119 @@ describe('Rare weekly nighttime Aurora Borealis event', () => {
 
     // Extreme multiplier still respects the 50% safety cap
     expect(getEffectiveRerollShinyOdds(true, 2.0, 500)).toBe(0.5);
+  });
+});
+
+describe('All-day Full Moon event & Shiny odds stacking', () => {
+  it('stays consistent for the entire local calendar day (12:00 AM – 11:59 PM) and matches skyWeatherRenderer', () => {
+    // Scan a 35-day window to find a Full Moon day
+    const start = new Date(2026, 5, 1, 12, 0, 0, 0);
+    let fullMoonDate: Date | null = null;
+    for (let d = 0; d < 35; d++) {
+      const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d, 12, 0, 0, 0);
+      if (isFullMoonDay(candidate.getTime())) {
+        fullMoonDate = candidate;
+        break;
+      }
+    }
+    expect(fullMoonDate).not.toBeNull();
+    const fm = fullMoonDate!;
+
+    // Must be active from 00:00:00 to 23:59:59 local time and match getMoonPhaseInfo().name === 'Full Moon'
+    for (const [h, m, s] of [[0, 0, 0], [6, 30, 0], [12, 0, 0], [19, 45, 0], [23, 59, 59]]) {
+      const ts = new Date(fm.getFullYear(), fm.getMonth(), fm.getDate(), h, m, s, 0).getTime();
+      expect(isFullMoonDay(ts)).toBe(true);
+      expect(getMoonPhaseInfo(ts).name).toBe('Full Moon');
+      expect(getDaysUntilNextFullMoon(ts)).toBe(0);
+      expect(getFullMoonBonuses(ts)).toEqual({
+        active: true,
+        boneMult: FULL_MOON_BONE_MULT,
+        magicAdd: FULL_MOON_MAGIC_ADD,
+        shinyMult: FULL_MOON_SHINY_MULT
+      });
+    }
+
+    // Day immediately before must be 1 day away and inactive
+    const prevDay = new Date(fm.getFullYear(), fm.getMonth(), fm.getDate() - 1, 23, 59, 0, 0).getTime();
+    expect(isFullMoonDay(prevDay)).toBe(false);
+    expect(getDaysUntilNextFullMoon(prevDay)).toBe(1);
+    expect(getFullMoonBonuses(prevDay)).toEqual({
+      active: false,
+      boneMult: 1,
+      magicAdd: 0,
+      shinyMult: 1
+    });
+
+    // Day immediately after must be inactive and ~29-30 days away
+    const nextDay = new Date(fm.getFullYear(), fm.getMonth(), fm.getDate() + 1, 0, 1, 0, 0).getTime();
+    expect(isFullMoonDay(nextDay)).toBe(false);
+    const daysAfter = getDaysUntilNextFullMoon(nextDay);
+    expect(daysAfter).toBeGreaterThanOrEqual(28);
+    expect(daysAfter).toBeLessThanOrEqual(30);
+  });
+
+  it('stacks Full Moon 1.5x Shiny odds multiplicatively with Manor, Prestige (3x cap), and Aurora (2x)', () => {
+    // Starter odds: 1/325 per choice across 3 picks => ~1 in 108.67 chance of at least one shiny starter
+    expect(STARTER_SHINY_ODDS).toBeCloseTo(1 / 325, 10);
+    const atLeastOneStarterShiny = 1 - Math.pow(1 - STARTER_SHINY_ODDS, 3);
+    expect(1 / atLeastOneStarterShiny).toBeCloseTo(108.67, 1);
+
+    // Base Full Moon Adopt: (1/650) * 1.5 = 1 / 433.33
+    const baseFmAdopt = getEffectiveSpawnShinyOdds(false, 0, 1, FULL_MOON_SHINY_MULT);
+    expect(Math.round(1 / baseFmAdopt)).toBe(433);
+
+    // Manor + Full Moon Adopt: (1/458) * 1.5 = 1 / 305.33
+    const manorFmAdopt = getEffectiveSpawnShinyOdds(true, 0, 1, FULL_MOON_SHINY_MULT);
+    expect(Math.round(1 / manorFmAdopt)).toBe(305);
+
+    // Max Prestige (3x) + Manor + Full Moon + Aurora (2x) Adopt: (1/458) * 3 * 2 * 1.5 = 1 / 50.89 -> 1 in 51
+    const maxStackAdopt = getEffectiveSpawnShinyOdds(true, 2.0, 2, FULL_MOON_SHINY_MULT);
+    expect(Math.round(1 / maxStackAdopt)).toBe(51);
+
+    // Max Prestige (3x) + Manor + Full Moon + Aurora (2x) Reroll: (1/916) * 3 * 2 * 1.5 = 1 / 101.78 -> 1 in 102
+    const maxStackReroll = getEffectiveRerollShinyOdds(true, 2.0, 2, FULL_MOON_SHINY_MULT);
+    expect(Math.round(1 / maxStackReroll)).toBe(102);
+  });
+
+  it('splits offline timeline slices cleanly at local midnight when crossing into or out of a Full Moon day', () => {
+    // Find a Full Moon day
+    const start = new Date(2026, 5, 1, 12, 0, 0, 0);
+    let fm: Date | null = null;
+    for (let d = 0; d < 35; d++) {
+      const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d, 12, 0, 0, 0);
+      if (isFullMoonDay(candidate.getTime())) {
+        fm = candidate;
+        break;
+      }
+    }
+    expect(fm).not.toBeNull();
+    const midnightStart = new Date(fm!.getFullYear(), fm!.getMonth(), fm!.getDate(), 0, 0, 0, 0).getTime();
+    const beforeMs = midnightStart - 3 * 3_600_000; // 9:00 PM day before
+    const afterMs = midnightStart + 3 * 3_600_000;  // 3:00 AM Full Moon day
+
+    const result = buildOfflineTimelineSlices({
+      startMs: beforeMs,
+      endMs: afterMs,
+      initialMood: 60,
+      moodCap: 90,
+      ecstaticUnlocked: false,
+      moodDecayMult: 1,
+      ecstaticDecorDecayMult: 1,
+      ecstaticAwayFullHours: 1,
+      awayFullDecayHours: 9,
+      treatTricklePerSec: 0,
+      treatRemainingSec: { cup: 0, feast: 0, bacon: 0, kong: 0, xp: 0 },
+      freshBallUntil: 0,
+      freshFrisbeeUntil: 0,
+      freshDuckUntil: 0,
+      getCozyFloorAt: () => 30
+    });
+
+    const preSlices = result.slices.filter(s => s.endMs <= midnightStart + 1);
+    const postSlices = result.slices.filter(s => s.startMs >= midnightStart - 1);
+    expect(preSlices.length).toBeGreaterThan(0);
+    expect(postSlices.length).toBeGreaterThan(0);
+    expect(preSlices.every(s => s.fullMoonActive === false)).toBe(true);
+    expect(postSlices.every(s => s.fullMoonActive === true)).toBe(true);
   });
 });

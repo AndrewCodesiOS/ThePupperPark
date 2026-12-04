@@ -1,5 +1,6 @@
 import { BREED_BY_KEY, BREED_LIST, BreedTraitSpec } from '../breeds';
 import { DailyGoalsState } from '../goals';
+import { OnboardingState } from '../onboarding';
 import { ParkScoreTierId, WeeklyParkScoreState } from '../parkScore';
 import { UiIconId } from '../uiIcons';
 import { WeatherId } from '../weather';
@@ -596,6 +597,7 @@ export interface GameState {
   textScale: 1 | 1.15 | 1.3;
   hasSeenHint: boolean;
   hasSeenIntro: boolean;
+  onboarding: OnboardingState;
   parkName: string;
   starterBreed: string | null;
   starterWasShiny: boolean;

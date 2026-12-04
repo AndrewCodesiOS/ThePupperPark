@@ -346,6 +346,26 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   box-shadow: 0 0 14px rgba(0, 245, 212, 0.24), inset 0 0 10px rgba(162, 155, 254, 0.16);
 }
 
+.weather-chip-btn.is-full-moon {
+  box-shadow: 0 0 14px rgba(219, 234, 254, 0.34), inset 0 0 10px rgba(191, 219, 254, 0.18);
+  border-color: rgba(219, 234, 254, 0.78);
+}
+
+.weather-chip-btn.weather-aurora.is-full-moon {
+  border-color: rgba(126, 252, 224, 0.85);
+  box-shadow: 0 0 16px rgba(0, 245, 212, 0.30), 0 0 12px rgba(219, 234, 254, 0.28), inset 0 0 10px rgba(191, 219, 254, 0.18);
+}
+
+.weather-badge-moon-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  padding-left: 5px;
+  border-left: 1px solid rgba(219, 234, 254, 0.28);
+  color: #eff6ff;
+  filter: drop-shadow(0 0 5px rgba(219, 234, 254, 0.65));
+}
+
 .mood-chip-btn.mood-cozy {
   border-color: rgba(162, 155, 254, 0.5);
   color: #dcd6ff;
@@ -874,6 +894,70 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   font-weight: 600;
   color: #c7c3fc;
   font-variant-numeric: tabular-nums;
+}
+
+.weather-full-moon-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-full-moon-callout.is-active {
+  padding: 7px 9px;
+  background: linear-gradient(135deg, rgba(191, 219, 254, 0.16), rgba(162, 155, 254, 0.14));
+  border: 1px solid rgba(219, 234, 254, 0.34);
+  color: #eff6ff;
+}
+
+.weather-full-moon-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: #eff6ff;
+}
+
+.weather-full-moon-mods {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: #bae6fd;
+}
+
+.weather-full-moon-callout.is-countdown {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.dogs-shiny-boost-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 0.77rem;
+  line-height: 1.35;
+  color: #eff6ff;
+  background: linear-gradient(135deg, rgba(191, 219, 254, 0.14), rgba(129, 140, 248, 0.16));
+  border: 1px solid rgba(219, 234, 254, 0.34);
+  font-variant-numeric: tabular-nums;
+}
+
+.dogs-shiny-boost-banner.is-aurora {
+  background: linear-gradient(135deg, rgba(0, 245, 212, 0.14), rgba(162, 155, 254, 0.16));
+  border-color: rgba(126, 252, 224, 0.42);
+  color: #e6fffb;
+}
+
+.dogs-shiny-boost-banner strong {
+  color: #ffeaa7;
 }
 
 .weather-popover-foot {
@@ -4294,8 +4378,9 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
 .help-modal-window {
   width: 100%;
   max-width: 440px;
+  height: min(640px, 100%);
   max-height: 100%;
-  padding: 18px 20px;
+  padding: 16px 18px;
   border-radius: 22px;
   border: 1.5px solid rgba(162, 155, 254, 0.45);
   background: linear-gradient(180deg, var(--bg-elevated) 0%, var(--bg-deep) 100%);
@@ -4307,19 +4392,29 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
 }
 
 .help-modal-window > .reroll-modal-header,
+.help-modal-window > .help-subtabs,
 .help-modal-window > .action-btn {
   flex-shrink: 0;
+}
+
+.help-modal-window > .decor-subtab-panel.active {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  gap: 10px;
 }
 
 .help-list {
   display: grid;
   grid-template-columns: 1fr;
+  align-content: start;
   gap: 8px;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding-right: 4px;
 }
 
@@ -8295,6 +8390,534 @@ body.is-cutscene-active #onboardingHint {
     rgba(126, 252, 224, 0.65) 75%,
     transparent 100%
   );
+}
+
+/* ── Interactive Onboarding Spotlight & Coachmark ── */
+.onboarding-spotlight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 130;
+  pointer-events: none;
+  border: 2.5px solid #ffeaa7;
+  box-shadow:
+    0 0 0 2px rgba(27, 20, 51, 0.78),
+    0 0 22px rgba(255, 234, 167, 0.56),
+    inset 0 0 12px rgba(85, 239, 196, 0.24);
+  opacity: 0;
+  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.onboarding-spotlight.is-visible {
+  opacity: 1;
+  animation: onboardingSpotlightPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes onboardingSpotlightPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px rgba(27, 20, 51, 0.78),
+      0 0 18px rgba(255, 234, 167, 0.48),
+      inset 0 0 10px rgba(85, 239, 196, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(255, 234, 167, 0.34),
+      0 0 28px rgba(255, 234, 167, 0.78),
+      inset 0 0 14px rgba(85, 239, 196, 0.32);
+  }
+}
+
+.onboarding-canvas-spot {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 55;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.onboarding-canvas-spot.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.onboarding-canvas-ring {
+  width: 68px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2.5px solid #ffeaa7;
+  background: radial-gradient(circle, rgba(85, 239, 196, 0.22) 0%, rgba(255, 234, 167, 0.04) 70%);
+  box-shadow: 0 0 20px rgba(255, 234, 167, 0.42);
+  animation: onboardingCanvasRipple 1.6s ease-out infinite;
+}
+
+@keyframes onboardingCanvasRipple {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.onboarding-canvas-label {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #fff8e2;
+  background: rgba(20, 15, 40, 0.86);
+  border: 1px solid rgba(255, 234, 167, 0.42);
+  padding: 4px 10px;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* Anchored in open top sky between top-left currency pills & top-right quick icons so the park island stays unobstructed */
+.onboarding-coach {
+  position: fixed;
+  left: 50%;
+  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 2px);
+  bottom: auto;
+  z-index: 135;
+  width: min(410px, calc(100vw - 320px));
+  max-width: calc(100vw - 24px);
+  padding: 9px 13px 9px;
+  border-radius: 14px;
+  background: rgba(23, 18, 44, 0.94);
+  border: 1px solid rgba(255, 234, 167, 0.36);
+  box-shadow: 0 12px 30px rgba(6, 4, 18, 0.52);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f4f2ff;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-50%, -10px, 0);
+  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.onboarding-coach.is-top-dock {
+  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 2px);
+  bottom: auto;
+}
+
+.onboarding-coach.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.onboarding-coach.is-celebrating {
+  border-color: rgba(85, 239, 196, 0.65);
+  box-shadow: 0 12px 30px rgba(6, 4, 18, 0.52), 0 0 22px rgba(85, 239, 196, 0.26);
+}
+
+.onboarding-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.onboarding-coach-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.onboarding-coach.is-celebrating .onboarding-coach-kicker {
+  color: #55efc4;
+}
+
+.onboarding-coach-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.onboarding-coach-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.onboarding-coach-close:focus-visible {
+  outline: 2px solid #ffeaa7;
+  outline-offset: 2px;
+}
+
+.onboarding-coach-progress {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 3px;
+  flex: 1;
+  max-width: 175px;
+  margin: 0;
+}
+
+.onboarding-progress-seg {
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 0.2s ease;
+}
+
+.onboarding-progress-seg.is-done {
+  background: #55efc4;
+}
+
+.onboarding-progress-seg.is-skipped {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.onboarding-progress-seg.is-active {
+  background: #ffeaa7;
+}
+
+.onboarding-coach-title {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+.onboarding-coach-desc {
+  margin: 0 0 7px;
+  font-size: 0.76rem;
+  line-height: 1.36;
+  color: #d7d5eb;
+}
+
+.onboarding-coach-desc:empty {
+  display: none;
+}
+
+.onboarding-coach-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.onboarding-coach-action-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.onboarding-coach-action-text {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #9bf6de;
+  line-height: 1.25;
+}
+
+.onboarding-coach-action-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.onboarding-coach-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.onboarding-btn-primary,
+.onboarding-btn-skip {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.onboarding-btn-primary {
+  border: 1px solid rgba(85, 239, 196, 0.52);
+  background: linear-gradient(135deg, #00b894 0%, #55efc4 100%);
+  color: #11241f;
+}
+
+.onboarding-btn-skip {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d6d3eb;
+}
+
+.onboarding-btn-skip:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.onboarding-btn-primary:active,
+.onboarding-btn-skip:active {
+  transform: scale(0.97);
+}
+
+.onboarding-btn-primary:focus-visible,
+.onboarding-btn-skip:focus-visible {
+  outline: 2px solid #ffeaa7;
+  outline-offset: 2px;
+}
+
+body.is-cutscene-active #onboardingCoach,
+body.is-cutscene-active #onboardingSpotlight,
+body.is-cutscene-active #onboardingCanvasSpot {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ── Interactive Lessons inside Help / Guide Modal ── */
+.help-subtabs {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.help-subtabs .decor-subtab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: auto;
+  min-height: 38px;
+  padding: 7px 8px;
+  line-height: 1.22;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.help-lessons-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.help-lessons-progress {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffeaa7;
+  font-variant-numeric: tabular-nums;
+}
+
+.help-resume-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(85, 239, 196, 0.48);
+  background: rgba(85, 239, 196, 0.14);
+  color: #9bf6de;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.help-resume-btn:hover {
+  background: rgba(85, 239, 196, 0.24);
+}
+
+.help-lessons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 4px;
+  margin-bottom: 0;
+}
+
+.help-lessons-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.help-lessons-list::-webkit-scrollbar-thumb {
+  background: rgba(162, 155, 254, 0.35);
+  border-radius: 999px;
+}
+
+.help-lesson-section-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #a29bfe;
+  letter-spacing: 0.02em;
+  margin-top: 4px;
+}
+
+.help-lesson-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.help-lesson-row.is-current {
+  border-color: rgba(255, 234, 167, 0.45);
+  background: rgba(255, 234, 167, 0.08);
+}
+
+.help-lesson-row.is-completed {
+  border-color: rgba(85, 239, 196, 0.24);
+}
+
+.help-lesson-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.help-lesson-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.help-lesson-top strong {
+  font-size: 0.84rem;
+  color: #ffffff;
+}
+
+.help-lesson-status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #b8b5d4;
+}
+
+.help-lesson-status.is-completed {
+  color: #55efc4;
+}
+
+.help-lesson-desc {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.36;
+  color: #c8c5df;
+}
+
+.help-lesson-btn {
+  min-height: 36px;
+  min-width: 66px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 234, 167, 0.34);
+  background: rgba(255, 234, 167, 0.1);
+  color: #ffeaa7;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.help-lesson-btn:hover {
+  background: rgba(255, 234, 167, 0.2);
+}
+
+/* Portrait & narrow screens: tuck cleanly below top currency pills in open upper sky above the island */
+@media (max-width: 740px) {
+  .onboarding-coach {
+    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 94px);
+    width: min(372px, calc(100vw - 24px));
+    padding: 9px 12px;
+  }
+  .onboarding-coach.is-top-dock {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 4px);
+  }
+}
+
+/* Short landscape viewports (e.g. rotated phones): dock to top-right open sky beside the island when Menu is closed */
+@media (max-height: 500px) and (min-width: 640px) {
+  .onboarding-coach:not(.is-top-dock) {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right, 0px));
+    top: calc(max(12px, env(safe-area-inset-top, 0px)) + 48px);
+    width: min(296px, 34vw);
+    transform: translate3d(10px, 0, 0);
+  }
+  .onboarding-coach:not(.is-top-dock).is-visible {
+    transform: translate3d(0, 0, 0);
+  }
+  .onboarding-coach.is-top-dock {
+    left: 50%;
+    right: auto;
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 2px);
+    width: min(440px, calc(100vw - 260px));
+  }
+}
+
+@media (max-width: 520px) {
+  .onboarding-btn-primary,
+  .onboarding-btn-skip,
+  .help-lesson-btn {
+    min-height: 36px;
+  }
+  .onboarding-coach-close {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

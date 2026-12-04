@@ -906,7 +906,7 @@ export function buildPackSynergyReport(
   } else if (bonuses.packMagicAura >= 0.09) {
     archetype = 'Arcane Magic Farm';
   } else if (bonuses.packTreasureAura >= 0.90) {
-    archetype = 'Relic Hunters';
+    archetype = 'Treasure Hunters';
   } else if (bonuses.rottweilerCount >= 3 || bonuses.packXpAura + bonuses.packRottweilerXpAura >= 0.85) {
     archetype = 'XP Power Levelers';
   } else if (bonuses.packPaceAura >= 0.35 && bonuses.packDigSpeedAura >= 0.35) {

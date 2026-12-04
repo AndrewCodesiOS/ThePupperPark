@@ -13,6 +13,7 @@ import {
   normalizePrestigeLevel
 } from './economy';
 import { getSafeMaxActiveDogs } from './prestige';
+import { OnboardingState, sanitizeOnboardingState } from './onboarding';
 
 export interface ParsedSaveResult {
   ok: boolean;
@@ -127,6 +128,7 @@ export interface SanitizedCoreFields {
     maxCapSeconds: number;
     wasClockSkewed: boolean;
   };
+  onboarding: OnboardingState;
 }
 
 /**
@@ -181,6 +183,8 @@ export function sanitizeCoreSaveFields(
   const lastSaveTime = Number(raw.lastSaveTime);
   const offlineElapsed = computeOfflineElapsedSeconds(lastSaveTime, nowMs, hasManorPlaced);
 
+  const onboarding = sanitizeOnboardingState(raw.onboarding, raw);
+
   return {
     prestigeLevel,
     totalPrestiges,
@@ -194,6 +198,7 @@ export function sanitizeCoreSaveFields(
     lifetimeMagicBones,
     parkExpanded,
     effectiveMaxDogs,
-    offlineElapsed
+    offlineElapsed,
+    onboarding
   };
 }

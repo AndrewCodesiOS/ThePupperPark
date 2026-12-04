@@ -287,7 +287,7 @@ export const TREASURE_CATALOG: readonly TreasureDef[] = [
     name: 'The Infinite Toy Chest',
     setId: 'mythic',
     rarity: 'Mythic',
-    lore: 'A boundless storybook trunk overflowing with glittering relics from every park that ever was.',
+    lore: 'A boundless storybook trunk overflowing with glittering treasures from every park that ever was.',
     boneMultRanks: [1.45, 1.62, 1.8, 1.98, 2.15],
     scalingAdd: 0.14
   },
@@ -614,5 +614,5 @@ export function formatActiveTreasureSummary(bonuses: TreasureBonuses): string {
   if (bonuses.treasureOddsMult > 1.001) {
     parts.push(`+${formatWholePct(bonuses.treasureOddsMult - 1)} Treasure Odds`);
   }
-  return parts.length > 0 ? parts.join(' | ') : 'No relics discovered yet — keep digging!';
+  return parts.length > 0 ? parts.join(' | ') : 'No Treasures discovered yet — keep digging!';
 }

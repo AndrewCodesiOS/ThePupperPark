@@ -3,6 +3,7 @@ import { BREED_BY_KEY, BREED_ECONOMY_VERSION } from "../breeds";
 import { BASE_OFFLINE_MAGIC_FACTOR, normalizePrestigeLevel, scaleMagicReward } from "../economy";
 import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "../goals";
 import { buildOfflineTimelineSlices } from "../offlineSim";
+import { sanitizeOnboardingState } from "../onboarding";
 import { PackAuraContext, PackTraitBonuses } from "../packAuras";
 import {
   MAX_PARK_SCORE,
@@ -162,6 +163,7 @@ export interface SaveManagerDeps {
     speedMultOverride?: number;
     treasureMultBonus?: number;
     weatherOverride?: WeatherConfig;
+    fullMoonOverride?: boolean;
     moodOverride?: number;
     cozyFloorOverride?: number;
   }) => {
@@ -552,6 +554,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
           digPowerOverride: segDigPower,
           speedMultOverride: segSpeedMult,
           weatherOverride: segWeather,
+          fullMoonOverride: slice.fullMoonActive,
           moodOverride: slice.moodMid,
           cozyFloorOverride: slice.cozyFloor
         });
@@ -836,6 +839,10 @@ export function createSaveManager(deps: SaveManagerDeps) {
           deps.getState().hasSeenIntro = true;
         } else if (!deps.getState().hasSeenIntro && hasExistingProgress) {
           deps.getState().hasSeenIntro = true;
+        }
+        deps.getState().onboarding = sanitizeOnboardingState(parsed.onboarding, parsed);
+        if (deps.getState().onboarding.coreCompleted) {
+          deps.getState().hasSeenHint = true;
         }
         const rawParkName = typeof parsed.parkName === 'string' ? parsed.parkName.trim().slice(0, 24) : '';
         deps.getState().parkName = rawParkName || 'PupperPark';
@@ -2064,7 +2071,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
             <div class="offline-treasure-info">
               <div class="offline-treasure-kicker">Treasure Found While Away | Vault Mastered</div>
               <div class="offline-treasure-name">Treasure Jackpot: ${magicInlineHtml(`+${foundTreasure.magicBones.toLocaleString()}`)} Magic Bones</div>
-              <div class="offline-treasure-meta">All 16 relics are already at Rank V (MAX). See details in the Treasures tab.</div>
+              <div class="offline-treasure-meta">All 16 Treasures are already at Rank V (MAX). See details in the Treasures tab.</div>
             </div>
           `;
         } else {
@@ -2110,6 +2117,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
     if (!maybeShowWeeklyScoreModal()) {
       flushPendingArrivalBanner(220);
     }
+    updateUI();
   }
 
   document.getElementById('btnCloseOffline')?.addEventListener('click', () => {

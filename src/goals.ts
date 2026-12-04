@@ -143,7 +143,7 @@ export const ACHIEVEMENT_CATEGORIES: Array<{ id: AchievementFilter; label: strin
   { id: 'park', label: 'Park' },
   { id: 'weather', label: 'Weather' },
   { id: 'prestige', label: 'Prestige' },
-  { id: 'relics', label: 'Relics' }
+  { id: 'relics', label: 'Treasures' }
 ];
 
 const CORE_ACHIEVEMENTS: AchievementDef[] = [
@@ -419,7 +419,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'pawPack',
     title: 'First Full Pack',
-    desc: 'Recruit a full starter park of 6 active pups at once.',
+    desc: 'Adopt a full starter park of 6 active pups at once.',
     target: 6,
     rewardMagic: 35,
     getValue: s => (s.everFullPack ? 6 : Math.min(6, s.rosterCount))
@@ -529,7 +529,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'shinyPup',
     title: 'Sparkling Pup',
-    desc: 'Recruit your very first rare Shiny pup.',
+    desc: 'Adopt your very first rare Shiny pup.',
     target: 1,
     rewardMagic: 35,
     getValue: s => (s.hasRecruitedShiny ? 1 : 0)
@@ -539,7 +539,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'shinyPack',
     title: 'Glittering Pack',
-    desc: 'Discover 3 Shiny pups across recruiting or rerolls.',
+    desc: 'Discover 3 Shiny pups across adoptions or rerolls.',
     target: 3,
     rewardMagic: 80,
     getValue: s => Math.max(s.shinyCountNow, s.totalShiniesFound)
@@ -549,7 +549,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'shinyPack',
     title: 'Radiant Six',
-    desc: 'Discover 6 Shiny pups across recruiting or rerolls.',
+    desc: 'Discover 6 Shiny pups across adoptions or rerolls.',
     target: 6,
     rewardMagic: 140,
     getValue: s => Math.max(s.shinyCountNow, s.totalShiniesFound)
@@ -559,7 +559,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'starMedal',
     title: 'Field Companion',
-    desc: 'Recruit any breed from the Field tier.',
+    desc: 'Adopt any breed from the Field tier.',
     target: 1,
     rewardMagic: 15,
     getValue: s => (s.hasFieldBreed ? 1 : 0)
@@ -569,7 +569,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'ribbonMedal',
     title: 'Noble Hound',
-    desc: 'Recruit any breed from the Noble tier.',
+    desc: 'Adopt any breed from the Noble tier.',
     target: 1,
     rewardMagic: 30,
     getValue: s => (s.hasNobleBreed ? 1 : 0)
@@ -579,7 +579,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'legendShield',
     title: 'Legend in the Park',
-    desc: 'Recruit any breed from the Legends tier.',
+    desc: 'Adopt any breed from the Legends tier.',
     target: 1,
     rewardMagic: 55,
     getValue: s => (s.hasLegendBreed ? 1 : 0)
@@ -589,7 +589,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'komondor',
     title: 'Crown of Cords',
-    desc: 'Recruit the legendary Komondor to lead your park.',
+    desc: 'Adopt the legendary Komondor to lead your park.',
     target: 1,
     rewardMagic: 100,
     getValue: s => (s.hasKomondor ? 1 : 0)
@@ -599,7 +599,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'pawPack',
     title: 'Breed Enthusiast',
-    desc: 'Recruit 10 different dog breeds over your journey.',
+    desc: 'Adopt 10 different dog breeds over your journey.',
     target: 10,
     rewardMagic: 25,
     getValue: s => s.uniqueBreedsCount
@@ -609,7 +609,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'legendShield',
     title: 'Kennel Curator',
-    desc: 'Recruit 25 different dog breeds over your journey.',
+    desc: 'Adopt 25 different dog breeds over your journey.',
     target: 25,
     rewardMagic: 65,
     getValue: s => s.uniqueBreedsCount
@@ -619,7 +619,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'crown',
     title: 'Complete Encyclopedia',
-    desc: 'Recruit all 40 unique dog breeds in PupperPark.',
+    desc: 'Adopt all 40 unique dog breeds in PupperPark.',
     target: 40,
     rewardMagic: 150,
     getValue: s => s.uniqueBreedsCount
@@ -1443,14 +1443,14 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
   },
 
   // ════════════════════════════════════════════════════════════════
-  // ── Treasure Relics (12) ──
+  // ── Treasures (12) ──
   // ════════════════════════════════════════════════════════════════
   {
     id: 'ach_relic_1',
     category: 'relics',
     icon: 'relicUrn',
-    title: 'Relic Hunter',
-    desc: 'Uncover your first park Treasure relic.',
+    title: 'Treasure Hunter',
+    desc: 'Uncover your first park Treasure.',
     target: 1,
     rewardMagic: 15,
     getValue: s => s.uniqueRelicsCount
@@ -1460,7 +1460,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'relics',
     icon: 'relicUrn',
     title: 'Treasure Seeker',
-    desc: 'Discover 5 unique Treasure relics.',
+    desc: 'Discover 5 unique Treasures.',
     target: 5,
     rewardMagic: 30,
     getValue: s => s.uniqueRelicsCount
@@ -1470,7 +1470,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'relics',
     icon: 'relicGem',
     title: 'Curator',
-    desc: 'Discover 10 unique Treasure relics.',
+    desc: 'Discover 10 unique Treasures.',
     target: 10,
     rewardMagic: 50,
     getValue: s => s.uniqueRelicsCount
@@ -1480,7 +1480,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'relics',
     icon: 'relicGem',
     title: 'Complete Museum',
-    desc: 'Discover all 16 unique Treasure relics.',
+    desc: 'Discover all 16 unique Treasures.',
     target: 16,
     rewardMagic: 100,
     getValue: s => s.uniqueRelicsCount
@@ -1519,8 +1519,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     id: 'ach_relic_ranks_10',
     category: 'relics',
     icon: 'relicFlame',
-    title: 'Rising Relics',
-    desc: 'Earn 10 total Treasure relic ranks.',
+    title: 'Rising Treasures',
+    desc: 'Earn 10 total Treasure ranks.',
     target: 10,
     rewardMagic: 25,
     getValue: s => s.totalRelicRanks
@@ -1530,7 +1530,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'relics',
     icon: 'relicFlame',
     title: 'Gleaming Vault',
-    desc: 'Earn 40 total Treasure relic ranks.',
+    desc: 'Earn 40 total Treasure ranks.',
     target: 40,
     rewardMagic: 75,
     getValue: s => s.totalRelicRanks
@@ -1539,8 +1539,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     id: 'ach_relic_ranks_80',
     category: 'relics',
     icon: 'crown',
-    title: 'Relic Sovereign',
-    desc: 'Max out all 16 Treasure relics (80 total ranks).',
+    title: 'Treasure Sovereign',
+    desc: 'Max out all 16 Treasures (80 total ranks).',
     target: 80,
     rewardMagic: 250,
     getValue: s => s.totalRelicRanks
@@ -1549,8 +1549,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     id: 'ach_relic_max_rank',
     category: 'relics',
     icon: 'relicFlame',
-    title: 'Relic Perfection',
-    desc: 'Upgrade any Treasure relic to Rank V (MAX).',
+    title: 'Treasure Perfection',
+    desc: 'Upgrade any Treasure to Rank V (MAX).',
     target: 1,
     rewardMagic: 65,
     getValue: s => (s.hasMaxRankRelic ? 1 : 0)
@@ -1560,7 +1560,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'relics',
     icon: 'diamondBowl',
     title: 'Diamond Bowl',
-    desc: 'Uncover the Legendary Diamond Bowl relic.',
+    desc: 'Uncover the Legendary Diamond Bowl Treasure.',
     target: 1,
     rewardMagic: 100,
     getValue: s => (s.hasDiamondBowl ? 1 : 0)

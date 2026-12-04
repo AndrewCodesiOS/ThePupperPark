@@ -11,7 +11,7 @@
  * parity suites share a single deterministic source of truth.
  */
 
-import { getHourBucket, getWeatherIdForHour, type WeatherId } from './weather';
+import { getHourBucket, getWeatherIdForHour, isFullMoonDay, type WeatherId } from './weather';
 
 export const OVERNIGHT_REST_START_HOUR = 22; // 10:00 PM local time
 export const OVERNIGHT_REST_END_HOUR = 7;    // 7:00 AM local time
@@ -105,6 +105,25 @@ function collectOvernightRestBoundaries(startMs: number, endMs: number): number[
   return out;
 }
 
+function collectLocalMidnightBoundaries(startMs: number, endMs: number): number[] {
+  const out: number[] = [];
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return out;
+  const startDate = new Date(startMs);
+  const endDate = new Date(endMs);
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + 1, 0, 0, 0, 0);
+  const lastDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 0, 0, 0, 0);
+  let safety = 0;
+  while (cursor.getTime() <= lastDay.getTime() && safety < 400) {
+    const midnightTs = cursor.getTime();
+    if (midnightTs > startMs + EPS_MS && midnightTs < endMs - EPS_MS) {
+      out.push(midnightTs);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+    safety += 1;
+  }
+  return out;
+}
+
 export type TreatAppetiteState = 'satisfied' | 'hungry' | 'craving';
 
 export interface TreatAppetiteThresholds {
@@ -164,6 +183,7 @@ export interface OfflineTimelineSlice {
   durationSec: number;
   midMs: number;
   weatherId: WeatherId;
+  fullMoonActive: boolean;
   overnightRest: boolean;
   cupActive: boolean;
   feastActive: boolean;
@@ -297,6 +317,11 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
     hourCursor += 3_600_000;
   }
 
+  // Exact local midnight boundaries capture all-day Full Moon transitions cleanly in every timezone
+  for (const midnightTs of collectLocalMidnightBoundaries(startMs, endMs)) {
+    rawBoundaries.push(midnightTs);
+  }
+
   // Exact local 10:00 PM / 7:00 AM Overnight Rest boundaries (handles all timezones & DST)
   if (pauseOvernightRest) {
     for (const restTs of collectOvernightRestBoundaries(startMs, endMs)) {
@@ -355,6 +380,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
 
     const segMid = (segStart + segEnd) * 0.5;
     const weatherId = getWeatherIdForHour(getHourBucket(segMid));
+    const fullMoonActive = isFullMoonDay(segMid);
     const overnightRest = pauseOvernightRest && isOvernightRestAt(segMid);
     const cupActive = segMid < cupUntil;
     const feastActive = segMid < feastUntil;
@@ -403,6 +429,7 @@ export function buildOfflineTimelineSlices(input: OfflineTimelineInput): Offline
         durationSec: (t1 - t0) / 1000,
         midMs: (t0 + t1) * 0.5,
         weatherId,
+        fullMoonActive,
         overnightRest,
         cupActive,
         feastActive,

@@ -112,6 +112,7 @@ export interface TreasuresAndPrestigeUIDeps {
   updateUI: () => void;
   saveGame: () => void;
   saveGameAt: (timestampMs?: number) => void;
+  onOnboardingEvent?: (event: 'open_prestige_modal') => void;
 }
 
 export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
@@ -263,6 +264,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     renderPrestigeModal();
     const modal = document.getElementById('prestigeModal');
     if (modal) modal.style.display = 'flex';
+    deps.onOnboardingEvent?.('open_prestige_modal');
   }
 
   function executeParkPrestige(): void {
@@ -427,7 +429,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
             `;
           })
           .join('')
-      : '<div class="pack-aura-empty">No Pack Auras active yet — recruit pups with Pack Aura traits to build team synergies!</div>';
+      : '<div class="pack-aura-empty">No Pack Auras active yet — adopt pups with Pack Aura traits to build team synergies!</div>';
 
     const condCardsHtml = report.conditionals.length > 0
       ? `
@@ -776,7 +778,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
 
     if (options.length === 0) {
       if (subtitleEl) {
-        subtitleEl.textContent = 'Every relic in your gallery has reached Rank V (MAX)!';
+        subtitleEl.textContent = 'Every Treasure in your gallery has reached Rank V (MAX)!';
       }
       const jackpotCard = document.createElement('div');
       const scaledJackpotMagic = scaleMagicReward(MAXED_TREASURE_JACKPOT_MAGIC, getCurrentPrestigeBonus());
@@ -809,8 +811,8 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
 
     if (subtitleEl) {
       subtitleEl.textContent = options.length === 1
-        ? 'Your pack uncovered the final relic needed to finish your collection!'
-        : `Your pack uncovered a buried chest! Choose 1 of ${options.length} relics to claim:`;
+        ? 'Your pack uncovered the final Treasure needed to finish your collection!'
+        : `Your pack uncovered a buried chest! Choose 1 of ${options.length} Treasures to claim:`;
     }
 
     options.forEach(relic => {
@@ -949,7 +951,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     const counts = getTreasureCounts(deps.getState().perks);
     const rank = getRelicRank(counts, relic.id);
     if (rank <= 0) {
-      showTreasureLockedHint('Undiscovered relic — unearthed by digging across the park.');
+      showTreasureLockedHint('Undiscovered Treasure — unearthed by digging across the park.');
       return;
     }
 
@@ -1153,7 +1155,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
         tile.className = isDiscovered
           ? `treasure-tile ${rarityMeta.cssClass}${isMaxed ? ' is-maxed' : ''}`
           : 'treasure-tile is-locked';
-        tile.setAttribute('aria-label', isDiscovered ? `Inspect ${relic.name}, Rank ${getRankRoman(rank)}` : `Undiscovered ${relic.rarity} relic`);
+        tile.setAttribute('aria-label', isDiscovered ? `Inspect ${relic.name}, Rank ${getRankRoman(rank)}` : `Undiscovered ${relic.rarity} Treasure`);
 
         const thumbWrap = document.createElement('div');
         thumbWrap.className = 'treasure-tile-thumb-wrap';
@@ -1198,7 +1200,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
           if (isDiscovered) {
             openTreasureInspector(relic.id);
           } else {
-            showTreasureLockedHint(`Undiscovered ${relic.rarity} relic in ${setDef.name} — found by digging!`);
+            showTreasureLockedHint(`Undiscovered ${relic.rarity} Treasure in ${setDef.name} — found by digging!`);
           }
         });
 

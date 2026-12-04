@@ -56,7 +56,7 @@ import {
   normalizeBreedKey
 } from '../state/gameState';
 import { TreasureBonuses } from '../treasures';
-import { WeatherId } from '../weather';
+import { FULL_MOON_MAGIC_ADD, WeatherId, isFullMoonDay } from '../weather';
 import { ParkNavigation } from './parkNavigation';
 import {
   BarkPopupItem,
@@ -173,6 +173,7 @@ export interface DogEntityDeps {
   triggerPerkDraft: () => void;
   refreshGoalBadges: () => void;
   requestSave: () => void;
+  onOnboardingEvent?: (event: 'pet_dog' | 'dog_auto_dig') => void;
   updateUI: () => void;
 }
 
@@ -1191,6 +1192,7 @@ export function createDogClass(deps: DogEntityDeps) {
         deps.getState().totalPetsCount = (Number(deps.getState().totalPetsCount) || 0) + 1;
         recordDailyProgress('pets', 1);
         recordWeeklyParkCare('pet');
+        deps.onOnboardingEvent?.('pet_dog');
         if (entry && entry.level < MAX_DOG_LEVEL) {
           const stats = getEffectiveBreedStats(entry, this.breed);
           const packPetXpMult = 1 + getPackTraitBonuses().packPetXpAura;
@@ -2067,12 +2069,14 @@ export function createDogClass(deps: DogEntityDeps) {
           const { magicBonus, treasureOddsMult } = getPerkMultipliers();
           const decorMagic = getDecorBonuses().magicAdd;
           const moodMagic = getPackHappinessInfo().magicAdd;
+          const fullMoonMagic = isFullMoonDay() ? FULL_MOON_MAGIC_ADD : 0;
           const magicChanceTotal = Math.min(
             MAX_MAGIC_CHANCE,
             deps.getState().magicChance +
               magicBonus +
               decorMagic +
               weather.magicAdd +
+              fullMoonMagic +
               moodMagic +
               packTraits.packMagicAura +
               (weatherMatch?.magicAdd || 0) +
@@ -2736,6 +2740,7 @@ export function createDogClass(deps: DogEntityDeps) {
         deps.getState().totalSnowDigs = (Number(deps.getState().totalSnowDigs) || 0) + 1;
       }
       recordDailyProgress('digs', 1);
+      deps.onOnboardingEvent?.('dog_auto_dig');
       if (entry) {
         entry.digsCompleted = (entry.digsCompleted || 0) + 1;
         if (!this.isMagicDig) {

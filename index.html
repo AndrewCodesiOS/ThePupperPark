@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="PupperPark" />
   <meta name="theme-color" content="#0d0b1a" />
   <title>PupperPark</title>
-  <meta name="description" content="An isometric idle dog park game where you recruit pups, dig for bones and magic treats, discover rare treasures, and decorate your park." />
+  <meta name="description" content="An isometric idle dog park game where you adopt pups, dig for bones and magic treats, discover rare treasures, and decorate your park." />
   <meta property="og:title" content="PupperPark" />
-  <meta property="og:description" content="An isometric idle dog park game where you recruit pups, dig for bones and magic treats, discover rare treasures, and decorate your park." />
+  <meta property="og:description" content="An isometric idle dog park game where you adopt pups, dig for bones and magic treats, discover rare treasures, and decorate your park." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="manifest" href="./manifest.json" />
@@ -341,6 +341,39 @@
     Tap grass to dig | Tap pups to pet | Swipe to spin | Pinch to zoom
   </div>
 
+  <!-- Interactive Onboarding Spotlight & Floating Coachmark -->
+  <div id="onboardingSpotlight" class="onboarding-spotlight" aria-hidden="true"></div>
+  <div id="onboardingCanvasSpot" class="onboarding-canvas-spot" aria-hidden="true">
+    <span class="onboarding-canvas-ring"></span>
+    <span class="onboarding-canvas-label">Tap Grass</span>
+  </div>
+  <aside
+    id="onboardingCoach"
+    class="onboarding-coach"
+    role="region"
+    aria-label="Park Guide Lesson"
+    aria-live="polite"
+    aria-hidden="true"
+  >
+    <div class="onboarding-coach-head">
+      <span id="onboardingCoachKicker" class="onboarding-coach-kicker">Lesson 1 of 9</span>
+      <div id="onboardingCoachProgress" class="onboarding-coach-progress" aria-hidden="true"></div>
+      <button type="button" id="btnOnboardingPause" class="onboarding-coach-close" aria-label="Pause guide" title="Pause guide (resume anytime in ?)">✕</button>
+    </div>
+    <h3 id="onboardingCoachTitle" class="onboarding-coach-title">Dig for Bones</h3>
+    <p id="onboardingCoachDesc" class="onboarding-coach-desc"></p>
+    <div class="onboarding-coach-foot">
+      <div class="onboarding-coach-action-row">
+        <span id="onboardingCoachActionText" class="onboarding-coach-action-text"></span>
+        <span id="onboardingCoachActionCount" class="onboarding-coach-action-count" style="display: none;">0 / 3</span>
+      </div>
+      <div class="onboarding-coach-buttons">
+        <button type="button" id="btnOnboardingAck" class="onboarding-btn-primary" style="display: none;">Got It</button>
+        <button type="button" id="btnOnboardingSkip" class="onboarding-btn-skip">Skip</button>
+      </div>
+    </div>
+  </aside>
+
   <!-- Placement Helper Banner -->
   <div id="placementBanner" class="placement-banner" style="display: none;">
     <div class="placement-banner-main">
@@ -420,6 +453,7 @@
       </div>
       <p id="weatherPopoverDesc" class="weather-popover-desc">Warm sunbeams energize your pack with +12% Pack Pace.</p>
       <div id="weatherSkyStatus" class="weather-sky-status"><span data-pp-icon="skySunrise"></span> Sunrise | <span data-pp-icon="moonFull"></span> Full Moon</div>
+      <div id="weatherFullMoonCallout" class="weather-full-moon-callout is-countdown"></div>
       <div class="weather-popover-foot">
         <span id="weatherCountdown">Next change in --m</span>
         <span id="weatherNextPreview">Next: <span data-pp-icon="weatherWindy"></span> Windy</span>
@@ -473,6 +507,7 @@
       <button type="button" id="weatherBadge" class="weather-chip-btn" aria-expanded="false" aria-controls="weatherPopover" title="Current park weather">
         <span id="weatherBadgeIcon" class="hud-chip-icon" data-pp-icon="weatherSunny" aria-hidden="true"></span>
         <span id="weatherBadgeText">Sunny | +12% Pace</span>
+        <span id="weatherBadgeMoonIcon" class="weather-badge-moon-icon" style="display: none;" aria-hidden="true"></span>
       </button>
       <button type="button" id="parkScoreBadge" class="park-score-chip-btn tier-starter" aria-expanded="false" aria-controls="parkScorePopover" title="Weekly Park Score">
         <span id="parkScoreBadgeIcon" class="hud-chip-icon" data-pp-icon="trophy" aria-hidden="true"></span>
@@ -605,6 +640,7 @@
             <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-dog-tier="athletic">Noble (10)</button>
             <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-dog-tier="giant">Legends (10)</button>
           </div>
+          <div id="dogsShinyBoostBanner" class="dogs-shiny-boost-banner" style="display: none;" role="status"></div>
           <div id="dogsShopList" class="dogs-shop-list"></div>
         </div>
 
@@ -726,12 +762,12 @@
         <div class="tab-content" id="tab-perks">
           <div class="shop-card treasure-overview-card">
             <div class="shop-info">
-              <h3 class="treasure-overview-title">Relic Gallery &amp; Sets</h3>
-              <p>Uncover 16 illustrated relics by digging. Duplicates level up each relic to Rank V (MAX), and completing a 4-piece set activates its permanent Set Bonus.</p>
+              <h3 class="treasure-overview-title">Treasure Gallery &amp; Sets</h3>
+              <p>Uncover 16 illustrated Treasures by digging. Duplicates level up each Treasure to Rank V (MAX), and completing a 4-piece set activates its permanent Set Bonus.</p>
               <div class="shop-owned treasure-overview-meta">
                 Discovered: <span id="perkCountDisplay">0</span> / 16 | Total Ranks: <span id="perkRanksDisplay">0</span> / 80 | Sets: <span id="perkSetsDisplay">0</span> / 4
               </div>
-              <div id="treasureActiveSummary" class="treasure-active-summary">No relics discovered yet — keep digging!</div>
+              <div id="treasureActiveSummary" class="treasure-active-summary">No Treasures discovered yet — keep digging!</div>
             </div>
           </div>
 
@@ -1387,7 +1423,7 @@
               <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-ach-cat="park">Park</button>
               <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-ach-cat="weather">Weather</button>
               <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-ach-cat="prestige">Prestige</button>
-              <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-ach-cat="relics">Relics</button>
+              <button type="button" class="dogs-tier-btn" role="tab" aria-selected="false" data-ach-cat="relics">Treasures</button>
             </div>
 
             <div id="achievementsList" class="goals-list"></div>
@@ -1429,6 +1465,19 @@
 
         <!-- Settings Tab -->
         <div class="tab-content" id="tab-settings">
+          <!-- TEMP: Full Moon Test Toggle (remove when done testing) -->
+          <div class="shop-card">
+            <div class="shop-info">
+              <h3>Test: Force Full Moon</h3>
+              <p>Temporary preview toggle to force the all-day Full Moon event (2× Bones, +10% Magic Chance, 1.5× Shiny Odds, lunar glow).</p>
+            </div>
+            <button type="button" id="btnToggleDebugFullMoon" class="action-btn">
+              <span class="btn-name">Full Moon</span>
+              <span id="debugFullMoonLabel" class="btn-cost">OFF</span>
+            </button>
+          </div>
+          <!-- END TEMP: Full Moon Test Toggle -->
+
           <div class="shop-card shop-card-vertical">
             <div class="shop-info">
               <h3>Park Name</h3>
@@ -1570,7 +1619,7 @@
         <div class="intro-highlights">
           <div class="intro-card">
             <div class="intro-card-head"><span data-pp-icon="bone"></span><strong>Dig, Collect &amp; Grow Your Pack</strong></div>
-            <p>Your pups roam, play, and dig for Bones &amp; Magic Bones automatically. Recruit 40 breeds, level them up, hunt rare Shinies, and uncover mystical Treasures.</p>
+            <p>Your pups roam, play, and dig for Bones &amp; Magic Bones automatically. Adopt 40 breeds, level them up, hunt rare Shinies, and uncover mystical Treasures.</p>
           </div>
           <div class="intro-card">
             <div class="intro-card-head"><span data-pp-icon="spark"></span><strong>Design Your Cozy Island</strong></div>
@@ -1605,25 +1654,45 @@
     </div>
   </div>
 
-  <!-- How to Play Modal -->
+  <!-- How to Play & Interactive Lessons Modal -->
   <div id="helpModal" class="modal" style="display: none;">
     <div class="modal-window help-modal-window">
       <div class="reroll-modal-header">
-        <h2>How to Play PupperPark</h2>
+        <h2>PupperPark Guide</h2>
         <button type="button" id="btnCloseHelp" class="close-btn" aria-label="Close guide">✕</button>
       </div>
-      <div class="help-list">
-        <div class="help-row"><strong>Tap Ground</strong><span>Tap ground to dig up extra Bones <span data-pp-icon="bone"></span> or rare Magic Bones <span data-pp-icon="magicBone"></span> yourself.</span></div>
-        <div class="help-row"><strong>Tap a Pup</strong><span>Pet a pup for bonus XP and +1 Pack Happiness (once every 20m per pup; cozy breeds grant more).</span></div>
-        <div class="help-row"><strong>Rotate &amp; Zoom</strong><span>Drag left or right to rotate your park, and pinch (or scroll) to zoom in or out.</span></div>
-        <div class="help-row"><strong>Call Pack</strong><span>Press and hold on a tile (1s) or tap Call (10s cooldown) to gather your pups and grant a periodic +3 Pack Happiness boost.</span></div>
-        <div class="help-row"><strong>Pack, Traits &amp; Levels</strong><span>Every pup's total bones dug boost your pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% bone yield (higher for select breeds). Each breed also has unique personal traits or Pack Auras — check Stats → Pack Report to view active bonuses and caps.</span></div>
-        <div class="help-row"><strong>Decor, Ground &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, Pace, Weather &amp; Cozy Floor bonuses. Ground Tiles let you paint your lawn — including Water ponds where pups swim (or ice skate in snow) for +35% Bone Yield for 45s. Toys boost digs, speed, Cozy Floor &amp; away yield.</span></div>
-        <div class="help-row"><strong>Pack Happiness</strong><span>Petting, treats, and toy play keep your pack thriving and boost park earnings. Placing decor raises both your Cozy Floor and Max Happiness cap, while checking in and tossing treats regularly keeps your pack's mood from dipping.</span></div>
-        <div class="help-row"><strong>Hourly Weather</strong><span>Weather shifts every hour with atmospheric effects and perks, seasonal snowfall, and a rare once-a-week nighttime Aurora boosting Shiny odds (tap the weather badge for details).</span></div>
-        <div class="help-row"><strong>Treasures &amp; Away Progress</strong><span>Pups uncover rare Treasure relics while digging for permanent upgrades and set bonuses. Your pack also keeps earning Bones, Magic Bones, XP, and Treasures while you're away!</span></div>
-        <div class="help-row"><strong>Weekly Park Score</strong><span>Tracks your park's weekly performance Sunday–Saturday on the Score badge based on average happiness, daily check-in streaks, active care, daily goals, and park design. Tap the badge for a live breakdown, earn a weekly Magic Bone <span data-pp-icon="magicBone"></span> reward each Sunday, and view your all-time Highest Park Score in Stats.</span></div>
+      <div class="decor-subtabs help-subtabs" role="tablist" aria-label="Guide sections">
+        <button type="button" class="decor-subtab-btn active" data-help-subtab="help-sub-lessons" role="tab" aria-selected="true">
+          Interactive Lessons
+        </button>
+        <button type="button" class="decor-subtab-btn" data-help-subtab="help-sub-reference" role="tab" aria-selected="false">
+          Controls &amp; Reference
+        </button>
       </div>
+
+      <div id="help-sub-lessons" class="decor-subtab-panel active">
+        <div class="help-lessons-summary">
+          <span id="helpLessonsProgress" class="help-lessons-progress">0 / 9 Core Lessons Completed</span>
+          <button type="button" id="btnHelpResumeGuide" class="help-resume-btn" style="display: none;">Resume Interactive Guide</button>
+        </div>
+        <div id="helpLessonsList" class="help-lessons-list"></div>
+      </div>
+
+      <div id="help-sub-reference" class="decor-subtab-panel">
+        <div class="help-list">
+          <div class="help-row"><strong>Tap Ground</strong><span>Tap ground to dig up extra Bones <span data-pp-icon="bone"></span> or rare Magic Bones <span data-pp-icon="magicBone"></span> yourself.</span></div>
+          <div class="help-row"><strong>Tap a Pup</strong><span>Pet a pup for bonus XP and +1 Pack Happiness (once every 20m per pup; cozy breeds grant more).</span></div>
+          <div class="help-row"><strong>Rotate &amp; Zoom</strong><span>Drag left or right to rotate your park, and pinch (or scroll) to zoom in or out.</span></div>
+          <div class="help-row"><strong>Call Pack</strong><span>Press and hold on a tile (1s) or tap Call (10s cooldown) to gather your pups and grant a periodic +3 Pack Happiness boost.</span></div>
+          <div class="help-row"><strong>Pack, Traits &amp; Levels</strong><span>Every pup's total bones dug boost your pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% bone yield (higher for select breeds). Each breed also has unique personal traits or Pack Auras — check Stats → Pack Report to view active bonuses and caps.</span></div>
+          <div class="help-row"><strong>Decor, Ground &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, Pace, Weather &amp; Cozy Floor bonuses. Ground Tiles let you paint your lawn — including Water ponds where pups swim (or ice skate in snow) for +35% Bone Yield for 45s. Toys boost digs, speed, Cozy Floor &amp; away yield.</span></div>
+          <div class="help-row"><strong>Pack Happiness</strong><span>Petting, treats, and toy play keep your pack thriving and boost park earnings. Placing decor raises both your Cozy Floor and Max Happiness cap, while Overnight Rest (10 PM–7 AM) pauses decay while you sleep.</span></div>
+          <div class="help-row"><strong>Hourly Weather &amp; Full Moon</strong><span>Weather shifts every hour with atmospheric effects and perks, seasonal snowfall, and a rare once-a-week 8 PM–3 AM Aurora (2× Shiny odds). On Full Moon days, an all-day lunar bonus grants 2× Bone Yield, +10% Magic Bone Chance, and 1.5× Shiny odds (tap the weather badge for details).</span></div>
+          <div class="help-row"><strong>Treasures &amp; Away Progress</strong><span>Pups uncover rare Treasures while digging for permanent upgrades and set bonuses. Your pack also keeps earning Bones, Magic Bones, XP, and Treasures while you're away!</span></div>
+          <div class="help-row"><strong>Weekly Park Score</strong><span>Tracks your park's weekly performance Sunday–Saturday on the Score badge based on average happiness, daily check-in streaks, active care, daily goals, and park design. Tap the badge for a live breakdown, earn a weekly Magic Bone <span data-pp-icon="magicBone"></span> reward each Sunday, and view your all-time Highest Park Score in Stats.</span></div>
+        </div>
+      </div>
+
       <button type="button" id="btnConfirmHelp" class="action-btn" style="width: 100%; padding: 11px;">Got It</button>
     </div>
   </div>
@@ -1656,7 +1725,7 @@
     <div class="modal-window perk-modal-window">
       <div class="perk-modal-head">
         <h2 class="perk-modal-title">Rare Treasure Found!</h2>
-        <p id="perkModalSubtitle" class="perk-modal-subtitle">Your pack uncovered a hidden treasure chest! Choose 1 of 3 relics to claim:</p>
+        <p id="perkModalSubtitle" class="perk-modal-subtitle">Your pack uncovered a hidden treasure chest! Choose 1 of 3 Treasures to claim:</p>
       </div>
       <div id="perkChoices" class="perk-choices-grid"></div>
     </div>
@@ -1667,7 +1736,7 @@
     <div class="modal-window treasure-inspect-window">
       <button type="button" id="btnCloseTreasureInspect" class="close-btn treasure-inspect-x" aria-label="Close treasure inspection">✕</button>
       <div id="inspectArtFrame" class="treasure-inspect-art-wrap">
-        <canvas id="inspectRelicCanvas" class="treasure-inspect-img" role="img" aria-label="Treasure relic illustration"></canvas>
+        <canvas id="inspectRelicCanvas" class="treasure-inspect-img" role="img" aria-label="Treasure illustration"></canvas>
       </div>
       <div class="treasure-inspect-body">
         <h2 id="inspectRelicName" class="treasure-inspect-title"></h2>
@@ -1678,7 +1747,7 @@
           <div id="inspectRelicRankPips" class="treasure-rank-pips" aria-hidden="true"></div>
         </div>
         <div class="treasure-inspect-stats-box">
-          <div class="treasure-inspect-stat-heading">Active Relic Bonus</div>
+          <div class="treasure-inspect-stat-heading">Active Treasure Bonus</div>
           <div id="inspectRelicStats" class="treasure-inspect-stat-value"></div>
           <div id="inspectRelicNextRank" class="treasure-inspect-next-rank"></div>
         </div>
@@ -1890,7 +1959,7 @@
               <div class="prestige-summary-title">Kept Permanently</div>
               <ul>
                 <li>All Shiny Dogs (Level 1)</li>
-                <li>Treasures &amp; Relic Ranks</li>
+                <li>Treasures &amp; Ranks</li>
                 <li>Achievements &amp; Daily Streak</li>
                 <li>Ground Tiles &amp; Manor Colors</li>
                 <li>Lifetime Stats &amp; Star Rank</li>

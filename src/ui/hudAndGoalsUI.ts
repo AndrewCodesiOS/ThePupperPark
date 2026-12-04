@@ -28,6 +28,7 @@ import {
   getParkScoreTier
 } from "../parkScore";
 import { getMoonPhaseInfo, getTimeOfDayInfo } from "../render/skyWeatherRenderer";
+import { getDaysUntilNextFullMoon, isFullMoonDay } from "../weather";
 import { DogEntityLike, FloatingTextIcon } from "../sim/simTypes";
 import {
   BASE_MAX_DOGS,
@@ -107,6 +108,7 @@ export interface HudAndGoalsUIDeps {
   syncRootBackgroundColor: () => void;
   saveGame: () => void;
   updateUI: () => void;
+  onOnboardingEvent?: (event: 'open_mood_popover' | 'open_weather_popover' | 'open_park_score_popover') => void;
 }
 
 export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
@@ -881,27 +883,61 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     const weather = getCurrentWeather();
     const { next, msRemaining } = getNextWeatherInfo();
 
+    const nowMs = Date.now();
+    const fullMoonActive = isFullMoonDay(nowMs);
     const badgeIcon = document.getElementById('weatherBadgeIcon');
     const badgeText = document.getElementById('weatherBadgeText');
+    const badgeMoonIcon = document.getElementById('weatherBadgeMoonIcon');
     setHtmlIfChanged(badgeIcon, uiIconHtml(weather.icon));
     if (badgeText) badgeText.textContent = `${weather.name} | ${weather.shortMod}`;
+    if (badgeMoonIcon) {
+      badgeMoonIcon.style.display = fullMoonActive ? 'inline-flex' : 'none';
+      if (fullMoonActive) {
+        setHtmlIfChanged(badgeMoonIcon, uiIconHtml('moonFull'));
+      }
+    }
     if (weatherBadgeBtn) {
       weatherBadgeBtn.classList.remove('weather-sunny', 'weather-windy', 'weather-rain', 'weather-heavyRain', 'weather-twilight', 'weather-snow', 'weather-aurora');
       weatherBadgeBtn.classList.add(`weather-${weather.id}`);
+      weatherBadgeBtn.classList.toggle('is-full-moon', fullMoonActive);
+      weatherBadgeBtn.title = fullMoonActive
+        ? 'Current park weather • Full Moon Bonus Active All Day!'
+        : 'Current park weather';
     }
 
     const popTitle = document.getElementById('weatherPopoverTitle');
     const popMod = document.getElementById('weatherPopoverMod');
     const popDesc = document.getElementById('weatherPopoverDesc');
     const popSky = document.getElementById('weatherSkyStatus');
+    const popFullMoon = document.getElementById('weatherFullMoonCallout');
     const popCount = document.getElementById('weatherCountdown');
     const popNext = document.getElementById('weatherNextPreview');
-    const tod = getTimeOfDayInfo();
-    const moon = getMoonPhaseInfo();
+    const tod = getTimeOfDayInfo(nowMs);
+    const moon = getMoonPhaseInfo(nowMs);
     setHtmlIfChanged(popTitle, `${uiIconHtml(weather.icon)} <span>${weather.name}</span>`);
     if (popMod) popMod.textContent = weather.modLabel;
     if (popDesc) popDesc.textContent = weather.desc;
     setHtmlIfChanged(popSky, `${uiIconHtml(tod.icon)} <span>${tod.name}</span> <span>|</span> ${uiIconHtml(moon.icon)} <span>${moon.name}</span>`);
+    if (popFullMoon) {
+      if (fullMoonActive) {
+        popFullMoon.classList.add('is-active');
+        popFullMoon.classList.remove('is-countdown');
+        setHtmlIfChanged(
+          popFullMoon,
+          `<div class="weather-full-moon-head">${uiIconHtml('moonFull')} <strong>Full Moon Bonus Active (All Day)</strong></div>` +
+          `<div class="weather-full-moon-mods">2× Bone Yield · +10% Magic Chance · 1.5× Shiny Odds</div>`
+        );
+      } else {
+        const daysLeft = getDaysUntilNextFullMoon(nowMs);
+        const dayLabel = daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`;
+        popFullMoon.classList.remove('is-active');
+        popFullMoon.classList.add('is-countdown');
+        setHtmlIfChanged(
+          popFullMoon,
+          `${uiIconHtml('moonFull')} <span>Next Full Moon ${dayLabel}</span>`
+        );
+      }
+    }
     if (popCount) {
       popCount.textContent = formatWeatherCountdown(msRemaining);
     }
@@ -1190,6 +1226,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       weatherPopoverEl.style.display = 'flex';
       weatherBadgeBtn.setAttribute('aria-expanded', 'true');
       sfx.collect();
+      deps.onOnboardingEvent?.('open_weather_popover');
     }
   });
 
@@ -1207,6 +1244,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       moodPopoverEl.style.display = 'flex';
       moodBadgeBtn.setAttribute('aria-expanded', 'true');
       sfx.collect();
+      deps.onOnboardingEvent?.('open_mood_popover');
     }
   });
 
@@ -1224,6 +1262,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       parkScoreBadgeBtn.setAttribute('aria-expanded', 'true');
       refreshParkScoreHUD(Date.now(), false);
       sfx.collect();
+      deps.onOnboardingEvent?.('open_park_score_popover');
     }
   });
 

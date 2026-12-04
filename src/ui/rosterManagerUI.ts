@@ -24,7 +24,7 @@ import {
   normalizeBreedKey
 } from "../state/gameState";
 import { boneInlineHtml, magicInlineHtml, setHtmlIfChanged, uiIconHtml } from "../uiIcons";
-import { WeatherId } from "../weather";
+import { FULL_MOON_SHINY_MULT, WeatherId, isFullMoonDay } from "../weather";
 
 export interface RosterManagerUIDeps {
   getState: () => GameState;
@@ -91,6 +91,7 @@ export interface RosterManagerUIDeps {
   saveGame: () => void;
   requestSave: () => void;
   updateUI: () => void;
+  onOnboardingEvent?: (event: 'open_dog_manage' | 'move_dog_storage') => void;
 }
 
 export function createRosterManagerUI(deps: RosterManagerUIDeps) {
@@ -209,10 +210,12 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const dogRerolls = getDogRerollCount(entry);
     const manorActive = hasGrandDoghousePlaced();
     const auroraActive = getCurrentWeather().shinyMult > 1;
+    const fullMoonActive = isFullMoonDay();
     const shinyOddsLabel = formatRerollShinyOddsLabel(getEffectiveRerollShinyOdds());
     const bonusParts: string[] = [];
     if (manorActive) bonusParts.push('Manor');
     if (auroraActive) bonusParts.push(`Aurora ${getCurrentWeather().shinyMult}×`);
+    if (fullMoonActive) bonusParts.push(`Full Moon ${FULL_MOON_SHINY_MULT}×`);
     const bonusNote = bonusParts.length > 0 ? ` (${bonusParts.join(' + ')} bonus)` : '';
     return `Rerolls for ${entry.name} cost 25 → 50 → 75 → … up to ${REROLL_MAX_COST} Magic max (+${REROLL_STEP_COST} per reroll on this dog; currently reroll #${dogRerolls + 1}). Higher-rated previous stats are kept if not beaten, and non-shiny pups have a ${shinyOddsLabel} chance${bonusNote} to become Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
   }
@@ -745,6 +748,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     renderRosterTab();
     renderDogBoxTab();
     saveGame();
+    deps.onOnboardingEvent?.('move_dog_storage');
     return true;
   }
 
@@ -776,6 +780,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     renderRosterTab();
     renderDogBoxTab();
     saveGame();
+    deps.onOnboardingEvent?.('move_dog_storage');
     return true;
   }
 
@@ -803,6 +808,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const swapMsg = `Swapped ${incomingDog.name} into the park and stored ${outgoingDog.name} in the Dog Box!`;
     showRetireNotice(swapMsg);
     showDogBoxNotice(swapMsg);
+    deps.onOnboardingEvent?.('move_dog_storage');
     updateUI();
     renderRosterTab();
     renderDogBoxTab();
@@ -948,6 +954,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (dogManageModal) {
       dogManageModal.style.display = 'flex';
     }
+    deps.onOnboardingEvent?.('open_dog_manage');
   }
 
   function openRosterSwapPicker(rosterDogId: string): void {

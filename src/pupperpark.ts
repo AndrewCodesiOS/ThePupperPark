@@ -31,10 +31,16 @@ import {
   formatWeatherLabel
 } from './packAuras';
 import {
+  FULL_MOON_BONE_MULT,
+  FULL_MOON_MAGIC_ADD,
+  FULL_MOON_SHINY_MULT,
   WeatherId,
   computeInitialSnowCover,
   getAuroraWindowForWeek,
   getWeatherIdForHour,
+  isDebugForceFullMoon,
+  isFullMoonDay,
+  setDebugForceFullMoon,
   stepSnowCover
 } from './weather';
 import {
@@ -112,6 +118,7 @@ import { MAGIC_SPARK_INLINE_SVG, getGoalIconDataUrl } from './goalIcons';
 import {
   BASE_OFFLINE_MAGIC_FACTOR,
   PRESTIGE_SHINY_BOOST_CAP,
+  STARTER_SHINY_ODDS,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds as computeEffectiveSpawnShinyOdds,
@@ -251,6 +258,13 @@ import { createHudAndGoalsUI } from './ui/hudAndGoalsUI';
 import { createRosterManagerUI } from './ui/rosterManagerUI';
 import { createTreasuresAndPrestigeUI } from './ui/treasuresAndPrestigeUI';
 import { createSaveManager } from './persistence/saveManager';
+import {
+  OnboardingEventType,
+  OnboardingMilestoneContext,
+  createBypassedOnboardingState,
+  createInitialOnboardingState
+} from './onboarding';
+import { OnboardingUIController, createOnboardingUI } from './ui/onboardingUI';
 import {
   RgbTuple,
   drawRoundedRect,
@@ -719,8 +733,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     treatBacon: { baseCost: 250, costMult: 1, priceCap: 450000, bpmFactor: 0.48, duration: 60, payoutBonus: 0.35, paceBonus: 0.35 }
   };
 
-  const STARTER_SHINY_ODDS = 1 / 325;
-
   const PARK_BARK_MIN_COOLDOWN = 4.2;
   const PARK_BARK_MAX_COOLDOWN = 7.8;
 
@@ -1144,6 +1156,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     textScale: 1,
     hasSeenHint: false,
     hasSeenIntro: false,
+    onboarding: createInitialOnboardingState(),
     parkName: 'PupperPark',
     starterBreed: null,
     starterWasShiny: false,
@@ -1235,6 +1248,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     runMaxHappinessReached: false,
     lastSaveTime: Date.now()
   };
+
+  let onboardingUI: OnboardingUIController | null = null;
+  function notifyOnboarding(event: OnboardingEventType): void {
+    onboardingUI?.notifyEvent(event);
+  }
+  function syncOnboardingUI(checkDiscovery = false): void {
+    if (!onboardingUI) return;
+    if (checkDiscovery) onboardingUI.checkMilestones();
+    onboardingUI.sync();
+  }
 
   function initDefaultCosts(): void {
     Object.keys(BREED_CONFIG).forEach(b => {
@@ -1718,7 +1741,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       icon: 'weatherAurora',
       shortMod: '2× Shiny',
       modLabel: '2× Shiny Odds',
-      desc: 'A rare once-a-week night sky aurora shimmers overhead, doubling Shiny odds when recruiting or rerolling pups!',
+      desc: 'A rare once-a-week night sky aurora shimmers overhead, doubling Shiny odds when adopting or rerolling pups!',
       digSpeedMult: 1,
       walkSpeedMult: 1,
       boneMult: 1,
@@ -1781,6 +1804,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   let currentWeatherHour = getHourBucket();
+  let lastFullMoonActive = isFullMoonDay();
 
   function getEffectiveWeatherConfig(weatherId: WeatherId): WeatherConfig {
     const base = WEATHER_TYPES[weatherId] || WEATHER_TYPES.sunny;
@@ -3004,6 +3028,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     anyTreatActive?: boolean;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
+    fullMoonOverride?: boolean;
     moodOverride?: number;
     cozyFloorOverride?: number;
   }): number {
@@ -3015,6 +3040,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const moodInfo = getPackHappinessInfo(overrides?.moodOverride, overrides?.cozyFloorOverride);
     const moodBoneMult = moodInfo.boneMult;
     const weather = overrides?.weatherOverride || getCurrentWeather();
+    const fullMoonActive = typeof overrides?.fullMoonOverride === 'boolean' ? overrides.fullMoonOverride : isFullMoonDay();
+    const fullMoonBoneMult = fullMoonActive ? FULL_MOON_BONE_MULT : 1;
     const anyTreatActive =
       typeof overrides?.anyTreatActive === 'boolean'
         ? overrides.anyTreatActive
@@ -3035,7 +3062,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       ? overrides.speedMultOverride
       : getEffectiveSpeedMultiplier();
     const prestigeBoneMult = getPrestigeBoneMult(getCurrentPrestigeBonus());
-    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * freeSnapsMult * workBonus * boneMult * decorMult * moodBoneMult * weatherBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
+    return (DIG_MULT_BASE + dugSum) * effectiveSpeed * treatDigMult * freeSnapsMult * workBonus * boneMult * decorMult * moodBoneMult * weatherBoneMult * fullMoonBoneMult * (1 + packTraits.packBoneAura) * prestigeBoneMult;
   }
 
   function getAverageBonesPerDig(overrides?: { digPowerOverride?: number; speedMultOverride?: number }): number {
@@ -3059,6 +3086,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     digPowerOverride?: number;
     speedMultOverride?: number;
     weatherOverride?: WeatherConfig;
+    fullMoonOverride?: boolean;
     moodOverride?: number;
     cozyFloorOverride?: number;
   }): {
@@ -3078,6 +3106,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return { avgBonesPerDig: 0, bonesPerMin: 0, magicPerHour: 0, digsPerMin: 0, perDogRates: [] };
     }
     const weather = overrides?.weatherOverride || getCurrentWeather();
+    const fullMoonActive = typeof overrides?.fullMoonOverride === 'boolean' ? overrides.fullMoonOverride : isFullMoonDay();
+    const fullMoonMagicAdd = fullMoonActive ? FULL_MOON_MAGIC_ADD : 0;
     const cupMult = getActiveCupMult(overrides?.cupActive);
     const kongActive = typeof overrides?.kongActive === 'boolean' ? overrides.kongActive : state.kongTimer > 0;
     const xpTreatActive = typeof overrides?.xpTreatActive === 'boolean' ? overrides.xpTreatActive : state.xpTreatTimer > 0;
@@ -3098,6 +3128,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       anyTreatActive,
       speedMultOverride: overrides?.speedMultOverride,
       weatherOverride: weather,
+      fullMoonOverride: fullMoonActive,
       moodOverride: overrides?.moodOverride,
       cozyFloorOverride: overrides?.cozyFloorOverride
     });
@@ -3271,6 +3302,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           magicBonus +
           decorMagic +
           weather.magicAdd +
+          fullMoonMagicAdd +
           moodInfo.magicAdd +
           packTraits.packMagicAura +
           (weatherMatch?.magicAdd || 0) +
@@ -3450,7 +3482,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveRerollShinyOdds(): number {
-    return computeEffectiveRerollShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult);
+    const fullMoonMult = isFullMoonDay() ? FULL_MOON_SHINY_MULT : 1;
+    return computeEffectiveRerollShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult, fullMoonMult);
   }
 
   function formatRerollShinyOddsLabel(odds = getEffectiveRerollShinyOdds()): string {
@@ -3459,7 +3492,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getEffectiveSpawnShinyOdds(): number {
-    return computeEffectiveSpawnShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult);
+    const fullMoonMult = isFullMoonDay() ? FULL_MOON_SHINY_MULT : 1;
+    return computeEffectiveSpawnShinyOdds(hasGrandDoghousePlaced(), getCurrentPrestigeBonus(), getCurrentWeather().shinyMult, fullMoonMult);
   }
 
   function getWaterBowlPos(): { gx: number; gy: number } {
@@ -4075,6 +4109,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     updateUI();
     renderRosterTab();
     renderDogBoxTab();
+    notifyOnboarding('open_menu');
+    syncOnboardingUI();
   });
 
   function closeMenu(): void {
@@ -4093,6 +4129,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     hideRetireNotice();
     hideDogBoxNotice();
+    syncOnboardingUI();
   }
 
   bindReliableCloseButton(document.getElementById('btnCloseMenu'), closeMenu);
@@ -4206,6 +4243,19 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       if (tabId === 'tab-goals') {
         renderGoalsTab(true);
       }
+      const tabEventMap: Record<string, OnboardingEventType> = {
+        'tab-roster': 'visit_tab_roster',
+        'tab-dogs': 'visit_tab_dogs',
+        'tab-toys': 'visit_tab_toys',
+        'tab-treats': 'visit_tab_treats',
+        'tab-perks': 'visit_tab_perks',
+        'tab-decor': 'visit_tab_decor',
+        'tab-goals': 'visit_tab_goals'
+      };
+      if (tabId && tabEventMap[tabId]) {
+        notifyOnboarding(tabEventMap[tabId]);
+      }
+      syncOnboardingUI();
     });
   });
 
@@ -4249,6 +4299,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       initAudio();
       const target = btn.dataset.rosterSubtab === 'roster-sub-box' ? 'roster-sub-box' : 'roster-sub-pack';
       setActiveRosterSubtab(target);
+      if (target === 'roster-sub-box') {
+        notifyOnboarding('open_dog_box');
+      }
+      syncOnboardingUI();
     });
   });
 
@@ -4300,7 +4354,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     scheduleResize,
     saveGame,
     requestSave,
-    updateUI
+    updateUI,
+    onOnboardingEvent: (ev) => notifyOnboarding(ev)
   });
 
   const {
@@ -4778,6 +4833,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         sfx.upgrade();
         updateUI();
         saveGame();
+        notifyOnboarding('buy_decor');
       }
     });
 
@@ -5841,6 +5897,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGame();
   });
 
+  // === TEMP: Full Moon Test Toggle (remove when done testing) ===
+  document.getElementById('btnToggleDebugFullMoon')?.addEventListener('click', () => {
+    initAudio();
+    const next = !isDebugForceFullMoon();
+    setDebugForceFullMoon(next);
+    lastFullMoonActive = isFullMoonDay();
+    const label = document.getElementById('debugFullMoonLabel');
+    if (label) label.textContent = next ? 'ON' : 'OFF';
+    if (next) {
+      sfx.gather();
+    } else {
+      sfx.uiClick();
+    }
+    refreshWeatherHUD();
+    renderDogsShop();
+    updateUI();
+  });
+  // === END TEMP: Full Moon Test Toggle ===
+
   function normalizeTextScale(raw: unknown): 1 | 1.15 | 1.3 {
     const num = typeof raw === 'number' ? raw : Number(raw);
     if (num >= 1.25) return 1.3;
@@ -6073,11 +6148,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function openHelpModal(): void {
     initAudio();
+    onboardingUI?.renderLessonsModal();
     if (helpModal) helpModal.style.display = 'flex';
+    syncOnboardingUI();
   }
   function closeHelpModal(): void {
     if (helpModal) helpModal.style.display = 'none';
     flushPendingArrivalBanner(240);
+    syncOnboardingUI();
   }
   function openIntroModal(): void {
     if (helpModal) helpModal.style.display = 'none';
@@ -6088,9 +6166,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     showIntroStep(1);
     if (introModal) introModal.style.display = 'flex';
+    syncOnboardingUI();
   }
 
-  function commitIntroSelectionAndOpenGuide(openGuideAfter = true): void {
+  function commitIntroSelectionAndOpenGuide(openGuideAfter = false): void {
     if (!introModal || introModal.style.display === 'none') return;
     if (introParkNameInput && document.activeElement === introParkNameInput) {
       introParkNameInput.blur();
@@ -6143,6 +6222,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     } else {
       scheduleParkArrivalBanner(360);
     }
+    syncOnboardingUI(true);
   }
 
   btnIntroNameNext?.addEventListener('click', () => {
@@ -6185,7 +6265,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   btnConfirmStarter?.addEventListener('click', () => {
     if (selectedStarterIdx === null) return;
     initAudio();
-    commitIntroSelectionAndOpenGuide(true);
+    commitIntroSelectionAndOpenGuide(false);
   });
 
   let isEditingSettingsParkName = false;
@@ -6351,6 +6431,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       textScale: normalizeTextScale(state.textScale),
       hasSeenHint: clampedBones > 0 || clampedMagic > 0,
       hasSeenIntro: !showIntroOnReset && (clampedBones > 0 || clampedMagic > 0),
+      onboarding: showIntroOnReset ? createInitialOnboardingState() : createBypassedOnboardingState(),
       parkName: 'PupperPark',
       starterBreed: showIntroOnReset ? null : 'aussie',
       starterWasShiny: !showIntroOnReset && starterShinyRoll.isShiny,
@@ -6594,7 +6675,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     flushQueuedAwayProgressIfReady,
     updateUI,
     saveGame,
-    saveGameAt
+    saveGameAt,
+    onOnboardingEvent: (ev) => notifyOnboarding(ev)
   });
 
   const {
@@ -7547,6 +7629,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           sfx.gather();
           updateUI();
           saveGame();
+          notifyOnboarding('buy_decor');
+          syncOnboardingUI(true);
         }
         return;
       }
@@ -7639,18 +7723,21 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const { magicBonus } = getPerkMultipliers();
         const decorMagic = getDecorBonuses().magicAdd;
         const weatherMagic = getCurrentWeather().magicAdd;
+        const fullMoonActive = isFullMoonDay();
+        const fullMoonMagic = fullMoonActive ? FULL_MOON_MAGIC_ADD : 0;
         const moodMagic = getPackHappinessInfo().magicAdd;
         const packMagicAura = getPackTraitBonuses().packMagicAura;
         const kongActive = state.kongTimer > 0;
         const kongTapBonusReady = kongActive && (tapNow - lastKongTapMagicAt >= KONG_TAP_MAGIC_COOLDOWN_MS);
         const manualMagicChance = Math.min(
           MAX_MAGIC_CHANCE,
-          state.magicChance + magicBonus + decorMagic + weatherMagic + moodMagic + packMagicAura
+          state.magicChance + magicBonus + decorMagic + weatherMagic + fullMoonMagic + moodMagic + packMagicAura
         );
         const naturalMagic = Math.random() < manualMagicChance;
         const cupMult = getActiveCupMult();
         const freeSnapsMult = getActiveFreeSnapsMult();
-        const tapBones = Math.max(1, Math.round(getEffectiveDigPower() * cupMult * freeSnapsMult * 10) / 10);
+        const fullMoonBoneMult = fullMoonActive ? FULL_MOON_BONE_MULT : 1;
+        const tapBones = Math.max(1, Math.round(getEffectiveDigPower() * cupMult * freeSnapsMult * fullMoonBoneMult * 10) / 10);
 
         dogs.forEach(d => {
           const t = getBreedTrait(d.breed);
@@ -7718,6 +7805,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         recordDailyProgress('taps', 1);
         recordDailyProgress('digs', 1);
         refreshGoalBadges();
+        notifyOnboarding('grass_tap');
       }
     }
   });
@@ -7855,6 +7943,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     triggerPerkDraft,
     refreshGoalBadges: () => refreshGoalBadges(),
     requestSave,
+    onOnboardingEvent: (ev) => notifyOnboarding(ev),
     updateUI
   });
 
@@ -8124,7 +8213,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
       } else {
         state.dogBox.push(entry);
-        showDogBoxNotice(`${entry.name} recruited straight into your Dog Box (${state.dogBox.length}/${DOG_BOX_MAX})!`);
+        showDogBoxNotice(`${entry.name} adopted straight into your Dog Box (${state.dogBox.length}/${DOG_BOX_MAX})!`);
         addFloatingText(
           viewportW * 0.5,
           viewportH * 0.34,
@@ -8148,6 +8237,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       renderRosterTab();
       renderDogBoxTab();
       saveGame();
+      notifyOnboarding('recruit_dog');
+      syncOnboardingUI(true);
     }
   }
 
@@ -8221,7 +8312,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           <span class="shop-owned">Owned: <span id="count${capBreed}">0</span></span>
         </div>
         <button type="button" class="action-btn" id="btnSummon${capBreed}">
-          <span class="btn-name">Recruit</span>
+          <span class="btn-name">Adopt</span>
           <span class="btn-cost" id="cost${capBreed}">${boneInlineHtml(breed.cost.toLocaleString())}</span>
         </button>
       `;
@@ -8276,6 +8367,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       sfx.treat();
       updateUI();
       saveGame();
+      notifyOnboarding('give_treat');
     }
   }
 
@@ -8296,6 +8388,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     recordWeeklyParkCare('treat', now);
     dropTreatForActivePack('free');
     sfx.treat();
+    notifyOnboarding('give_treat');
     const s = getScale();
     dogs.forEach(d => {
       d.petBounce = Math.max(d.petBounce, 0.35);
@@ -8339,6 +8432,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         sfx.upgrade();
         updateUI();
         saveGame();
+        notifyOnboarding('buy_toy');
       }
       return;
     }
@@ -8352,6 +8446,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       sfx.upgrade();
       updateUI();
       saveGame();
+      notifyOnboarding('buy_toy');
     }
   });
 
@@ -8370,6 +8465,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         sfx.upgrade();
         updateUI();
         saveGame();
+        notifyOnboarding('buy_toy');
       }
       return;
     }
@@ -8383,6 +8479,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       sfx.upgrade();
       updateUI();
       saveGame();
+      notifyOnboarding('buy_toy');
     }
   });
 
@@ -8401,6 +8498,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         sfx.upgrade();
         updateUI();
         saveGame();
+        notifyOnboarding('buy_toy');
       }
       return;
     }
@@ -8414,6 +8512,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       sfx.upgrade();
       updateUI();
       saveGame();
+      notifyOnboarding('buy_toy');
     }
   });
 
@@ -8744,9 +8843,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (iconOff) iconOff.style.display = anyAudioOn ? 'none' : 'block';
     if (muteBtn) muteBtn.classList.toggle('is-muted', !anyAudioOn);
 
+    syncOnboardingUI();
     const hintEl = document.getElementById('onboardingHint');
     if (hintEl) {
-      hintEl.style.display = state.hasSeenHint ? 'none' : 'block';
+      const suppressLegacyHint =
+        state.hasSeenHint ||
+        !state.onboarding.coreCompleted ||
+        Boolean(onboardingUI?.isCoachVisible());
+      hintEl.style.display = suppressLegacyHint ? 'none' : 'block';
     }
 
     Object.keys(BREED_CONFIG).forEach(breed => {
@@ -8768,10 +8872,32 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         btnEl.disabled = bothFull || state.bones < state.costs[breed];
         const nameEl = btnEl.querySelector('.btn-name');
         if (nameEl) {
-          nameEl.textContent = !atDogCap ? 'Recruit' : hasBoxSpace ? 'To Box' : 'Box Full';
+          nameEl.textContent = !atDogCap ? 'Adopt' : hasBoxSpace ? 'To Box' : 'Box Full';
         }
       }
     });
+
+    const dogsShinyBanner = document.getElementById('dogsShinyBoostBanner');
+    if (dogsShinyBanner) {
+      const fullMoonActive = isFullMoonDay();
+      const auroraActive = getCurrentWeather().shinyMult > 1;
+      if (fullMoonActive || auroraActive) {
+        const adoptOdds = formatRerollShinyOddsLabel(getEffectiveSpawnShinyOdds());
+        const sources: string[] = [];
+        if (auroraActive) sources.push(`Aurora ${getCurrentWeather().shinyMult}×`);
+        if (fullMoonActive) sources.push(`Full Moon ${FULL_MOON_SHINY_MULT}×`);
+        dogsShinyBanner.style.display = 'flex';
+        dogsShinyBanner.classList.toggle('is-aurora', auroraActive);
+        dogsShinyBanner.classList.toggle('is-full-moon', fullMoonActive);
+        const iconId: UiIconId = auroraActive ? 'weatherAurora' : 'moonFull';
+        setHtmlIfChanged(
+          dogsShinyBanner,
+          `${uiIconHtml(iconId)} <span><strong>${sources.join(' + ')} Active</strong> · Adopt Shiny Odds: <strong>${adoptOdds}</strong></span>`
+        );
+      } else {
+        dogsShinyBanner.style.display = 'none';
+      }
+    }
 
     renderTreasuresTab();
 
@@ -9114,12 +9240,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const packTraits = getPackTraitBonuses();
     const statChanceEl = document.getElementById('statChance');
     if (statChanceEl) {
+      const fullMoonMagic = isFullMoonDay() ? FULL_MOON_MAGIC_ADD : 0;
       const totalMagic = Math.min(
         MAX_MAGIC_CHANCE,
         state.magicChance +
           getPerkMultipliers().magicBonus +
           decorBonuses.magicAdd +
           getCurrentWeather().magicAdd +
+          fullMoonMagic +
           getPackHappinessInfo().magicAdd +
           packTraits.packMagicAura
       );
@@ -9323,7 +9451,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     flushPendingArrivalBanner,
     syncRootBackgroundColor,
     saveGame,
-    updateUI
+    updateUI,
+    onOnboardingEvent: (ev) => notifyOnboarding(ev)
   });
 
   const {
@@ -9374,7 +9503,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       } else if (currentIntroStep === 2) {
         showIntroStep(1);
       } else {
-        commitIntroSelectionAndOpenGuide(true);
+        commitIntroSelectionAndOpenGuide(false);
       }
       return true;
     }
@@ -9496,10 +9625,74 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     });
   }
 
+  const BLOCKING_ONBOARDING_MODALS = [
+    'introModal',
+    'helpModal',
+    'offlineModal',
+    'weeklyScoreModal',
+    'perkModal',
+    'resetConfirmModal',
+    'clearDecorConfirmModal',
+    'clearTilesConfirmModal',
+    'retireConfirmModal',
+    'toBoxConfirmModal',
+    'rerollModal',
+    'dogManageModal',
+    'packAuraModal',
+    'decorReportModal',
+    'prestigeModal',
+    'manorOfferingModal',
+    'boneCapModal'
+  ] as const;
+
+  let sawLiveWeatherTransition = false;
+
+  const getOnboardingMilestoneContext = (): OnboardingMilestoneContext => ({
+    hasSeenIntro: Boolean(state.hasSeenIntro),
+    activeRosterCount: state.roster.length,
+    maxActiveDogs: getMaxDogs(),
+    dogBoxCount: state.dogBox.length,
+    placedDecorCount: state.placedDecorations.length,
+    packHappiness: Math.round(getPackHappinessInfo().value),
+    currentWeatherId: getCurrentWeather().id,
+    weathersSeenCount: Array.isArray(state.weathersSeen) ? state.weathersSeen.length : 0,
+    activeWeatherChangedLive: sawLiveWeatherTransition,
+    hasManor: hasGrandDoghousePlaced() || (state.decorInventory.doghouseManor || 0) > 0,
+    parkExpanded: Boolean(state.parkExpanded),
+    lifetimeBones: Math.max(0, Number(state.lifetimeBones) || 0),
+    prestigeLevel: Math.max(0, Math.floor(Number(state.prestigeLevel) || 0))
+  });
+
+  onboardingUI = createOnboardingUI({
+    getOnboardingState: () => state.onboarding,
+    getMilestoneContext: getOnboardingMilestoneContext,
+    isAnyCutsceneActive,
+    isMenuOpen: () => Boolean(gameModal && gameModal.style.display === 'flex'),
+    getActiveMenuTabId: () => {
+      const activeTab = document.querySelector<HTMLElement>('.tab-content.active');
+      return activeTab ? activeTab.id : null;
+    },
+    hasBlockingModalOpen: () =>
+      BLOCKING_ONBOARDING_MODALS.some(id => isModalCurrentlyOpen(id)) ||
+      state.isPlacingDecor ||
+      state.isMovingParkSign ||
+      state.isClearingDecor ||
+      state.isPaintingTiles,
+    closeHelpModal,
+    closeMenu,
+    initAudio,
+    sfx,
+    requestSave,
+    onCoreCompleted: () => {
+      state.hasSeenHint = true;
+    }
+  });
+
   loadGame();
   if (!state.hasSeenIntro) {
     openIntroModal();
   }
+  syncOnboardingUI(true);
 
   lastTime = performance.now();
   let lastRosterUiRefresh = 0;
@@ -9819,11 +10012,30 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       toyPhysics.stepToys(dt);
 
       const nowMs = Date.now();
+      const liveFullMoon = isFullMoonDay(nowMs);
+      if (!document.hidden && liveFullMoon !== lastFullMoonActive) {
+        lastFullMoonActive = liveFullMoon;
+        if (liveFullMoon) {
+          addFloatingText(
+            viewportW / 2,
+            Math.max(122, viewportH * 0.21),
+            'Full Moon All-Day Bonus! (2× Bones · +10% Magic · 1.5× Shiny)',
+            '#dbeafe'
+          );
+          sfx.gather();
+        }
+        renderDogsShop();
+        updateUI();
+        refreshWeatherHUD();
+      }
       const liveHour = getHourBucket(nowMs);
       if (!document.hidden && liveHour !== currentWeatherHour) {
         const prevWeatherId = getCurrentWeather().id;
         currentWeatherHour = liveHour;
         const w = getCurrentWeather();
+        if (w.id !== prevWeatherId && state.onboarding.coreCompleted) {
+          sawLiveWeatherTransition = true;
+        }
         const recordedWeather = recordWeatherExperience(w.id, nowMs);
         if (w.id !== prevWeatherId || w.id !== 'aurora') {
           addFloatingText(
@@ -9845,17 +10057,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           renderDogManageModal();
         }
         updateUI();
+        syncOnboardingUI(true);
       } else if (weatherPopoverEl && weatherPopoverEl.style.display !== 'none') {
-        const popCount = document.getElementById('weatherCountdown');
-        if (popCount) {
-          popCount.textContent = formatWeatherCountdown(getNextWeatherInfo(nowMs).msRemaining);
-        }
-        const popSky = document.getElementById('weatherSkyStatus');
-        if (popSky) {
-          const tod = getTimeOfDayInfo(nowMs);
-          const moon = getMoonPhaseInfo(nowMs);
-          setHtmlIfChanged(popSky, `${uiIconHtml(tod.icon)} <span>${tod.name}</span> <span>|</span> ${uiIconHtml(moon.icon)} <span>${moon.name}</span>`);
-        }
+        refreshWeatherHUD();
       }
 
       const activeWeatherId = getCurrentWeather().id;
@@ -10898,6 +11102,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
   syncRootBackgroundColor();
   updateUI();
+  syncOnboardingUI(true);
   requestAnimationFrame(startFrameLoop);
 
   return {
