@@ -4925,8 +4925,14 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.scale(scale, scale);
 
     if (isMagic) {
-      ctx.shadowColor = '#ffeaa7';
-      ctx.shadowBlur = 12;
+      ctx.fillStyle = 'rgba(255, 234, 167, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 234, 167, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11.5, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.fillStyle = isMagic ? '#ffeaa7' : '#f5f6fa';

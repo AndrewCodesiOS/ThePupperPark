@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_CATEGORIES,
   createEmptyDailyGoalsState,
+  formatCountdownToMidnight,
+  formatGoalProgress,
   getDailyGoalsForDate,
+  getLocalDateKey,
+  getMsUntilLocalMidnight,
+  getPreviousLocalDateKey,
   roundNiceBoneTarget,
   scaleDailyBoneTarget
 } from '../goals';
@@ -62,4 +69,39 @@ describe('Daily Bone Harvest Goal Scaling', () => {
     const dg = createEmptyDailyGoalsState(boneDate, 4012.7);
     expect(dg.bonesPerMinSnapshot).toBe(4013);
   });
+
+  it('produces deterministic 6-goal daily lists with unique IDs and formats progress & midnight timers cleanly', () => {
+    const first = getDailyGoalsForDate('2026-07-15');
+    const second = getDailyGoalsForDate('2026-07-15');
+    expect(first).toHaveLength(6);
+    expect(first.map(g => g.id)).toEqual(second.map(g => g.id));
+    expect(first[0].id).toBe('daily_checkin_1');
+    expect(first[1].id).toBe('daily_checkin_3');
+    expect(new Set(first.map(g => g.id)).size).toBe(6);
+
+    // Formatting helpers clamp negatives and overshoots
+    expect(formatGoalProgress(-5, 100)).toBe('0 / 100');
+    expect(formatGoalProgress(150, 100)).toBe('100 / 100');
+    expect(formatGoalProgress(12, 30, 'minutes')).toBe('12m / 30m');
+    expect(formatGoalProgress(25, 30, 'percent')).toBe('+25% / +30%');
+
+    // Midnight countdown & date key helpers
+    expect(formatCountdownToMidnight(0)).toBe('1m');
+    expect(formatCountdownToMidnight(45 * 60 * 1000)).toBe('45m');
+    expect(formatCountdownToMidnight((2 * 3600 + 15 * 60) * 1000)).toBe('2h 15m');
+
+    const sampleNoon = new Date(2026, 6, 15, 12, 0, 0, 0).getTime();
+    expect(getLocalDateKey(sampleNoon)).toBe('2026-07-15');
+    expect(getPreviousLocalDateKey(sampleNoon)).toBe('2026-07-14');
+    expect(getMsUntilLocalMidnight(sampleNoon)).toBe(12 * 3600 * 1000);
+
+    // Achievement catalog structural invariants
+    const validCategories = new Set(ACHIEVEMENT_CATEGORIES.filter(c => c.id !== 'all').map(c => c.id));
+    for (const ach of ACHIEVEMENTS) {
+      expect(validCategories.has(ach.category)).toBe(true);
+      expect(ach.target).toBeGreaterThan(0);
+      expect(ach.rewardMagic).toBeGreaterThan(0);
+    }
+  });
 });
+

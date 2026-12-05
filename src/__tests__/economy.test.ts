@@ -16,6 +16,7 @@ import {
   PRESTIGE_SHINY_BOOST_CAP,
   clampBonesToCap,
   computeFreshToyCost,
+  computeManualTapBones,
   computeOfflineEarnings,
   computeOfflineElapsedSeconds,
   getEffectiveBoneCap,
@@ -205,5 +206,45 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
 
     expect(Number.isFinite(p3.totalBonesEarned)).toBe(true);
     expect(Number.isFinite(p3.totalMagicEarned)).toBe(true);
+  });
+
+  it('scales manual tap-digging smoothly with park progression while preserving exact Day-1 parity', () => {
+    // Day-1 fresh park: digPower=1, all multipliers=1 -> 1 bone/tap
+    expect(computeManualTapBones({ digPower: 1 })).toBe(1);
+
+    // Active consumables & full moon stack cleanly
+    expect(
+      computeManualTapBones({
+        digPower: 2,
+        cupMult: 2,
+        freeSnapsMult: 1.5,
+        fullMoonBoneMult: 2
+      })
+    ).toBe(12);
+
+    // Mid/late-game progression scales with Prestige, Mood, Weather, Decor, and sqrt(Treasure boneMult)
+    const lateTap = computeManualTapBones({
+      digPower: 25,
+      cupMult: 1,
+      freeSnapsMult: 1,
+      fullMoonBoneMult: 1,
+      prestigeBoneMult: 1.3,
+      moodBoneMult: 1.4,
+      weatherBoneMult: 1.2,
+      decorBoneMult: 1.5,
+      treasureBoneMult: 4 // sqrt(4) = 2x
+    });
+    expect(lateTap).toBeCloseTo(25 * 1.3 * 1.4 * 1.2 * 1.5 * 2, 1);
+    expect(lateTap).toBeGreaterThan(25);
+
+    // Guards against NaN, negative, or sub-1 inputs without ever returning < 1
+    expect(
+      computeManualTapBones({
+        digPower: Number.NaN,
+        cupMult: -3,
+        prestigeBoneMult: 0.2,
+        treasureBoneMult: -5
+      })
+    ).toBe(1);
   });
 });

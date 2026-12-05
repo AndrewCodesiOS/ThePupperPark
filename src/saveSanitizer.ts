@@ -15,10 +15,40 @@ import {
 import { getSafeMaxActiveDogs } from './prestige';
 import { OnboardingState, sanitizeOnboardingState } from './onboarding';
 
+export const SAVE_STORAGE_KEY = 'pupperpark_save';
+export const CORRUPT_SAVE_BACKUP_KEY = 'pupperpark_save_corrupt_backup';
+
 export interface ParsedSaveResult {
   ok: boolean;
   data: Record<string, unknown> | null;
   error?: string;
+}
+
+export type ExtractImportResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; error: string };
+
+/** Sanitize player-controlled display names (dog names, park names) consistently. */
+export function sanitizeDisplayName(raw: unknown, fallback: string, maxLen = 24): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, Math.max(1, maxLen));
+  return cleaned || fallback;
+}
+
+/** Sanitize a finite non-negative number, rejecting NaN, Infinity, and negatives. */
+export function sanitizeFiniteNonNegative(raw: unknown, fallback = 0, maxVal?: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return fallback;
+  return typeof maxVal === 'number' ? Math.min(maxVal, raw) : raw;
+}
+
+/** Sanitize a roster dog level, rejecting NaN/Infinity/negatives and clamping to [1, maxLevel]. */
+export function sanitizeRosterLevel(raw: unknown, maxLevel: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1) return 1;
+  return Math.min(Math.max(1, Math.floor(maxLevel)), Math.floor(raw));
 }
 
 /** Safely parse a raw save JSON string, rejecting malformed or non-object payloads. */
@@ -39,6 +69,109 @@ export function safeParseSaveJson(raw: string | null | undefined): ParsedSaveRes
       error: err instanceof Error ? err.message : 'Invalid JSON'
     };
   }
+}
+
+/** Validate and unwrap an imported PupperPark JSON save string before touching live state. */
+export function extractImportSaveCandidate(rawText: string): ExtractImportResult {
+  const parsed = safeParseSaveJson(rawText);
+  if (!parsed.ok || !parsed.data) {
+    return {
+      ok: false,
+      error: parsed.error === 'Save payload is not a JSON object'
+        ? 'Invalid save structure — file is not a PupperPark backup.'
+        : 'Invalid file — please choose a valid PupperPark .json backup.'
+    };
+  }
+
+  const rootObj = parsed.data;
+  const candidate =
+    rootObj.app === 'PupperPark' &&
+    rootObj.save &&
+    typeof rootObj.save === 'object' &&
+    !Array.isArray(rootObj.save)
+      ? (rootObj.save as Record<string, unknown>)
+      : rootObj;
+
+  const looksValid =
+    Array.isArray(candidate.roster) ||
+    typeof candidate.bones === 'number' ||
+    typeof candidate.magicBones === 'number' ||
+    Array.isArray(candidate.perks);
+
+  if (!looksValid) {
+    return {
+      ok: false,
+      error: 'This JSON file does not look like a PupperPark save backup.'
+    };
+  }
+
+  return { ok: true, data: candidate };
+}
+
+/**
+ * Clamp a "last action" epoch timestamp so a future-dated value (e.g. from device
+ * clock rewind) can never cause multi-hour or multi-month cooldown lockouts.
+ */
+export function clampPastTimestamp(raw: unknown, nowMs: number, fallback = 0): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return fallback;
+  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : Date.now();
+  return raw > safeNow ? safeNow : raw;
+}
+
+/**
+ * Clamp a buff expiration epoch timestamp (`*Until`) into `[0, nowMs + maxDurationMs]`
+ * so forward clock manipulation cannot create artificially long buff durations.
+ */
+export function clampFutureUntilTimestamp(raw: unknown, nowMs: number, maxDurationMs: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : Date.now();
+  const safeMax = Number.isFinite(maxDurationMs) && maxDurationMs > 0 ? maxDurationMs : 0;
+  if (raw <= safeNow) return 0;
+  return Math.min(raw, safeNow + safeMax);
+}
+
+/** Read a quarantined corrupt save payload from storage, if present. */
+export function readQuarantinedCorruptSave(storage: Pick<Storage, 'getItem'>): string | null {
+  try {
+    const raw = storage.getItem(CORRUPT_SAVE_BACKUP_KEY);
+    return typeof raw === 'string' && raw.trim().length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Quarantine an unreadable or corrupt save payload into a backup storage key
+ * before clearing the active save key so player data is never silently destroyed.
+ */
+export function quarantineCorruptSave(
+  storage: Pick<Storage, 'setItem' | 'removeItem'>,
+  rawSave: string,
+  error?: unknown
+): boolean {
+  let backedUp = false;
+  try {
+    const envelope = JSON.stringify({
+      quarantinedAt: Date.now(),
+      reason: error instanceof Error ? error.message : String(error ?? 'Unknown load error'),
+      rawSave
+    });
+    storage.setItem(CORRUPT_SAVE_BACKUP_KEY, envelope);
+    backedUp = true;
+  } catch {
+    try {
+      storage.setItem(CORRUPT_SAVE_BACKUP_KEY, rawSave);
+      backedUp = true;
+    } catch {
+      backedUp = false;
+    }
+  }
+  try {
+    storage.removeItem(SAVE_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors in restricted environments
+  }
+  return backedUp;
 }
 
 /** Sanitize prestigeLevel, totalPrestiges, and accumulated prestigeBonusTotal with legacy fallback. */

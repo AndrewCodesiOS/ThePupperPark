@@ -3,7 +3,6 @@ import { BREED_BY_KEY, BREED_ECONOMY_VERSION } from "../breeds";
 import { BASE_OFFLINE_MAGIC_FACTOR, normalizePrestigeLevel, scaleMagicReward } from "../economy";
 import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "../goals";
 import { buildOfflineTimelineSlices } from "../offlineSim";
-import { sanitizeOnboardingState } from "../onboarding";
 import { PackAuraContext, PackTraitBonuses } from "../packAuras";
 import {
   MAX_PARK_SCORE,
@@ -13,7 +12,20 @@ import {
   sanitizeWeeklyParkScoreState
 } from "../parkScore";
 import { getTimeOfDayInfo } from "../render/skyWeatherRenderer";
-import { sanitizePrestigeFields } from "../saveSanitizer";
+import {
+  CORRUPT_SAVE_BACKUP_KEY,
+  SAVE_STORAGE_KEY,
+  clampFutureUntilTimestamp,
+  clampPastTimestamp,
+  extractImportSaveCandidate,
+  quarantineCorruptSave,
+  readQuarantinedCorruptSave,
+  safeParseSaveJson,
+  sanitizeCoreSaveFields,
+  sanitizeDisplayName,
+  sanitizeFiniteNonNegative,
+  sanitizeRosterLevel
+} from "../saveSanitizer";
 import { DogEntity } from "../sim/dogEntity";
 import { ParkNavigation } from "../sim/parkNavigation";
 import {
@@ -85,8 +97,11 @@ export interface SaveManagerConfig {
   EXPANDED_PUP_NAMES_100: readonly string[];
   EXPANDED_PUP_NAMES_SET: ReadonlySet<string>;
   FREE_TREAT_COOLDOWN_MS: number;
+  FRESH_BALL_DURATION_MS?: number;
   FRESH_BALL_POWER_BONUS: number;
+  FRESH_DUCK_DURATION_MS?: number;
   FRESH_DUCK_TREASURE_BONUS: number;
+  FRESH_FRISBEE_DURATION_MS?: number;
   FRESH_FRISBEE_SPEED_BONUS: number;
   HAPPINESS_AWAY_FULL_DECAY_HOURS: number;
   HAPPINESS_ECSTATIC_AWAY_FULL_HOURS: number;
@@ -224,8 +239,11 @@ export function createSaveManager(deps: SaveManagerDeps) {
     EXPANDED_PUP_NAMES_100,
     EXPANDED_PUP_NAMES_SET,
     FREE_TREAT_COOLDOWN_MS,
+    FRESH_BALL_DURATION_MS = 30 * 60 * 1000,
     FRESH_BALL_POWER_BONUS,
+    FRESH_DUCK_DURATION_MS = 12 * 60 * 60 * 1000,
     FRESH_DUCK_TREASURE_BONUS,
+    FRESH_FRISBEE_DURATION_MS = 30 * 60 * 1000,
     FRESH_FRISBEE_SPEED_BONUS,
     HAPPINESS_AWAY_FULL_DECAY_HOURS,
     HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
@@ -454,7 +472,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
       const startCozyFloor = getCozyFloor(prevSaveTime);
       const moodCap = getPackHappinessCap();
       const startMinFloor = Math.min(startCozyFloor, HAPPINESS_CRAVING_MIN_FLOOR);
-      const currentMood = typeof deps.getState().packHappiness === 'number' && !Number.isNaN(deps.getState().packHappiness)
+      const currentMood = typeof deps.getState().packHappiness === 'number' && Number.isFinite(deps.getState().packHappiness)
         ? Math.max(startMinFloor, Math.min(moodCap, deps.getState().packHappiness))
         : startCozyFloor;
 
@@ -783,95 +801,101 @@ export function createSaveManager(deps: SaveManagerDeps) {
   }
 
 
-  function loadGame(): void {
-    const saved = localStorage.getItem('pupperpark_save');
+  function loadGame(options?: { rethrowOnError?: boolean }): void {
+    const saved = localStorage.getItem(SAVE_STORAGE_KEY);
+    let loadedValidSave = false;
     let migratedBreedEconomy = false;
     if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        deps.setState({ ...deps.getState(), ...parsed });
-        const sanitizedPrestige = sanitizePrestigeFields(deps.getState());
-        deps.getState().prestigeLevel = sanitizedPrestige.prestigeLevel;
-        deps.getState().totalPrestiges = sanitizedPrestige.totalPrestiges;
-        deps.getState().prestigeBonusTotal = sanitizedPrestige.prestigeBonusTotal;
-        const loadedBoneCap = getCurrentBoneCap();
-        deps.getState().magicChance = BASE_MAGIC_CHANCE;
-        if (typeof deps.getState().lifetimeBones !== 'number' || Number.isNaN(deps.getState().lifetimeBones)) {
-          deps.getState().lifetimeBones = Math.max(0, deps.getState().bones || 0);
+      const parsedResult = safeParseSaveJson(saved);
+      if (!parsedResult.ok || !parsedResult.data) {
+        if (options?.rethrowOnError) {
+          throw new Error(parsedResult.error || 'Invalid save data');
         }
-        if (typeof deps.getState().runBonesEarned !== 'number' || !Number.isFinite(deps.getState().runBonesEarned) || deps.getState().runBonesEarned < 0) {
-          deps.getState().runBonesEarned = deps.getState().prestigeLevel === 0
-            ? Math.max(deps.getState().lifetimeBones || 0, deps.getState().bones || 0)
-            : Math.max(0, deps.getState().bones || 0);
-        }
-        if (typeof deps.getState().boneCapEverShown !== 'boolean') {
-          deps.getState().boneCapEverShown = Boolean(deps.getState().boneCapReachedNotified);
-        }
-        if (typeof deps.getState().runBoneCapReached !== 'boolean') {
-          deps.getState().runBoneCapReached = (deps.getState().prestigeLevel === 0 && Boolean(deps.getState().boneCapEverShown)) || (deps.getState().bones || 0) >= loadedBoneCap;
-        }
-        if (typeof deps.getState().boneCapReachedNotified !== 'boolean') {
-          deps.getState().boneCapReachedNotified = deps.getState().boneCapEverShown || (deps.getState().bones || 0) >= loadedBoneCap;
-        } else if ((deps.getState().bones || 0) < loadedBoneCap) {
-          deps.getState().boneCapReachedNotified = false;
-        }
-        if (typeof deps.getState().showNameTags !== 'boolean') {
-          deps.getState().showNameTags = true;
-        }
-        if (typeof deps.getState().soundEnabled !== 'boolean') {
-          deps.getState().soundEnabled = true;
-        }
-        if (typeof deps.getState().ambientEnabled !== 'boolean') {
-          deps.getState().ambientEnabled = true;
-        }
-        deps.getState().textScale = normalizeTextScale(deps.getState().textScale);
-        applyTextScale(deps.getState().textScale);
-        const hasExistingProgress =
-          (Number(deps.getState().lifetimeBones) || 0) > 0 ||
-          (Array.isArray(deps.getState().roster) && deps.getState().roster.length > 1) ||
-          (Array.isArray(deps.getState().placedDecorations) && deps.getState().placedDecorations.length > 0);
-        if (typeof deps.getState().hasSeenHint !== 'boolean') {
-          deps.getState().hasSeenHint = hasExistingProgress;
-        } else if (!deps.getState().hasSeenHint && hasExistingProgress) {
-          deps.getState().hasSeenHint = true;
-        }
-        if (typeof deps.getState().hasSeenIntro !== 'boolean') {
-          deps.getState().hasSeenIntro = true;
-        } else if (!deps.getState().hasSeenIntro && hasExistingProgress) {
-          deps.getState().hasSeenIntro = true;
-        }
-        deps.getState().onboarding = sanitizeOnboardingState(parsed.onboarding, parsed);
-        if (deps.getState().onboarding.coreCompleted) {
-          deps.getState().hasSeenHint = true;
-        }
-        const rawParkName = typeof parsed.parkName === 'string' ? parsed.parkName.trim().slice(0, 24) : '';
-        deps.getState().parkName = rawParkName || 'PupperPark';
-        deps.getState().starterBreed =
-          typeof parsed.starterBreed === 'string' && parsed.starterBreed.trim()
-            ? normalizeBreedKey(parsed.starterBreed)
-            : 'aussie';
-        if (typeof deps.getState().cameraAngle !== 'number' || Number.isNaN(deps.getState().cameraAngle)) {
-          deps.getState().cameraAngle = 0;
-        }
-        if (typeof deps.getState().zoomLevel !== 'number' || Number.isNaN(deps.getState().zoomLevel)) {
-          deps.getState().zoomLevel = 1;
-        }
-        deps.getState().zoomLevel = Math.max(MIN_USER_ZOOM, Math.min(MAX_USER_ZOOM, deps.getState().zoomLevel));
-        if (typeof deps.getState().xpTreatTimer !== 'number' || Number.isNaN(deps.getState().xpTreatTimer)) {
-          deps.getState().xpTreatTimer = 0;
-        }
-        if (typeof deps.getState().feastTimer !== 'number' || Number.isNaN(deps.getState().feastTimer)) {
-          deps.getState().feastTimer = 0;
-        }
-        ['kongStacks', 'baconStacks', 'pupCupStacks', 'xpTreatStacks', 'feastStacks'].forEach(sk => {
-          const st = deps.getState();
-          const val = st[sk];
-          if (typeof val !== 'number' || Number.isNaN(val) || val < 0) {
-            st[sk] = 0;
-          } else {
-            st[sk] = Math.min(TIMED_TREAT_MAX_STACKS, Math.floor(val));
+        console.error('Failed to parse save data, quarantining backup', parsedResult.error);
+        quarantineCorruptSave(localStorage, saved, parsedResult.error);
+        syncQuarantinedBackupUI(true);
+      } else {
+        const parsed = parsedResult.data;
+        const loadNowMs = Date.now();
+        const fallbackStateSnapshot = { ...deps.getState() };
+        try {
+          deps.setState({ ...deps.getState(), ...parsed });
+          const core = sanitizeCoreSaveFields(parsed);
+          deps.getState().prestigeLevel = core.prestigeLevel;
+          deps.getState().totalPrestiges = core.totalPrestiges;
+          deps.getState().prestigeBonusTotal = core.prestigeBonusTotal;
+          deps.getState().bones = core.bones;
+          deps.getState().magicBones = core.magicBones;
+          deps.getState().lifetimeBones = core.lifetimeBones;
+          deps.getState().lifetimeMagicBones = core.lifetimeMagicBones;
+          deps.getState().runBonesEarned = core.runBonesEarned;
+          deps.getState().runBoneCapReached = core.runBoneCapReached;
+          deps.getState().parkExpanded = core.parkExpanded;
+          const loadedBoneCap = getCurrentBoneCap();
+          deps.getState().magicChance = BASE_MAGIC_CHANCE;
+          if (typeof deps.getState().boneCapEverShown !== 'boolean') {
+            deps.getState().boneCapEverShown = Boolean(deps.getState().boneCapReachedNotified);
           }
-        });
+          if (typeof deps.getState().boneCapReachedNotified !== 'boolean') {
+            deps.getState().boneCapReachedNotified = deps.getState().boneCapEverShown || (deps.getState().bones || 0) >= loadedBoneCap;
+          } else if ((deps.getState().bones || 0) < loadedBoneCap) {
+            deps.getState().boneCapReachedNotified = false;
+          }
+          if (typeof deps.getState().showNameTags !== 'boolean') {
+            deps.getState().showNameTags = true;
+          }
+          if (typeof deps.getState().soundEnabled !== 'boolean') {
+            deps.getState().soundEnabled = true;
+          }
+          if (typeof deps.getState().ambientEnabled !== 'boolean') {
+            deps.getState().ambientEnabled = true;
+          }
+          deps.getState().textScale = normalizeTextScale(deps.getState().textScale);
+          applyTextScale(deps.getState().textScale);
+          const hasExistingProgress =
+            (Number(deps.getState().lifetimeBones) || 0) > 0 ||
+            (Array.isArray(deps.getState().roster) && deps.getState().roster.length > 1) ||
+            (Array.isArray(deps.getState().placedDecorations) && deps.getState().placedDecorations.length > 0);
+          if (typeof deps.getState().hasSeenHint !== 'boolean') {
+            deps.getState().hasSeenHint = hasExistingProgress;
+          } else if (!deps.getState().hasSeenHint && hasExistingProgress) {
+            deps.getState().hasSeenHint = true;
+          }
+          if (typeof deps.getState().hasSeenIntro !== 'boolean') {
+            deps.getState().hasSeenIntro = true;
+          } else if (!deps.getState().hasSeenIntro && hasExistingProgress) {
+            deps.getState().hasSeenIntro = true;
+          }
+          deps.getState().onboarding = core.onboarding;
+          if (deps.getState().onboarding.coreCompleted) {
+            deps.getState().hasSeenHint = true;
+          }
+          deps.getState().parkName = sanitizeDisplayName(parsed.parkName, 'PupperPark', 24);
+          deps.getState().starterBreed =
+            typeof parsed.starterBreed === 'string' && parsed.starterBreed.trim()
+              ? normalizeBreedKey(parsed.starterBreed)
+              : 'aussie';
+          if (typeof deps.getState().cameraAngle !== 'number' || !Number.isFinite(deps.getState().cameraAngle)) {
+            deps.getState().cameraAngle = 0;
+          }
+          if (typeof deps.getState().zoomLevel !== 'number' || !Number.isFinite(deps.getState().zoomLevel)) {
+            deps.getState().zoomLevel = 1;
+          }
+          deps.getState().zoomLevel = Math.max(MIN_USER_ZOOM, Math.min(MAX_USER_ZOOM, deps.getState().zoomLevel));
+          deps.getState().pupCupTimer = sanitizeFiniteNonNegative(deps.getState().pupCupTimer, 0);
+          deps.getState().kongTimer = sanitizeFiniteNonNegative(deps.getState().kongTimer, 0);
+          deps.getState().baconTimer = sanitizeFiniteNonNegative(deps.getState().baconTimer, 0);
+          deps.getState().xpTreatTimer = sanitizeFiniteNonNegative(deps.getState().xpTreatTimer, 0);
+          deps.getState().feastTimer = sanitizeFiniteNonNegative(deps.getState().feastTimer, 0);
+          ['kongStacks', 'baconStacks', 'pupCupStacks', 'xpTreatStacks', 'feastStacks'].forEach(sk => {
+            const st = deps.getState();
+            const val = st[sk];
+            if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+              st[sk] = 0;
+            } else {
+              st[sk] = Math.min(TIMED_TREAT_MAX_STACKS, Math.floor(val));
+            }
+          });
         if (!deps.getState().shinyDogs) deps.getState().shinyDogs = [];
         if (!deps.getState().perks) deps.getState().perks = [];
         const rawPity = Number(deps.getState().treasurePityProgress);
@@ -1059,30 +1083,26 @@ export function createSaveManager(deps: SaveManagerDeps) {
           deps.getState().manorOfferingsDateKey = todayOfferKey;
           deps.getState().manorOfferingsUsed = 0;
         }
-        if (typeof deps.getState().digPower !== 'number' || Number.isNaN(deps.getState().digPower)) {
+        if (typeof deps.getState().digPower !== 'number' || !Number.isFinite(deps.getState().digPower)) {
           deps.getState().digPower = BASE_DIG_POWER;
         }
         deps.getState().digPower = Math.max(BASE_DIG_POWER, Math.min(MAX_DIG_POWER, deps.getState().digPower));
-        if (typeof deps.getState().speedMultiplier !== 'number' || Number.isNaN(deps.getState().speedMultiplier)) {
+        if (typeof deps.getState().speedMultiplier !== 'number' || !Number.isFinite(deps.getState().speedMultiplier)) {
           deps.getState().speedMultiplier = BASE_SPEED_MULTIPLIER;
         }
         deps.getState().speedMultiplier = Math.max(BASE_SPEED_MULTIPLIER, Math.min(MAX_SPEED_MULTIPLIER, deps.getState().speedMultiplier));
-        if (typeof deps.getState().idleMultiplier !== 'number' || Number.isNaN(deps.getState().idleMultiplier)) {
+        if (typeof deps.getState().idleMultiplier !== 'number' || !Number.isFinite(deps.getState().idleMultiplier)) {
           deps.getState().idleMultiplier = BASE_IDLE_MULTIPLIER;
         }
         deps.getState().idleMultiplier = Math.max(BASE_IDLE_MULTIPLIER, Math.min(MAX_IDLE_MULTIPLIER, deps.getState().idleMultiplier));
-        deps.getState().freshBallUntil =
-          typeof deps.getState().freshBallUntil === 'number' && Number.isFinite(deps.getState().freshBallUntil) && deps.getState().freshBallUntil > 0
-            ? deps.getState().freshBallUntil
-            : 0;
-        deps.getState().freshDuckUntil =
-          typeof deps.getState().freshDuckUntil === 'number' && Number.isFinite(deps.getState().freshDuckUntil) && deps.getState().freshDuckUntil > 0
-            ? deps.getState().freshDuckUntil
-            : 0;
-        deps.getState().freshFrisbeeUntil =
-          typeof deps.getState().freshFrisbeeUntil === 'number' && Number.isFinite(deps.getState().freshFrisbeeUntil) && deps.getState().freshFrisbeeUntil > 0
-            ? deps.getState().freshFrisbeeUntil
-            : 0;
+        const clampFreshUntilForLoad = (raw: unknown, maxDurMs: number): number => {
+          if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+          // Preserve legitimate historical expirations for away settlement while blocking clock-forward exploits
+          return raw > loadNowMs + maxDurMs ? loadNowMs + maxDurMs : raw;
+        };
+        deps.getState().freshBallUntil = clampFreshUntilForLoad(deps.getState().freshBallUntil, FRESH_BALL_DURATION_MS);
+        deps.getState().freshDuckUntil = clampFreshUntilForLoad(deps.getState().freshDuckUntil, FRESH_DUCK_DURATION_MS);
+        deps.getState().freshFrisbeeUntil = clampFreshUntilForLoad(deps.getState().freshFrisbeeUntil, FRESH_FRISBEE_DURATION_MS);
         deps.getState().doghouseChristmasLightsUnlocked = Boolean(parsed.doghouseChristmasLightsUnlocked);
         deps.getState().doghouseChristmasLightsOn =
           deps.getState().doghouseChristmasLightsUnlocked && Boolean(parsed.doghouseChristmasLightsOn);
@@ -1095,33 +1115,24 @@ export function createSaveManager(deps: SaveManagerDeps) {
         deps.getState().isClearingDecor = false;
         deps.getState().isPaintingTiles = false;
         deps.getState().activeTileBrush = 'grass';
-        if (typeof deps.getState().lastWhistleBoostAt !== 'number' || Number.isNaN(deps.getState().lastWhistleBoostAt)) {
-          deps.getState().lastWhistleBoostAt = 0;
-        }
-        if (typeof deps.getState().lastFreeTreatAt !== 'number' || Number.isNaN(deps.getState().lastFreeTreatAt)) {
-          deps.getState().lastFreeTreatAt = 0;
-        }
+        deps.getState().lastWhistleBoostAt = clampPastTimestamp(deps.getState().lastWhistleBoostAt, loadNowMs, 0);
+        deps.getState().lastFreeTreatAt = clampPastTimestamp(deps.getState().lastFreeTreatAt, loadNowMs, 0);
         if (typeof parsed.lastTreatAt !== 'number' || !Number.isFinite(parsed.lastTreatAt) || parsed.lastTreatAt <= 0) {
-          const fallbackSavedAt =
-            typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
-              ? parsed.lastSaveTime
-              : Date.now();
+          const fallbackSavedAt = clampPastTimestamp(parsed.lastSaveTime, loadNowMs, loadNowMs);
           deps.getState().lastTreatAt = Math.max(deps.getState().lastFreeTreatAt || 0, fallbackSavedAt);
         } else {
-          deps.getState().lastTreatAt = parsed.lastTreatAt;
+          deps.getState().lastTreatAt = clampPastTimestamp(parsed.lastTreatAt, loadNowMs, loadNowMs);
         }
-        if (typeof parsed.packHappiness !== 'number' || Number.isNaN(parsed.packHappiness)) {
+        if (typeof parsed.packHappiness !== 'number' || !Number.isFinite(parsed.packHappiness)) {
           deps.getState().packHappiness = getCozyFloor();
         } else {
           const minLoadedFloor = Math.min(getCozyFloor(), HAPPINESS_CRAVING_MIN_FLOOR);
           deps.getState().packHappiness = Math.max(minLoadedFloor, Math.min(getPackHappinessCap(), parsed.packHappiness));
         }
         if (typeof parsed.startDate !== 'number' || !Number.isFinite(parsed.startDate) || parsed.startDate <= 0) {
-          deps.getState().startDate = typeof parsed.lastSaveTime === 'number' && Number.isFinite(parsed.lastSaveTime) && parsed.lastSaveTime > 0
-            ? parsed.lastSaveTime
-            : Date.now();
+          deps.getState().startDate = clampPastTimestamp(parsed.lastSaveTime, loadNowMs, loadNowMs);
         } else {
-          deps.getState().startDate = parsed.startDate;
+          deps.getState().startDate = clampPastTimestamp(parsed.startDate, loadNowMs, loadNowMs);
         }
         if (typeof parsed.activePlaySeconds !== 'number' || !Number.isFinite(parsed.activePlaySeconds) || parsed.activePlaySeconds < 0) {
           deps.getState().activePlaySeconds = 0;
@@ -1387,10 +1398,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
             progress: cleanProgress,
             claimed: cleanDailyClaimed,
             bonusClaimed: Boolean(rawDaily.bonusClaimed),
-            lastCheckInAt:
-              typeof rawDaily.lastCheckInAt === 'number' && Number.isFinite(rawDaily.lastCheckInAt) && rawDaily.lastCheckInAt > 0
-                ? rawDaily.lastCheckInAt
-                : 0
+            lastCheckInAt: clampPastTimestamp(rawDaily.lastCheckInAt, loadNowMs, 0)
           };
           if (
             typeof rawDaily.bonesPerMinSnapshot === 'number' &&
@@ -1408,7 +1416,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
         }
         if (!deps.getState().dogs) deps.getState().dogs = {};
         if (!deps.getState().costs) deps.getState().costs = {};
-        const rawEconomyVersion = typeof parsed.breedEconomyVersion === 'number' && !Number.isNaN(parsed.breedEconomyVersion)
+        const rawEconomyVersion = typeof parsed.breedEconomyVersion === 'number' && Number.isFinite(parsed.breedEconomyVersion)
           ? parsed.breedEconomyVersion
           : 1;
         const shouldResetBreedCosts = rawEconomyVersion < BREED_ECONOMY_VERSION;
@@ -1422,26 +1430,38 @@ export function createSaveManager(deps: SaveManagerDeps) {
         deps.getState().breedEconomyVersion = BREED_ECONOMY_VERSION;
         Object.keys(BREED_CONFIG).forEach(b => {
           if (deps.getState().dogs[b] === undefined) deps.getState().dogs[b] = 0;
-          if (shouldResetBreedCosts || !deps.getState().costs[b]) {
+          const savedBreedCost = deps.getState().costs[b];
+          if (shouldResetBreedCosts || typeof savedBreedCost !== 'number' || !Number.isFinite(savedBreedCost) || savedBreedCost <= 0) {
             deps.getState().costs[b] = BREED_CONFIG[b].cost;
           } else {
-            deps.getState().costs[b] = Math.min(BREED_CONFIG[b].priceCap, deps.getState().costs[b]);
+            deps.getState().costs[b] = Math.min(BREED_CONFIG[b].priceCap, savedBreedCost);
           }
         });
         Object.keys(TOY_CONFIG).forEach(t => {
-          if (!deps.getState().costs[t]) deps.getState().costs[t] = TOY_CONFIG[t].baseCost;
-          else deps.getState().costs[t] = Math.max(TOY_CONFIG[t].baseCost, Math.min(TOY_CONFIG[t].priceCap, deps.getState().costs[t]));
+          const savedToyCost = deps.getState().costs[t];
+          if (typeof savedToyCost !== 'number' || !Number.isFinite(savedToyCost) || savedToyCost <= 0) {
+            deps.getState().costs[t] = TOY_CONFIG[t].baseCost;
+          } else {
+            deps.getState().costs[t] = Math.max(TOY_CONFIG[t].baseCost, Math.min(TOY_CONFIG[t].priceCap, savedToyCost));
+          }
         });
         Object.keys(TREAT_CONFIG).forEach(tr => {
           deps.getState().costs[tr] = TREAT_CONFIG[tr].baseCost;
         });
+        loadedValidSave = true;
       } catch (e) {
-        console.error('Failed to load save data, resetting save', e);
-        localStorage.removeItem('pupperpark_save');
+        if (options?.rethrowOnError) {
+          throw e;
+        }
+        console.error('Failed to load save data, quarantining backup', e);
+        deps.setState(fallbackStateSnapshot);
+        quarantineCorruptSave(localStorage, saved, e);
+        syncQuarantinedBackupUI(true);
+      }
       }
     }
 
-    if (saved && (!Array.isArray(deps.getState().roster) || deps.getState().roster.length === 0)) {
+    if (loadedValidSave && (!Array.isArray(deps.getState().roster) || deps.getState().roster.length === 0)) {
       deps.getState().roster = [];
       Object.keys(deps.getState().dogs || {}).forEach(rawBreed => {
         const breed = normalizeBreedKey(rawBreed);
@@ -1457,12 +1477,12 @@ export function createSaveManager(deps: SaveManagerDeps) {
     }
 
     const activeBoneCap = getCurrentBoneCap();
-    if (typeof deps.getState().bones !== 'number' || Number.isNaN(deps.getState().bones) || deps.getState().bones < 0) {
+    if (typeof deps.getState().bones !== 'number' || !Number.isFinite(deps.getState().bones) || deps.getState().bones < 0) {
       deps.getState().bones = 0;
     } else if (deps.getState().bones > activeBoneCap) {
       deps.getState().bones = activeBoneCap;
     }
-    if (typeof deps.getState().magicBones !== 'number' || Number.isNaN(deps.getState().magicBones) || deps.getState().magicBones < 0) {
+    if (typeof deps.getState().magicBones !== 'number' || !Number.isFinite(deps.getState().magicBones) || deps.getState().magicBones < 0) {
       deps.getState().magicBones = 0;
     }
 
@@ -1518,7 +1538,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
       }
     }
 
-    if (typeof deps.getState().nextNameIndex !== 'number' || Number.isNaN(deps.getState().nextNameIndex) || deps.getState().nextNameIndex < 0) {
+    if (typeof deps.getState().nextNameIndex !== 'number' || !Number.isFinite(deps.getState().nextNameIndex) || deps.getState().nextNameIndex < 0) {
       deps.getState().nextNameIndex = deps.getState().roster.length % DEFAULT_PUP_NAMES.length;
     } else {
       deps.getState().nextNameIndex = Math.floor(deps.getState().nextNameIndex) % DEFAULT_PUP_NAMES.length;
@@ -1531,25 +1551,31 @@ export function createSaveManager(deps: SaveManagerDeps) {
         entry.id = `${idPrefix}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
       }
       seenDogIds.add(entry.id);
-      if (!entry.name) entry.name = generateDefaultName(entry.breed, idx + 1);
-      if (typeof entry.level !== 'number' || entry.level < 1) entry.level = 1;
+      entry.name = sanitizeDisplayName(entry.name, generateDefaultName(entry.breed, idx + 1), 24);
+      entry.level = sanitizeRosterLevel(entry.level, MAX_DOG_LEVEL);
       if (entry.level >= MAX_DOG_LEVEL) {
         entry.level = MAX_DOG_LEVEL;
         entry.xp = 0;
       } else {
-        if (typeof entry.xp !== 'number' || Number.isNaN(entry.xp) || entry.xp < 0) entry.xp = 0;
+        entry.xp = sanitizeFiniteNonNegative(entry.xp, 0);
         const maxCarryXp = Math.max(0, getXpNeededForLevel(entry.level) - 1);
         if (entry.xp > maxCarryXp) entry.xp = maxCarryXp;
       }
-      if (typeof entry.bonesEarned !== 'number' || Number.isNaN(entry.bonesEarned) || entry.bonesEarned < 0) entry.bonesEarned = 0;
-      if (typeof entry.digsCompleted !== 'number' || Number.isNaN(entry.digsCompleted) || entry.digsCompleted < 0) entry.digsCompleted = 0;
+      entry.bonesEarned = sanitizeFiniteNonNegative(entry.bonesEarned, 0);
+      entry.digsCompleted = Math.floor(sanitizeFiniteNonNegative(entry.digsCompleted, 0));
       if (typeof entry.isFavorite !== 'boolean') entry.isFavorite = false;
       if (typeof entry.isShiny !== 'boolean') entry.isShiny = false;
       if (entry.shinyColor !== null && typeof entry.shinyColor !== 'string') entry.shinyColor = null;
       if (
         typeof entry.bonusPayout !== 'number' ||
+        !Number.isFinite(entry.bonusPayout) ||
+        entry.bonusPayout < 0 ||
         typeof entry.bonusScaling !== 'number' ||
+        !Number.isFinite(entry.bonusScaling) ||
+        entry.bonusScaling < 0 ||
         typeof entry.bonusXp !== 'number' ||
+        !Number.isFinite(entry.bonusXp) ||
+        entry.bonusXp < 0 ||
         !entry.rollGrade
       ) {
         const rolled = rollDogBonusStats();
@@ -1558,26 +1584,22 @@ export function createSaveManager(deps: SaveManagerDeps) {
         entry.bonusXp = rolled.bonusXp;
         entry.rollGrade = rolled.rollGrade;
       }
-      if (typeof entry.rerollCount !== 'number' || Number.isNaN(entry.rerollCount) || entry.rerollCount < 0) {
-        entry.rerollCount = 0;
-      }
-      if (typeof entry.lastPetHappinessAt !== 'number' || Number.isNaN(entry.lastPetHappinessAt) || entry.lastPetHappinessAt < 0) {
-        entry.lastPetHappinessAt = 0;
-      }
+      entry.rerollCount = Math.floor(sanitizeFiniteNonNegative(entry.rerollCount, 0));
+      entry.lastPetHappinessAt = clampPastTimestamp(entry.lastPetHappinessAt, Date.now(), 0);
     };
 
     deps.getState().roster.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'dog'));
     deps.getState().dogBox.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'boxdog'));
 
-    const loadedCamAngle = typeof deps.getState().cameraAngle === 'number' && !Number.isNaN(deps.getState().cameraAngle)
+    const loadedCamAngle = typeof deps.getState().cameraAngle === 'number' && Number.isFinite(deps.getState().cameraAngle)
       ? deps.getState().cameraAngle
       : 0;
-    const loadedCamZoom = typeof deps.getState().zoomLevel === 'number' && !Number.isNaN(deps.getState().zoomLevel)
+    const loadedCamZoom = typeof deps.getState().zoomLevel === 'number' && Number.isFinite(deps.getState().zoomLevel)
       ? deps.getState().zoomLevel
       : 1;
     deps.setCamera(loadedCamAngle, loadedCamZoom);
 
-    if (typeof deps.getState().lifetimeBones !== 'number' || Number.isNaN(deps.getState().lifetimeBones) || deps.getState().lifetimeBones < 0) {
+    if (typeof deps.getState().lifetimeBones !== 'number' || !Number.isFinite(deps.getState().lifetimeBones) || deps.getState().lifetimeBones < 0) {
       deps.getState().lifetimeBones = Math.max(0, deps.getState().bones || 0);
     }
 
@@ -1597,7 +1619,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
     resize(true);
 
     hasLoadedGame = true;
-    loadedFromExistingSave = Boolean(saved);
+    loadedFromExistingSave = loadedValidSave;
     if (!document.hidden) {
       handleReturnToGame(Date.now());
     }
@@ -1609,6 +1631,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
   const SAVE_COOLDOWN_MS = 1200;
   let pendingSaveTimeout: ReturnType<typeof setTimeout> | null = null;
   let lastWrittenSaveAt = 0;
+  let lastStorageErrorWarnAt = 0;
 
   function saveGameAt(timestampMs = Date.now()): void {
     const cam = deps.getCamera();
@@ -1621,9 +1644,16 @@ export function createSaveManager(deps: SaveManagerDeps) {
       pendingSaveTimeout = null;
     }
     try {
-      localStorage.setItem('pupperpark_save', JSON.stringify(deps.getState()));
+      localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(deps.getState()));
     } catch {
-      // Ignore storage quota/restriction errors
+      const warnNow = Date.now();
+      if (warnNow - lastStorageErrorWarnAt > 60_000) {
+        lastStorageErrorWarnAt = warnNow;
+        showSaveBackupStatus(
+          'Browser storage is full or restricted — autosave could not write. Use Export Save in Settings to back up your park.',
+          true
+        );
+      }
     }
   }
 
@@ -1638,7 +1668,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
     const now = Date.now();
     if (
       typeof deps.getState().lastSaveTime === 'number' &&
-      !Number.isNaN(deps.getState().lastSaveTime) &&
+      Number.isFinite(deps.getState().lastSaveTime) &&
       (now - deps.getState().lastSaveTime) / 1000 > AWAY_MIN_SECONDS
     ) {
       handleReturnToGame(now);
@@ -1802,7 +1832,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
     }
     if (
       typeof deps.getState().lastSaveTime === 'number' &&
-      !Number.isNaN(deps.getState().lastSaveTime) &&
+      Number.isFinite(deps.getState().lastSaveTime) &&
       (now - deps.getState().lastSaveTime) / 1000 > AWAY_MIN_SECONDS
     ) {
       handleReturnToGame(now);
@@ -2126,6 +2156,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
 
 
   const saveBackupStatusEl = document.getElementById('saveBackupStatus');
+  const quarantinedBackupRowEl = document.getElementById('quarantinedBackupRow');
   let saveBackupStatusTimer: number | null = null;
   function showSaveBackupStatus(message: string, isError = false): void {
     if (!saveBackupStatusEl) return;
@@ -2139,6 +2170,57 @@ export function createSaveManager(deps: SaveManagerDeps) {
       saveBackupStatusEl.style.display = 'none';
       saveBackupStatusTimer = null;
     }, 6500);
+  }
+
+  function syncQuarantinedBackupUI(announceIfFound = false): void {
+    const rawBackup = readQuarantinedCorruptSave(localStorage);
+    const hasBackup = Boolean(rawBackup);
+    if (quarantinedBackupRowEl) {
+      quarantinedBackupRowEl.style.display = hasBackup ? 'flex' : 'none';
+    }
+    if (announceIfFound && hasBackup) {
+      showSaveBackupStatus(
+        'A corrupted save was detected and quarantined safely. You can download it from Settings -> Local Save Backup.',
+        true
+      );
+    }
+  }
+
+  function downloadQuarantinedBackup(): void {
+    initAudio();
+    const rawBackup = readQuarantinedCorruptSave(localStorage);
+    if (!rawBackup) {
+      syncQuarantinedBackupUI(false);
+      return;
+    }
+    try {
+      const blob = new Blob([rawBackup], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `pupperpark-quarantined-backup-${getLocalDateKey(Date.now())}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      sfx.collect();
+      showSaveBackupStatus('Downloaded quarantined save backup.');
+    } catch {
+      sfx.thud();
+      showSaveBackupStatus('Could not download quarantined backup on this device.', true);
+    }
+  }
+
+  function clearQuarantinedBackup(): void {
+    initAudio();
+    try {
+      localStorage.removeItem(CORRUPT_SAVE_BACKUP_KEY);
+    } catch {
+      // Ignore restricted storage environments
+    }
+    syncQuarantinedBackupUI(false);
+    sfx.uiClick();
+    showSaveBackupStatus('Cleared quarantined backup from local storage.');
   }
 
   function exportSaveToFile(): void {
@@ -2171,41 +2253,32 @@ export function createSaveManager(deps: SaveManagerDeps) {
   }
 
   function importSaveFromJsonText(rawText: string): void {
-    let parsedRoot: unknown;
-    try {
-      parsedRoot = JSON.parse(rawText);
-    } catch {
+    const extracted = extractImportSaveCandidate(rawText);
+    if (!extracted.ok) {
       sfx.thud();
-      showSaveBackupStatus('Invalid file — please choose a valid PupperPark .json backup.', true);
-      return;
-    }
-
-    if (!parsedRoot || typeof parsedRoot !== 'object' || Array.isArray(parsedRoot)) {
-      sfx.thud();
-      showSaveBackupStatus('Invalid save structure — file is not a PupperPark backup.', true);
-      return;
-    }
-
-    const rootObj = parsedRoot as Record<string, unknown>;
-    const candidate = (rootObj.app === 'PupperPark' && rootObj.save && typeof rootObj.save === 'object' && !Array.isArray(rootObj.save))
-      ? rootObj.save as Record<string, unknown>
-      : rootObj;
-
-    const looksValid =
-      Array.isArray(candidate.roster) ||
-      typeof candidate.bones === 'number' ||
-      typeof candidate.magicBones === 'number' ||
-      Array.isArray(candidate.perks);
-
-    if (!looksValid) {
-      sfx.thud();
-      showSaveBackupStatus('This JSON file does not look like a PupperPark save backup.', true);
+      showSaveBackupStatus(extracted.error, true);
       return;
     }
 
     const importNow = Date.now();
+    const preSanitizedCore = sanitizeCoreSaveFields(extracted.data, importNow);
     const sanitizedImport: Record<string, unknown> = {
-      ...candidate,
+      ...extracted.data,
+      prestigeLevel: preSanitizedCore.prestigeLevel,
+      totalPrestiges: preSanitizedCore.totalPrestiges,
+      prestigeBonusTotal: preSanitizedCore.prestigeBonusTotal,
+      bones: preSanitizedCore.bones,
+      magicBones: preSanitizedCore.magicBones,
+      lifetimeBones: preSanitizedCore.lifetimeBones,
+      lifetimeMagicBones: preSanitizedCore.lifetimeMagicBones,
+      runBonesEarned: preSanitizedCore.runBonesEarned,
+      runBoneCapReached: preSanitizedCore.runBoneCapReached,
+      parkExpanded: preSanitizedCore.parkExpanded,
+      onboarding: preSanitizedCore.onboarding,
+      parkName: sanitizeDisplayName(extracted.data.parkName, 'PupperPark', 24),
+      freshBallUntil: clampFutureUntilTimestamp(extracted.data.freshBallUntil, importNow, FRESH_BALL_DURATION_MS),
+      freshDuckUntil: clampFutureUntilTimestamp(extracted.data.freshDuckUntil, importNow, FRESH_DUCK_DURATION_MS),
+      freshFrisbeeUntil: clampFutureUntilTimestamp(extracted.data.freshFrisbeeUntil, importNow, FRESH_FRISBEE_DURATION_MS),
       lastSaveTime: importNow,
       isDraftingPerk: false,
       isPlacingDecor: false,
@@ -2215,11 +2288,36 @@ export function createSaveManager(deps: SaveManagerDeps) {
       isPaintingTiles: false
     };
 
+    let serializedImport: string;
+    try {
+      serializedImport = JSON.stringify(sanitizedImport);
+    } catch {
+      sfx.thud();
+      showSaveBackupStatus('Could not serialize imported save file.', true);
+      return;
+    }
+
+    // Snapshot previous park before resetting so any import failure rolls back cleanly
+    const prevSavedRaw = (() => {
+      try {
+        return localStorage.getItem(SAVE_STORAGE_KEY);
+      } catch {
+        return null;
+      }
+    })();
+    const prevLiveFallbackRaw = (() => {
+      try {
+        return JSON.stringify(deps.getState());
+      } catch {
+        return null;
+      }
+    })();
+
     try {
       // Reset live state cleanly first so no fields from the previous park leak into the import
       performReset(0, 0);
-      localStorage.setItem('pupperpark_save', JSON.stringify(sanitizedImport));
-      loadGame();
+      localStorage.setItem(SAVE_STORAGE_KEY, serializedImport);
+      loadGame({ rethrowOnError: true });
       deps.getNav().invalidateNavCache();
       renderDogsShop();
       renderRosterTab();
@@ -2231,13 +2329,35 @@ export function createSaveManager(deps: SaveManagerDeps) {
       showSaveBackupStatus(
         `Save imported! Restored ${deps.getState().roster.length} pups, ${Math.floor(deps.getState().bones).toLocaleString()} Bones & ${Math.floor(deps.getState().magicBones).toLocaleString()} Magic.`
       );
-    } catch {
+    } catch (err) {
+      console.error('Failed to import save file, rolling back to previous park', err);
+      const rollbackPayload = prevSavedRaw ?? prevLiveFallbackRaw;
+      try {
+        performReset(0, 0);
+        if (rollbackPayload) {
+          localStorage.setItem(SAVE_STORAGE_KEY, rollbackPayload);
+        } else {
+          localStorage.removeItem(SAVE_STORAGE_KEY);
+        }
+        loadGame();
+        deps.getNav().invalidateNavCache();
+        renderDogsShop();
+        renderRosterTab();
+        renderTreasuresTab();
+        renderGoalsTab();
+        updateUI();
+      } catch (rollbackErr) {
+        console.error('Rollback after failed save import failed', rollbackErr);
+      }
       sfx.thud();
-      showSaveBackupStatus('Failed to load imported save file.', true);
+      showSaveBackupStatus('Failed to load imported save file — your previous park was preserved.', true);
     }
   }
 
   document.getElementById('btnExportSave')?.addEventListener('click', exportSaveToFile);
+  document.getElementById('btnDownloadQuarantinedSave')?.addEventListener('click', downloadQuarantinedBackup);
+  document.getElementById('btnClearQuarantinedSave')?.addEventListener('click', clearQuarantinedBackup);
+  syncQuarantinedBackupUI(false);
   const importSaveInput = document.getElementById('importSaveInput') as HTMLInputElement | null;
   document.getElementById('btnImportSave')?.addEventListener('click', () => {
     initAudio();

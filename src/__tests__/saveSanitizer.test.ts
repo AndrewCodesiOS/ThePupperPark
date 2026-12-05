@@ -1,12 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CORRUPT_SAVE_BACKUP_KEY,
+  SAVE_STORAGE_KEY,
+  clampFutureUntilTimestamp,
+  clampPastTimestamp,
+  extractImportSaveCandidate,
   migrateLegacyBenchDecor,
+  quarantineCorruptSave,
+  readQuarantinedCorruptSave,
   safeParseSaveJson,
   sanitizeCoreSaveFields,
-  sanitizePrestigeFields
+  sanitizeDisplayName,
+  sanitizeFiniteNonNegative,
+  sanitizePrestigeFields,
+  sanitizeRosterLevel
 } from '../saveSanitizer';
 import { BASE_MAX_OFFLINE_SECONDS, MANOR_MAX_OFFLINE_SECONDS } from '../economy';
-import { ACHIEVEMENTS, GoalSnapshot } from '../goals';
+import { ACHIEVEMENTS, ALL_ACHIEVEMENTS_ID, GoalSnapshot, REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT } from '../goals';
 
 describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
   it('safely handles malformed, empty, or non-object JSON payloads', () => {
@@ -242,7 +252,7 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       everCampfireInSnow: true,
       auroraShiniesFound: 1,
       bestParkScore: 760,
-      otherAchievementsCompletedCount: ACHIEVEMENTS.length - 1
+      otherAchievementsCompletedCount: REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT
     };
 
     // Prestige assertions
@@ -273,12 +283,16 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_weather_rain_digs_500').getValue(baseSnap)).toBeLessThan(500);
     expect(byId('ach_weather_aurora_shiny').getValue(baseSnap)).toBe(1);
 
-    // Shiny starter vs recruited shiny (no overlap), completionist & recent feature achievements
+    // Shiny starter is a Bonus Feat excluded from Ultimate Park Legend so players aren't soft-locked
+    expect(byId('ach_shiny_starter').isBonusFeat).toBe(true);
     expect(byId('ach_shiny_starter').getValue(baseSnap)).toBe(1);
     expect(byId('ach_shiny_1').getValue(baseSnap)).toBe(0);
     expect(byId('ach_shiny_1').getValue({ ...baseSnap, hasRecruitedShiny: true })).toBe(1);
-    expect(byId('ach_all_achievements').target).toBe(ACHIEVEMENTS.length - 1);
-    expect(byId('ach_all_achievements').getValue(baseSnap)).toBe(ACHIEVEMENTS.length - 1);
+    expect(REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT).toBe(
+      ACHIEVEMENTS.filter(a => a.id !== ALL_ACHIEVEMENTS_ID && !a.isBonusFeat).length
+    );
+    expect(byId('ach_all_achievements').target).toBe(REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT);
+    expect(byId('ach_all_achievements').getValue(baseSnap)).toBe(REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT);
     expect(byId('ach_park_named').getValue(baseSnap)).toBe(1);
     expect(byId('ach_decor_campfire').getValue(baseSnap)).toBe(1);
     expect(byId('ach_decor_gazebo').getValue(baseSnap)).toBe(1);
@@ -302,5 +316,101 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_dog_treats_1000').getValue(baseSnap)).toBeGreaterThanOrEqual(1000);
     expect(byId('ach_treats_all_types').getValue(baseSnap)).toBe(6);
     expect(byId('ach_treats_feast_25').getValue(baseSnap)).toBe(25);
+  });
+
+  it('sanitizes player display names, rejects NaN/Infinity levels & values, validates imports, and quarantines corrupt saves', () => {
+    // Display name sanitization
+    expect(sanitizeDisplayName('  Biscuit\u0000\n  Pup  ', 'Fallback', 24)).toBe('Biscuit Pup');
+    expect(sanitizeDisplayName('   \u0007\t  ', 'PupperPark', 24)).toBe('PupperPark');
+    expect(sanitizeDisplayName(12345, 'Scout', 24)).toBe('Scout');
+    expect(sanitizeDisplayName('A'.repeat(40), 'Fallback', 24)).toHaveLength(24);
+
+    // Finite non-negative and roster level guards
+    expect(sanitizeFiniteNonNegative(Number.NaN, 5)).toBe(5);
+    expect(sanitizeFiniteNonNegative(Number.POSITIVE_INFINITY, 0)).toBe(0);
+    expect(sanitizeFiniteNonNegative(-10, 0)).toBe(0);
+    expect(sanitizeFiniteNonNegative(500, 0, 100)).toBe(100);
+
+    expect(sanitizeRosterLevel(Number.NaN, 100)).toBe(1);
+    expect(sanitizeRosterLevel(Number.POSITIVE_INFINITY, 100)).toBe(1);
+    expect(sanitizeRosterLevel(-5, 100)).toBe(1);
+    expect(sanitizeRosterLevel(0, 100)).toBe(1);
+    expect(sanitizeRosterLevel(42.9, 100)).toBe(42);
+    expect(sanitizeRosterLevel(999, 100)).toBe(100);
+
+    // Import save extraction
+    expect(extractImportSaveCandidate('{not valid json').ok).toBe(false);
+    expect(extractImportSaveCandidate('[1,2,3]').ok).toBe(false);
+    expect(extractImportSaveCandidate(JSON.stringify({ unrelated: true })).ok).toBe(false);
+
+    const wrappedImport = extractImportSaveCandidate(
+      JSON.stringify({ app: 'PupperPark', formatVersion: 1, save: { bones: 250, roster: [] } })
+    );
+    expect(wrappedImport.ok).toBe(true);
+    if (wrappedImport.ok) {
+      expect(wrappedImport.data.bones).toBe(250);
+    }
+
+    const rawImport = extractImportSaveCandidate(JSON.stringify({ magicBones: 12 }));
+    expect(rawImport.ok).toBe(true);
+
+    // Corrupt save quarantine preserves raw payload before clearing active key
+    const store = new Map<string, string>([[SAVE_STORAGE_KEY, '{corrupt_json']]);
+    const mockStorage = {
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      }
+    };
+    const backedUp = quarantineCorruptSave(mockStorage, '{corrupt_json', new Error('Unexpected token'));
+    expect(backedUp).toBe(true);
+    expect(store.has(SAVE_STORAGE_KEY)).toBe(false);
+    const quarantined = store.get(CORRUPT_SAVE_BACKUP_KEY);
+    expect(quarantined).toBeDefined();
+    expect(JSON.parse(quarantined!).rawSave).toBe('{corrupt_json');
+  });
+
+  it('clamps future-skewed past timestamps, bounds timed-buff until timestamps, and reads quarantined backups safely', () => {
+    const now = 1_760_000_000_000;
+
+    // clampPastTimestamp clamps future timestamps to nowMs (preventing multi-month cooldown lockouts)
+    expect(clampPastTimestamp(now + 86_400_000, now, 0)).toBe(now);
+    expect(clampPastTimestamp(-500, now, 0)).toBe(0);
+    expect(clampPastTimestamp(Number.NaN, now, 42)).toBe(42);
+    expect(clampPastTimestamp(now - 60_000, now, 0)).toBe(now - 60_000);
+
+    // clampFutureUntilTimestamp bounds excessively far-future buff expirations and zeroes expired ones
+    const thirtyMin = 30 * 60 * 1000;
+    expect(clampFutureUntilTimestamp(now + 365 * 86_400_000, now, thirtyMin)).toBe(now + thirtyMin);
+    expect(clampFutureUntilTimestamp(now + 10 * 60 * 1000, now, thirtyMin)).toBe(now + 10 * 60 * 1000);
+    expect(clampFutureUntilTimestamp(now - 5_000, now, thirtyMin)).toBe(0);
+    expect(clampFutureUntilTimestamp(Number.NaN, now, thirtyMin)).toBe(0);
+
+    // readQuarantinedCorruptSave round-trips cleanly with quarantineCorruptSave
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      }
+    };
+    expect(readQuarantinedCorruptSave(storage)).toBeNull();
+
+    quarantineCorruptSave(storage, '{"broken":', new Error('Unexpected end of JSON'));
+    const backupRaw = readQuarantinedCorruptSave(storage);
+    expect(backupRaw).not.toBeNull();
+    const parsed = JSON.parse(backupRaw!);
+    expect(parsed.rawSave).toBe('{"broken":');
+    expect(parsed.reason).toContain('Unexpected end of JSON');
+    expect(typeof parsed.quarantinedAt).toBe('number');
+
+    // Blank backup entry returns null gracefully
+    backing.set(CORRUPT_SAVE_BACKUP_KEY, '   ');
+    expect(readQuarantinedCorruptSave(storage)).toBeNull();
   });
 });

@@ -552,7 +552,7 @@
   </div>
 
   <!-- Bottom Slide-Up & Draggable Menu Drawer -->
-  <div id="gameModal" class="drawer-overlay" style="display: none;">
+  <div id="gameModal" class="drawer-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Park menu">
     <div class="drawer-window" id="drawerWindow">
       <div class="drawer-handle-bar" id="drawerHandle" role="button" tabindex="0" aria-label="Drag up to expand menu, drag down to close, or tap to toggle height" title="Drag up to expand, down to close, or tap to toggle"></div>
       <div class="modal-header">
@@ -1465,19 +1465,6 @@
 
         <!-- Settings Tab -->
         <div class="tab-content" id="tab-settings">
-          <!-- TEMP: Full Moon Test Toggle (remove when done testing) -->
-          <div class="shop-card">
-            <div class="shop-info">
-              <h3>Test: Force Full Moon</h3>
-              <p>Temporary preview toggle to force the all-day Full Moon event (2× Bones, +10% Magic Chance, 1.5× Shiny Odds, lunar glow).</p>
-            </div>
-            <button type="button" id="btnToggleDebugFullMoon" class="action-btn">
-              <span class="btn-name">Full Moon</span>
-              <span id="debugFullMoonLabel" class="btn-cost">OFF</span>
-            </button>
-          </div>
-          <!-- END TEMP: Full Moon Test Toggle -->
-
           <div class="shop-card shop-card-vertical">
             <div class="shop-info">
               <h3>Park Name</h3>
@@ -1570,7 +1557,17 @@
               </button>
               <input type="file" id="importSaveInput" accept=".json,application/json" style="display: none;" />
             </div>
-            <div id="saveBackupStatus" class="save-backup-status" style="display: none;"></div>
+            <div id="quarantinedBackupRow" class="save-backup-actions" style="display: none; margin-top: 8px;">
+              <button type="button" id="btnDownloadQuarantinedSave" class="action-btn save-backup-btn" style="background: linear-gradient(135deg, #e17055 0%, #fdcb6e 100%);">
+                <span class="btn-name">Download Quarantined</span>
+                <span class="btn-cost">Recover raw backup</span>
+              </button>
+              <button type="button" id="btnClearQuarantinedSave" class="action-btn save-backup-btn" style="background: rgba(255,255,255,0.12);">
+                <span class="btn-name">Dismiss Backup</span>
+                <span class="btn-cost">Clear notice</span>
+              </button>
+            </div>
+            <div id="saveBackupStatus" class="save-backup-status" style="display: none;" role="status" aria-live="polite"></div>
           </div>
 
           <div class="shop-card shop-card-vertical" style="border-color: rgba(255, 118, 117, 0.5);">
@@ -1655,10 +1652,10 @@
   </div>
 
   <!-- How to Play & Interactive Lessons Modal -->
-  <div id="helpModal" class="modal" style="display: none;">
+  <div id="helpModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
     <div class="modal-window help-modal-window">
       <div class="reroll-modal-header">
-        <h2>PupperPark Guide</h2>
+        <h2 id="helpModalTitle">PupperPark Guide</h2>
         <button type="button" id="btnCloseHelp" class="close-btn" aria-label="Close guide">✕</button>
       </div>
       <div class="decor-subtabs help-subtabs" role="tablist" aria-label="Guide sections">
@@ -1698,10 +1695,10 @@
   </div>
 
   <!-- Reroll Dog Traits & Shiny Chance Modal -->
-  <div id="rerollModal" class="modal" style="display: none;">
+  <div id="rerollModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="rerollModalTitle">
     <div class="modal-window reroll-modal-window">
       <div class="reroll-modal-header">
-        <h2 class="pp-modal-heading"><span data-pp-icon="dice"></span> Stats &amp; Shiny Chance Reroll</h2>
+        <h2 id="rerollModalTitle" class="pp-modal-heading"><span data-pp-icon="dice"></span> Stats &amp; Shiny Chance Reroll</h2>
         <button type="button" id="btnCloseRerollModal" class="close-btn" aria-label="Close reroll modal">✕</button>
       </div>
 
@@ -1721,10 +1718,10 @@
   </div>
 
   <!-- Treasure Draft Modal -->
-  <div id="perkModal" class="modal" style="display: none;">
+  <div id="perkModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="perkModalTitle">
     <div class="modal-window perk-modal-window">
       <div class="perk-modal-head">
-        <h2 class="perk-modal-title">Rare Treasure Found!</h2>
+        <h2 id="perkModalTitle" class="perk-modal-title">Rare Treasure Found!</h2>
         <p id="perkModalSubtitle" class="perk-modal-subtitle">Your pack uncovered a hidden treasure chest! Choose 1 of 3 Treasures to claim:</p>
       </div>
       <div id="perkChoices" class="perk-choices-grid"></div>
@@ -1775,9 +1772,9 @@
   </div>
 
   <!-- Retire Dog Confirmation Modal -->
-  <div id="retireConfirmModal" class="modal" style="display: none;">
+  <div id="retireConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="retireConfirmTitle">
     <div class="modal-window offline-box" style="max-width: 360px;">
-      <h2 style="color: #ffeaa7;">Retire Pup?</h2>
+      <h2 id="retireConfirmTitle" style="color: #ffeaa7;">Retire Pup?</h2>
       <p id="retireConfirmText">Are you sure you want to retire this pup?</p>
       <div style="display: flex; gap: 10px; margin-top: 15px;">
         <button type="button" id="btnCancelRetire" class="action-btn" style="background: rgba(255,255,255,0.12); flex: 1;">Cancel</button>
@@ -1799,9 +1796,9 @@
   </div>
 
   <!-- Clear Decor Options Modal -->
-  <div id="clearDecorConfirmModal" class="modal" style="display: none;">
+  <div id="clearDecorConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="clearDecorConfirmTitle">
     <div class="modal-window offline-box" style="max-width: 370px;">
-      <h2>Clear Park Decor</h2>
+      <h2 id="clearDecorConfirmTitle">Clear Park Decor</h2>
       <p>Choose to tap single placed decorations in your park to return them, or clear all placed decorations back to your inventory.</p>
       <div class="clear-decor-choice-stack">
         <button type="button" id="btnStartSingleClear" class="action-btn clear-decor-option-btn clear-decor-option-single">
@@ -1818,9 +1815,9 @@
   </div>
 
   <!-- Reset Ground Tiles Confirmation Modal -->
-  <div id="clearTilesConfirmModal" class="modal" style="display: none;">
+  <div id="clearTilesConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="clearTilesConfirmTitle">
     <div class="modal-window offline-box" style="max-width: 360px;">
-      <h2>Reset Ground to Grass?</h2>
+      <h2 id="clearTilesConfirmTitle">Reset Ground to Grass?</h2>
       <p>Restore all painted ground tiles back to Lush Grass? Your unlocked tile styles and placed decorations will remain untouched.</p>
       <div style="display: flex; gap: 10px; margin-top: 15px;">
         <button type="button" id="btnCancelClearTiles" class="action-btn" style="background: rgba(255,255,255,0.12); flex: 1;">Cancel</button>
@@ -1830,9 +1827,9 @@
   </div>
 
   <!-- Reset Confirmation Modal -->
-  <div id="resetConfirmModal" class="modal" style="display: none;">
+  <div id="resetConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle">
     <div class="modal-window offline-box" style="max-width: 360px;">
-      <h2 style="color: #ff7675;">Reset Progress?</h2>
+      <h2 id="resetConfirmTitle" style="color: #ff7675;">Reset Progress?</h2>
       <p>Are you sure you want to wipe all your data? This action cannot be undone!</p>
       <div style="display: flex; gap: 10px; margin-top: 15px;">
         <button type="button" id="btnCancelReset" class="action-btn" style="background: rgba(255,255,255,0.12); flex: 1;">Cancel</button>
@@ -1842,18 +1839,18 @@
   </div>
 
   <!-- Bone Cap Congratulations Modal -->
-  <div id="boneCapModal" class="modal" style="display: none;">
+  <div id="boneCapModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="boneCapModalTitle">
     <div class="modal-window offline-box" style="max-width: 380px;">
-      <h2 class="pp-modal-heading pp-modal-heading-center" style="color: #ffeaa7;"><span data-pp-icon="hudBone"></span> Max Bone Cap Reached!</h2>
+      <h2 id="boneCapModalTitle" class="pp-modal-heading pp-modal-heading-center" style="color: #ffeaa7;"><span data-pp-icon="hudBone"></span> Max Bone Cap Reached!</h2>
       <p id="boneCapModalText">Congratulations! You reached the maximum cap of 50,000,000 Bones. Spend some bones on dogs, toys, or treats to collect more bones!</p>
       <button type="button" id="btnCloseBoneCap" class="action-btn" style="width:100%;">Got It!</button>
     </div>
   </div>
 
   <!-- Offline Progress Modal -->
-  <div id="offlineModal" class="modal" style="display: none;">
+  <div id="offlineModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="offlineModalTitle">
     <div class="modal-window offline-box">
-      <h2>Welcome Back!</h2>
+      <h2 id="offlineModalTitle">Welcome Back!</h2>
       <p>While you were away, your pack kept digging in the magical park.</p>
       <div id="offlineEarnings" class="offline-highlight"><span class="pp-inline-pair"><span>+0</span><span data-pp-icon="hudBone"></span></span></div>
       <button type="button" id="btnCloseOffline" class="action-btn" style="width:100%;">Claim Bones</button>
@@ -1882,10 +1879,10 @@
   </div>
 
   <!-- Grand Doghouse Manor Daily Offering Modal -->
-  <div id="manorOfferingModal" class="modal" style="display: none;">
+  <div id="manorOfferingModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="manorOfferingModalTitle">
     <div class="modal-window manor-offering-modal-window">
       <div class="manor-offering-modal-head">
-        <h2 class="pp-modal-heading" style="margin: 0; color: #ffeaa7;"><span data-pp-icon="hudMagic"></span> Manor Daily Offerings</h2>
+        <h2 id="manorOfferingModalTitle" class="pp-modal-heading" style="margin: 0; color: #ffeaa7;"><span data-pp-icon="hudMagic"></span> Manor Daily Offerings</h2>
         <button type="button" id="btnCloseManorOffering" class="close-btn" aria-label="Close Manor Offerings">&times;</button>
       </div>
       <p class="manor-offering-modal-sub" id="manorOfferingModalStatus">0 / 3 offered today | Resets daily</p>

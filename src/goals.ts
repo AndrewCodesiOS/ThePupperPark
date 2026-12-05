@@ -96,6 +96,8 @@ export interface AchievementDef {
   target: number;
   rewardMagic: number;
   format?: 'number' | 'minutes' | 'percent';
+  /** Optional rare/luck-based feat excluded from Ultimate Park Legend (100% completion). */
+  isBonusFeat?: boolean;
   getValue: (snap: GoalSnapshot) => number;
 }
 
@@ -519,9 +521,10 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'pack',
     icon: 'shinyPup',
     title: 'Lucky First Friend',
-    desc: 'Begin your park with a rare Shiny starter pup.',
+    desc: 'Begin your park with a rare Shiny starter pup. (Bonus Feat — optional for Ultimate Park Legend.)',
     target: 1,
     rewardMagic: 100,
+    isBonusFeat: true,
     getValue: s => (s.hasShinyStarter ? 1 : 0)
   },
   {
@@ -1704,6 +1707,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
   }
 ];
 
+export const REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT = CORE_ACHIEVEMENTS.filter(a => !a.isBonusFeat).length;
+
 export const ACHIEVEMENTS: AchievementDef[] = [
   ...CORE_ACHIEVEMENTS,
   {
@@ -1711,8 +1716,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'prestige',
     icon: 'crown',
     title: 'Ultimate Park Legend',
-    desc: `Complete all ${CORE_ACHIEVEMENTS.length} other achievements in PupperPark.`,
-    target: CORE_ACHIEVEMENTS.length,
+    desc: `Complete all ${REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT} core achievements in PupperPark (excludes rare Bonus Feats).`,
+    target: REQUIRED_ACHIEVEMENTS_FOR_ALL_COUNT,
     rewardMagic: 1000,
     getValue: s => Math.max(0, Math.floor(s.otherAchievementsCompletedCount || 0))
   }

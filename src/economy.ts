@@ -147,6 +147,52 @@ export function computeFreshToyCost(
   return Math.max(cfg.minCost, Math.min(cfg.maxCost, raw));
 }
 
+export interface ManualTapBonesInput {
+  digPower: number;
+  cupMult?: number;
+  freeSnapsMult?: number;
+  fullMoonBoneMult?: number;
+  prestigeBoneMult?: number;
+  moodBoneMult?: number;
+  weatherBoneMult?: number;
+  decorBoneMult?: number;
+  treasureBoneMult?: number;
+}
+
+/**
+ * Compute Bones earned from a manual grass tap.
+ * Preserves exact Day-1 pacing (1 Bone/tap at base multipliers) while scaling
+ * smoothly with park-wide progression (Prestige, Mood, Weather, Decor, and sqrt of
+ * Treasure bone multiplier) so active tapping stays rewarding in mid/late game
+ * without overshadowing idle pack income.
+ */
+export function computeManualTapBones(input: ManualTapBonesInput): number {
+  const safePos = (v: number | undefined, fallback = 1): number =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+  const digPower = safePos(input.digPower, 1);
+  const cupMult = safePos(input.cupMult, 1);
+  const freeSnapsMult = safePos(input.freeSnapsMult, 1);
+  const fullMoonBoneMult = safePos(input.fullMoonBoneMult, 1);
+  const prestigeBoneMult = safePos(input.prestigeBoneMult, 1);
+  const moodBoneMult = safePos(input.moodBoneMult, 1);
+  const weatherBoneMult = safePos(input.weatherBoneMult, 1);
+  const decorBoneMult = safePos(input.decorBoneMult, 1);
+  const treasureBoneMult = Math.max(1, safePos(input.treasureBoneMult, 1));
+  const treasureTapScale = Math.sqrt(treasureBoneMult);
+
+  const raw =
+    digPower *
+    cupMult *
+    freeSnapsMult *
+    fullMoonBoneMult *
+    prestigeBoneMult *
+    moodBoneMult *
+    weatherBoneMult *
+    decorBoneMult *
+    treasureTapScale;
+  return Math.max(1, Math.round(raw * 10) / 10);
+}
+
 /** Compute max offline accumulation cap in seconds (48h with Manor, 24h base). */
 export function getMaxOfflineSecondsForManor(hasManorPlaced: boolean): number {
   return hasManorPlaced ? MANOR_MAX_OFFLINE_SECONDS : BASE_MAX_OFFLINE_SECONDS;

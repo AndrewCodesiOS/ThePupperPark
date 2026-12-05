@@ -305,7 +305,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     const claimedAch = deps.getState().claimedAchievements || {};
     let otherAchievementsCompletedCount = 0;
     ACHIEVEMENTS.forEach(ach => {
-      if (ach.id === ALL_ACHIEVEMENTS_ID) return;
+      if (ach.id === ALL_ACHIEVEMENTS_ID || ach.isBonusFeat) return;
       if (claimedAch[ach.id] || ach.getValue(baseSnap) >= ach.target) {
         otherAchievementsCompletedCount += 1;
       }

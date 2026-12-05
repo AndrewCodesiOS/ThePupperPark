@@ -2,7 +2,7 @@
   "id": "./",
   "name": "PupperPark",
   "short_name": "PupperPark",
-  "description": "An isometric idle dog park game. Recruit pups, dig for bones, discover treasures, and decorate your park.",
+  "description": "An isometric idle dog park game. Adopt pups, dig for bones, discover treasures, and decorate your park.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

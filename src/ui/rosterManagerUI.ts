@@ -2,6 +2,7 @@ import { PupperParkSfx } from "../audioEngine";
 import { BREED_BY_KEY, BreedTier, getMatchingPackWeatherAura } from "../breeds";
 import { getGoalIconDataUrl } from "../goalIcons";
 import { canRecruitNewDog } from "../prestige";
+import { sanitizeDisplayName } from "../saveSanitizer";
 import { getDogPortraitDataUrl } from "../shopArt";
 import { DogEntity } from "../sim/dogEntity";
 import { ParkNavigation } from "../sim/parkNavigation";
@@ -300,7 +301,10 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
           const shinyCallout = document.createElement('div');
           shinyCallout.className = 'reroll-shiny-callout';
           const rollOddsLabel = formatRerollShinyOddsLabel(resultInfo.rolledShinyOdds);
-          shinyCallout.innerHTML = `${uiIconHtml('spark')} <span>JACKPOT! ${rollOddsLabel} Shiny roll hit — ${entry.name} is now Shiny!</span>`;
+          shinyCallout.insertAdjacentHTML('beforeend', uiIconHtml('spark'));
+          const shinyText = document.createElement('span');
+          shinyText.textContent = `JACKPOT! ${rollOddsLabel} Shiny roll hit — ${entry.name} is now Shiny!`;
+          shinyCallout.append(document.createTextNode(' '), shinyText);
           bannerNodes.push(shinyCallout);
         }
 
@@ -1043,8 +1047,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       nameInput.autocomplete = 'off';
       nameInput.setAttribute('aria-label', `Name for ${breedName}`);
       const commitName = () => {
-        const cleaned = nameInput.value.trim();
-        entry.name = cleaned || breedName;
+        entry.name = sanitizeDisplayName(nameInput.value, breedName, 24);
         nameInput.value = entry.name;
         renderRosterTab();
         renderDogBoxTab();
@@ -1217,7 +1220,27 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
         optInfo.className = 'dog-swap-option-info';
         const optName = document.createElement('div');
         optName.className = 'dog-swap-option-name';
-        optName.innerHTML = `<span>${packDog.name}</span>${packDog.isShiny ? uiIconHtml('spark') : ''}${packDog.isFavorite ? `<span style="color:var(--gold);">${uiIconHtml('starFilled')}</span>` : ''}${packWeatherMatch ? `<span class="roster-weather-badge weather-${activeWeather.id}">${uiIconHtml(activeWeather.icon)} <span>${activeWeather.name}</span></span>` : ''}`;
+        const optNameText = document.createElement('span');
+        optNameText.textContent = packDog.name;
+        optName.appendChild(optNameText);
+        if (packDog.isShiny) {
+          optName.insertAdjacentHTML('beforeend', uiIconHtml('spark'));
+        }
+        if (packDog.isFavorite) {
+          const favSpan = document.createElement('span');
+          favSpan.style.color = 'var(--gold)';
+          favSpan.innerHTML = uiIconHtml('starFilled');
+          optName.appendChild(favSpan);
+        }
+        if (packWeatherMatch) {
+          const weatherBadge = document.createElement('span');
+          weatherBadge.className = `roster-weather-badge weather-${activeWeather.id}`;
+          weatherBadge.insertAdjacentHTML('beforeend', uiIconHtml(activeWeather.icon));
+          const wLabel = document.createElement('span');
+          wLabel.textContent = activeWeather.name;
+          weatherBadge.append(document.createTextNode(' '), wLabel);
+          optName.appendChild(weatherBadge);
+        }
         const optSub = document.createElement('div');
         optSub.className = 'dog-swap-option-sub';
         optSub.textContent = `${packBreedName} • Lv. ${packDog.level} • ${packStats.boneYield.toFixed(2)}x Yield`;
@@ -1515,6 +1538,23 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     saveGame();
   }
 
+  let lastRosterStructuralSig = '';
+
+  function buildRosterStructuralSig(): string {
+    const st = deps.getState();
+    const activeWeatherId = getCurrentWeather().id;
+    const canRetire = st.roster.length > 1 ? 1 : 0;
+    const canSendToBox = st.roster.length > 1 && st.dogBox.length < DOG_BOX_MAX ? 1 : 0;
+    const canSwapWithBox = st.dogBox.length > 0 ? 1 : 0;
+    const entriesKey = st.roster
+      .map(
+        e =>
+          `${e.id}:${e.breed}:${e.isFavorite ? 1 : 0}:${e.isShiny ? 1 : 0}:${e.rollGrade || ''}:${e.rerollCount || 0}:${hasActiveWeatherPackAura(e.breed, activeWeatherId) ? 1 : 0}`
+      )
+      .join('|');
+    return `${activeWeatherId}|${canRetire}${canSendToBox}${canSwapWithBox}|${entriesKey}`;
+  }
+
   function renderRosterTab(): void {
     syncRosterSubtabCounts();
     const container = document.getElementById('rosterListContainer');
@@ -1565,6 +1605,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
       const card = document.createElement('div');
       card.className = `roster-card${isFav ? ' is-favorite' : ''}${isWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
+      card.dataset.dogId = entry.id;
 
       const mainCol = document.createElement('div');
       mainCol.className = 'roster-main';
@@ -1582,8 +1623,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       nameInput.setAttribute('aria-label', `Name for ${breedName}`);
 
       const commitName = () => {
-        const cleaned = nameInput.value.trim();
-        entry.name = cleaned || breedName;
+        entry.name = sanitizeDisplayName(nameInput.value, breedName, 24);
         nameInput.value = entry.name;
         requestSave();
       };
@@ -1626,6 +1666,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
       const xpBarInner = document.createElement('div');
       xpBarInner.className = 'roster-xp-fill';
+      xpBarInner.dataset.liveXpBar = '1';
       xpBarInner.style.width = `${pct}%`;
       xpBarOuter.appendChild(xpBarInner);
 
@@ -1634,23 +1675,23 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       metaRow.innerHTML = `
         <span>${breedName}${entry.isShiny ? ` ${uiIconHtml('spark')}` : ''}</span>
         <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span>Lv. <strong>${entry.level}</strong>${entry.level >= MAX_DOG_LEVEL ? ' (MAX)' : ''}</span>
+        <span data-live-level="1">Lv. <strong>${entry.level}</strong>${entry.level >= MAX_DOG_LEVEL ? ' (MAX)' : ''}</span>
         <span class="roster-meta-sep" aria-hidden="true">|</span>
         <strong class="${gradeClass}">${formatRollGradeHtml(stats.rollGrade)}</strong>
         <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span><strong>${Math.floor(entry.digsCompleted || 0).toLocaleString()}</strong> Digs</span>
+        <span data-live-digs="1"><strong>${Math.floor(entry.digsCompleted || 0).toLocaleString()}</strong> Digs</span>
         <span class="roster-meta-sep" aria-hidden="true">|</span>
-        <span>${boneInlineHtml(`<strong>${Math.floor(entry.bonesEarned).toLocaleString()}</strong>`)}</span>
+        <span data-live-bones="1">${boneInlineHtml(`<strong>${Math.floor(entry.bonesEarned).toLocaleString()}</strong>`)}</span>
       `;
 
       const bonusRow = document.createElement('div');
       bonusRow.className = 'roster-bonus-row';
       bonusRow.innerHTML = `
-        <span>Bone Yield <strong>${stats.boneYield.toFixed(2)}x</strong> <em>(+${stats.bonusPayout.toFixed(2)})</em> <span class="lvl-bonus">(+${levelBonusPct}% Lv.)</span></span>
+        <span>Bone Yield <strong>${stats.boneYield.toFixed(2)}x</strong> <em>(+${stats.bonusPayout.toFixed(2)})</em> <span class="lvl-bonus" data-live-lvl-bonus="1">(+${levelBonusPct}% Lv.)</span></span>
         <span>Pack Growth <strong>${stats.packGrowth.toFixed(2)}x</strong> <em>(+${stats.bonusScaling.toFixed(2)})</em></span>
         <span>XP <strong>${stats.quickLearner.toFixed(2)}x</strong> <em>(+${stats.bonusXp.toFixed(2)})</em></span>
         ${entry.isShiny ? `<span class="lvl-bonus">Shiny ${magicInlineHtml(`<strong>+${SHINY_MAGIC_BONE_BONUS}</strong>`)}</span>` : ''}
-        <span>${isMaxLevel ? `<strong>Max Lv.</strong>` : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`}</span>
+        <span data-live-next-xp="1">${isMaxLevel ? `<strong>Max Lv.</strong>` : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`}</span>
       `;
 
       const traitBlock = document.createElement('div');
@@ -1767,6 +1808,61 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       card.appendChild(rightAction);
       container.appendChild(card);
     });
+    lastRosterStructuralSig = buildRosterStructuralSig();
+  }
+
+  /**
+   * Smoothly updates live XP bars, levels, digs, and dug totals in place while the Pack tab
+   * is open, avoiding DOM destruction / scroll jitter unless roster structure actually changed.
+   */
+  function refreshRosterTabLiveStats(): void {
+    const container = document.getElementById('rosterListContainer');
+    if (!container) return;
+    const nextSig = buildRosterStructuralSig();
+    if (nextSig !== lastRosterStructuralSig || container.childElementCount !== deps.getState().roster.length) {
+      renderRosterTab();
+      return;
+    }
+
+    syncRosterSubtabCounts();
+    deps.getState().roster.forEach((entry, idx) => {
+      const card = container.children[idx] as HTMLElement | undefined;
+      if (!card || card.dataset.dogId !== entry.id) return;
+      const xpNeeded = getXpNeededForLevel(entry.level);
+      const isMaxLevel = entry.level >= MAX_DOG_LEVEL;
+      const pct = isMaxLevel ? 100 : Math.min(100, Math.max(0, (entry.xp / xpNeeded) * 100));
+      const levelBonusPct = Math.round((getDogLevelBonusMult(entry) - 1) * 100);
+
+      const xpBar = card.querySelector<HTMLElement>('[data-live-xp-bar]');
+      if (xpBar) {
+        const w = `${pct.toFixed(2)}%`;
+        if (xpBar.style.width !== w) xpBar.style.width = w;
+      }
+      const lvlEl = card.querySelector<HTMLElement>('[data-live-level]');
+      if (lvlEl) {
+        setHtmlIfChanged(lvlEl, `Lv. <strong>${entry.level}</strong>${isMaxLevel ? ' (MAX)' : ''}`);
+      }
+      const digsEl = card.querySelector<HTMLElement>('[data-live-digs]');
+      if (digsEl) {
+        setHtmlIfChanged(digsEl, `<strong>${Math.floor(entry.digsCompleted || 0).toLocaleString()}</strong> Digs`);
+      }
+      const bonesEl = card.querySelector<HTMLElement>('[data-live-bones]');
+      if (bonesEl) {
+        setHtmlIfChanged(bonesEl, boneInlineHtml(`<strong>${Math.floor(entry.bonesEarned).toLocaleString()}</strong>`));
+      }
+      const lvlBonusEl = card.querySelector<HTMLElement>('[data-live-lvl-bonus]');
+      if (lvlBonusEl) {
+        const txt = `(+${levelBonusPct}% Lv.)`;
+        if (lvlBonusEl.textContent !== txt) lvlBonusEl.textContent = txt;
+      }
+      const nextXpEl = card.querySelector<HTMLElement>('[data-live-next-xp]');
+      if (nextXpEl) {
+        setHtmlIfChanged(
+          nextXpEl,
+          isMaxLevel ? '<strong>Max Lv.</strong>' : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`
+        );
+      }
+    });
   }
 
 
@@ -1824,6 +1920,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     renderDogManageModal,
     hasActiveDogManageModal,
     renderDogBoxTab,
-    renderRosterTab
+    renderRosterTab,
+    refreshRosterTabLiveStats
   };
 }

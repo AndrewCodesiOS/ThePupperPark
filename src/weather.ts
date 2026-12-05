@@ -23,16 +23,6 @@ const SYNODIC_MONTH_MS = SYNODIC_MONTH_DAYS * 86_400_000;
 const KNOWN_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
 export const LUNAR_PRIMARY_HALF_WINDOW = 0.5 / SYNODIC_MONTH_DAYS;
 
-// === TEMP: Full Moon Test Toggle (remove when done testing) ===
-let debugForceFullMoon = false;
-export function isDebugForceFullMoon(): boolean {
-  return debugForceFullMoon;
-}
-export function setDebugForceFullMoon(enabled: boolean): void {
-  debugForceFullMoon = Boolean(enabled);
-}
-// === END TEMP: Full Moon Test Toggle ===
-
 /**
  * Pure lunar phase calculator anchored to local calendar noon so named phases
  * (including Full Moon) stay consistent across the entire local 24-hour calendar day.
@@ -42,9 +32,6 @@ export function getLunarDayPhase(nowMs = Date.now()): {
   illumination: number;
   dayPhase: number;
 } {
-  if (debugForceFullMoon) {
-    return { phase: 0.5, illumination: 1, dayPhase: 0.5 };
-  }
   const safeMs = Number.isFinite(nowMs) ? nowMs : Date.now();
   const raw = (safeMs - KNOWN_NEW_MOON_MS) / SYNODIC_MONTH_MS;
   const phase = ((raw % 1) + 1) % 1;
@@ -68,7 +55,6 @@ export function getLunarDayPhase(nowMs = Date.now()): {
 
 /** True for the entire local calendar day (12:00 AM – 11:59 PM) of a Full Moon. */
 export function isFullMoonDay(nowMs = Date.now()): boolean {
-  if (debugForceFullMoon) return true;
   const { dayPhase } = getLunarDayPhase(nowMs);
   return dayPhase >= 0.5 - LUNAR_PRIMARY_HALF_WINDOW && dayPhase < 0.5 + LUNAR_PRIMARY_HALF_WINDOW;
 }

@@ -38,9 +38,7 @@ import {
   computeInitialSnowCover,
   getAuroraWindowForWeek,
   getWeatherIdForHour,
-  isDebugForceFullMoon,
   isFullMoonDay,
-  setDebugForceFullMoon,
   stepSnowCover
 } from './weather';
 import {
@@ -119,6 +117,7 @@ import {
   BASE_OFFLINE_MAGIC_FACTOR,
   PRESTIGE_SHINY_BOOST_CAP,
   STARTER_SHINY_ODDS,
+  computeManualTapBones,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds as computeEffectiveSpawnShinyOdds,
@@ -138,7 +137,7 @@ import {
   getPrestigePreview,
   getSafeMaxActiveDogs
 } from './prestige';
-import { sanitizePrestigeFields } from './saveSanitizer';
+import { clampPastTimestamp, sanitizePrestigeFields } from './saveSanitizer';
 import {
   HUD_BONE_PRESETS,
   UiIconId,
@@ -255,6 +254,7 @@ import {
   normalizeBreedKey
 } from './state/gameState';
 import { createHudAndGoalsUI } from './ui/hudAndGoalsUI';
+import { createIntroAndSettingsUI, normalizeTextScale } from './ui/introAndSettingsUI';
 import { createRosterManagerUI } from './ui/rosterManagerUI';
 import { createTreasuresAndPrestigeUI } from './ui/treasuresAndPrestigeUI';
 import { createSaveManager } from './persistence/saveManager';
@@ -857,8 +857,25 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     };
   }
 
+  let cachedPackTraitsKey = '';
+  let cachedPackTraitsVal: PackTraitBonuses | null = null;
+
   function getPackTraitBonuses(overrides?: Partial<PackAuraContext>): PackTraitBonuses {
-    return computePackTraitBonuses(state.roster || [], getCurrentPackAuraContext(overrides));
+    const roster = state.roster || [];
+    const ctx = getCurrentPackAuraContext(overrides);
+    let rosterKey = '';
+    for (let i = 0; i < roster.length; i++) {
+      if (i > 0) rosterKey += ',';
+      rosterKey += roster[i]?.breed || '';
+    }
+    const key = `${rosterKey}|${ctx.weatherId}|${ctx.anyTreatActive ? 1 : 0}|${ctx.moodTier}|${ctx.isMaxHappiness ? 1 : 0}|${ctx.currentOfflineRate ?? ''}|${ctx.maxActiveDogs ?? ''}`;
+    if (cachedPackTraitsVal && key === cachedPackTraitsKey) {
+      return cachedPackTraitsVal;
+    }
+    const next = computePackTraitBonuses(roster, ctx);
+    cachedPackTraitsKey = key;
+    cachedPackTraitsVal = next;
+    return next;
   }
 
   function formatTraitPct(val: number): string {
@@ -1273,7 +1290,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   initDefaultCosts();
 
-  function getDecorBonuses(): {
+  type DecorBonusesResult = {
     counts: Record<DecorType, number>;
     treeCount: number;
     flowerCount: number;
@@ -1300,8 +1317,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     twilightRainMagicAdd: number;
     twilightRainBoneAdd: number;
     twilightRainXpAdd: number;
-  } {
+  };
+  let cachedDecorBonusesKey = '';
+  let cachedDecorBonusesVal: DecorBonusesResult | null = null;
+
+  function getDecorBonuses(): DecorBonusesResult {
     const placed = Array.isArray(state.placedDecorations) ? state.placedDecorations : [];
+    let key = String(placed.length);
+    for (let i = 0; i < placed.length; i++) {
+      key += '|' + (placed[i]?.type || '');
+    }
+    if (cachedDecorBonusesVal && key === cachedDecorBonusesKey) {
+      return cachedDecorBonusesVal;
+    }
+
     const counts = createEmptyDecorInventory();
     placed.forEach(d => {
       if (d && d.type in counts) {
@@ -1333,7 +1362,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const lampCount = counts.lamp || 0;
     const gazeboCount = counts.gazebo || 0;
 
-    return {
+    const result: DecorBonusesResult = {
       counts,
       treeCount: counts.tree,
       flowerCount: counts.flowers,
@@ -1361,6 +1390,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       twilightRainBoneAdd: lampCount * LAMP_TWILIGHT_RAIN_BONE_BONUS + gazeboCount * GAZEBO_TWILIGHT_RAIN_BONE_BONUS,
       twilightRainXpAdd: gazeboCount * GAZEBO_TWILIGHT_RAIN_XP_BONUS
     };
+    cachedDecorBonusesKey = key;
+    cachedDecorBonusesVal = result;
+    return result;
   }
 
   function buildShuffledNamePool(excludeLower?: Set<string>): string[] {
@@ -1538,17 +1570,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
   function getDogPetHappinessCooldownMs(entry: RosterEntry | null | undefined, nowMs = Date.now()): number {
     if (!entry) return 0;
-    const last = typeof entry.lastPetHappinessAt === 'number' && !Number.isNaN(entry.lastPetHappinessAt)
-      ? entry.lastPetHappinessAt
-      : 0;
+    const last = clampPastTimestamp(entry.lastPetHappinessAt, nowMs, 0);
     if (last <= 0) return 0;
     return Math.max(0, PET_HAPPINESS_COOLDOWN_MS - (nowMs - last));
   }
 
   function getFreeTreatCooldownMs(nowMs = Date.now()): number {
-    const last = typeof state.lastFreeTreatAt === 'number' && !Number.isNaN(state.lastFreeTreatAt)
-      ? state.lastFreeTreatAt
-      : 0;
+    const last = clampPastTimestamp(state.lastFreeTreatAt, nowMs, 0);
     if (last <= 0) return 0;
     return Math.max(0, FREE_TREAT_COOLDOWN_MS - (nowMs - last));
   }
@@ -2620,27 +2648,68 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
-  function getCurrencyPillAnchor(isMagic: boolean): { flyX: number; flyY: number; textX: number; textY: number } {
+  type PillAnchor = { flyX: number; flyY: number; textX: number; textY: number };
+  let cachedBonePillAnchor: PillAnchor | null = null;
+  let cachedMagicPillAnchor: PillAnchor | null = null;
+  let cachedBonePillAt = 0;
+  let cachedMagicPillAt = 0;
+  const PILL_ANCHOR_CACHE_MS = 400;
+
+  function invalidateCurrencyPillAnchors(): void {
+    cachedBonePillAnchor = null;
+    cachedMagicPillAnchor = null;
+    cachedBonePillAt = 0;
+    cachedMagicPillAt = 0;
+  }
+
+  function getCurrencyPillAnchor(isMagic: boolean): PillAnchor {
+    const now = performance.now();
+    if (isMagic) {
+      if (cachedMagicPillAnchor && now - cachedMagicPillAt < PILL_ANCHOR_CACHE_MS) {
+        return cachedMagicPillAnchor;
+      }
+    } else if (cachedBonePillAnchor && now - cachedBonePillAt < PILL_ANCHOR_CACHE_MS) {
+      return cachedBonePillAnchor;
+    }
+
     const pillEl = document.getElementById(isMagic ? 'magicCurrencyPill' : 'boneCurrencyPill');
+    let anchor: PillAnchor;
     if (pillEl) {
       const pillRect = pillEl.getBoundingClientRect();
       const canvasRect = canvas.getBoundingClientRect();
       if (pillRect.width > 0 && pillRect.height > 0) {
         const centerY = pillRect.top - canvasRect.top + pillRect.height * 0.5;
-        return {
+        anchor = {
           flyX: pillRect.left - canvasRect.left + Math.min(24, pillRect.width * 0.3),
           flyY: centerY,
           textX: Math.min(viewportW - 56, pillRect.right - canvasRect.left + 10),
           textY: centerY + 4
         };
+      } else {
+        anchor = {
+          flyX: 38,
+          flyY: isMagic ? 74 : 32,
+          textX: isMagic ? 116 : 196,
+          textY: isMagic ? 78 : 36
+        };
       }
+    } else {
+      anchor = {
+        flyX: 38,
+        flyY: isMagic ? 74 : 32,
+        textX: isMagic ? 116 : 196,
+        textY: isMagic ? 78 : 36
+      };
     }
-    return {
-      flyX: 38,
-      flyY: isMagic ? 74 : 32,
-      textX: isMagic ? 116 : 196,
-      textY: isMagic ? 78 : 36
-    };
+
+    if (isMagic) {
+      cachedMagicPillAnchor = anchor;
+      cachedMagicPillAt = now;
+    } else {
+      cachedBonePillAnchor = anchor;
+      cachedBonePillAt = now;
+    }
+    return anchor;
   }
 
   function showBoneCapCongratsModal(): void {
@@ -2655,10 +2724,13 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
+  const boneCapModalEl = document.getElementById('boneCapModal');
   document.getElementById('btnCloseBoneCap')?.addEventListener('click', () => {
     initAudio();
-    const modal = document.getElementById('boneCapModal');
-    if (modal) modal.style.display = 'none';
+    if (boneCapModalEl) boneCapModalEl.style.display = 'none';
+  });
+  boneCapModalEl?.addEventListener('click', (e) => {
+    if (e.target === boneCapModalEl) boneCapModalEl.style.display = 'none';
   });
 
   function triggerBoneCapMessageOnce(): void {
@@ -2997,8 +3069,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     return state.roster.length;
   }
 
+  let cachedPerkBonusesKey = '';
+  let cachedPerkBonusesVal: TreasureBonuses | null = null;
+
   function getPerkMultipliers(): TreasureBonuses {
-    return computeTreasureBonuses(state.perks);
+    const perks = Array.isArray(state.perks) ? state.perks : [];
+    let key = String(perks.length);
+    for (let i = 0; i < perks.length; i++) {
+      const p = perks[i];
+      key += '|' + (p ? (p.id || p.name || '') : '');
+    }
+    if (cachedPerkBonusesVal && key === cachedPerkBonusesKey) {
+      return cachedPerkBonusesVal;
+    }
+    const next = computeTreasureBonuses(perks);
+    cachedPerkBonusesKey = key;
+    cachedPerkBonusesVal = next;
+    return next;
   }
 
   function getDogDugScaling(entry: RosterEntry): number {
@@ -3722,8 +3809,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       EXPANDED_PUP_NAMES_100,
       EXPANDED_PUP_NAMES_SET,
       FREE_TREAT_COOLDOWN_MS,
+      FRESH_BALL_DURATION_MS,
       FRESH_BALL_POWER_BONUS,
+      FRESH_DUCK_DURATION_MS,
       FRESH_DUCK_TREASURE_BONUS,
+      FRESH_FRISBEE_DURATION_MS,
       FRESH_FRISBEE_SPEED_BONUS,
       HAPPINESS_AWAY_FULL_DECAY_HOURS,
       HAPPINESS_ECSTATIC_AWAY_FULL_HOURS,
@@ -3753,12 +3843,12 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     addMagicBones,
     addRegularBones,
     applyParkScoreHappinessSegment,
-    applyTextScale,
+    applyTextScale: raw => applyTextScale(raw),
     normalizeTextScale,
     buildShuffledNamePool,
     createRosterEntry,
     generateDefaultName,
-    getActiveParkName,
+    getActiveParkName: () => getActiveParkName(),
     getCozyFloor,
     getCurrentBoneCap,
     getCurrentPrestigeBonus,
@@ -4092,6 +4182,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       gameModal.style.display = 'flex';
     }
     syncRootBackgroundColor();
+    updateUI(true);
     if (drawerWindow) {
       void drawerWindow.offsetHeight;
       drawerWindow.classList.remove('is-dragging');
@@ -4373,7 +4464,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     renderDogManageModal,
     hasActiveDogManageModal,
     renderDogBoxTab,
-    renderRosterTab
+    renderRosterTab,
+    refreshRosterTabLiveStats
   } = rosterManager;
 
   const DECOR_LABELS: Record<DecorType, string> = {
@@ -5827,6 +5919,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGame();
   });
 
+  clearDecorConfirmModal?.addEventListener('click', (e) => {
+    if (e.target === clearDecorConfirmModal) clearDecorConfirmModal.style.display = 'none';
+  });
+
   const clearTilesConfirmModal = document.getElementById('clearTilesConfirmModal');
   document.getElementById('btnClearTiles')?.addEventListener('click', () => {
     initAudio();
@@ -5849,532 +5945,57 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     saveGame();
   });
 
-  function syncAudioContextState(): void {
-    audioEngine.syncState();
-  }
-
-  document.getElementById('btnQuickMute')?.addEventListener('click', () => {
-    masterMuted = !masterMuted;
-    syncAudioContextState();
-    if (!masterMuted && state.soundEnabled) {
-      sfx.uiClick();
-    }
-    updateUI();
+  clearTilesConfirmModal?.addEventListener('click', (e) => {
+    if (e.target === clearTilesConfirmModal) clearTilesConfirmModal.style.display = 'none';
   });
 
-  document.getElementById('btnToggleSound')?.addEventListener('click', () => {
-    state.soundEnabled = !state.soundEnabled;
-    if (state.soundEnabled) {
-      masterMuted = false;
-      syncAudioContextState();
-      sfx.uiClick();
-    } else {
-      syncAudioContextState();
-    }
-    updateUI();
-    saveGame();
+  const introAndSettings = createIntroAndSettingsUI({
+    getState: () => state,
+    getMasterMuted: () => masterMuted,
+    setMasterMuted: (muted: boolean) => {
+      masterMuted = muted;
+    },
+    audioEngine,
+    sfx,
+    initAudio,
+    bindReliableCloseButton,
+    buildShuffledNamePool,
+    rollStarterShiny,
+    createRosterEntry,
+    syncBreedCountsFromRoster,
+    rebuildCanvasDogsFromRoster,
+    updateUI: () => updateUI(),
+    renderRosterTab: () => renderRosterTab(),
+    refreshGoalBadges: () => refreshGoalBadges(),
+    saveGame,
+    saveGameAt,
+    resetPhantomScroll,
+    scheduleResize,
+    resize,
+    showParkArrivalBanner,
+    scheduleParkArrivalBanner,
+    flushPendingArrivalBanner,
+    markPendingArrivalBanner,
+    syncOnboardingUI,
+    getOnboardingUI: () => onboardingUI
   });
 
-  document.getElementById('btnToggleAmbient')?.addEventListener('click', () => {
-    state.ambientEnabled = !state.ambientEnabled;
-    if (state.ambientEnabled) {
-      masterMuted = false;
-      syncAudioContextState();
-      setTimeout(() => audioEngine.playAmbientPreview(), 60);
-    } else {
-      syncAudioContextState();
-      sfx.uiClick();
-    }
-    updateUI();
-    saveGame();
-  });
-
-  document.getElementById('btnToggleNameTags')?.addEventListener('click', () => {
-    initAudio();
-    state.showNameTags = !state.showNameTags;
-    sfx.uiClick();
-    updateUI();
-    saveGame();
-  });
-
-  // === TEMP: Full Moon Test Toggle (remove when done testing) ===
-  document.getElementById('btnToggleDebugFullMoon')?.addEventListener('click', () => {
-    initAudio();
-    const next = !isDebugForceFullMoon();
-    setDebugForceFullMoon(next);
-    lastFullMoonActive = isFullMoonDay();
-    const label = document.getElementById('debugFullMoonLabel');
-    if (label) label.textContent = next ? 'ON' : 'OFF';
-    if (next) {
-      sfx.gather();
-    } else {
-      sfx.uiClick();
-    }
-    refreshWeatherHUD();
-    renderDogsShop();
-    updateUI();
-  });
-  // === END TEMP: Full Moon Test Toggle ===
-
-  function normalizeTextScale(raw: unknown): 1 | 1.15 | 1.3 {
-    const num = typeof raw === 'number' ? raw : Number(raw);
-    if (num >= 1.25) return 1.3;
-    if (num >= 1.1) return 1.15;
-    return 1;
-  }
-
-  function syncTextScaleButtons(scale: 1 | 1.15 | 1.3): void {
-    document.querySelectorAll<HTMLButtonElement>('.text-scale-btn[data-text-scale]').forEach(btn => {
-      const btnScale = normalizeTextScale(btn.dataset.textScale);
-      const isActive = btnScale === scale;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
-  }
-
-  function applyTextScale(raw: unknown): 1 | 1.15 | 1.3 {
-    const scale = normalizeTextScale(raw);
-    document.documentElement.style.setProperty('--text-scale', String(scale));
-    try {
-      localStorage.setItem('pupperpark_text_scale', String(scale));
-    } catch {
-      // ignore storage quota / private mode failures
-    }
-    syncTextScaleButtons(scale);
-    return scale;
-  }
-
-  // Restore saved accessibility text scale immediately on boot before save hydration finishes
-  try {
-    const storedScale = localStorage.getItem('pupperpark_text_scale');
-    if (storedScale !== null) {
-      state.textScale = applyTextScale(storedScale);
-    } else {
-      applyTextScale(state.textScale);
-    }
-  } catch {
-    applyTextScale(state.textScale);
-  }
-
-  document.querySelectorAll<HTMLButtonElement>('.text-scale-btn[data-text-scale]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      initAudio();
-      state.textScale = applyTextScale(btn.dataset.textScale);
-      sfx.uiClick();
-      updateUI();
-      saveGame();
-    });
-  });
-
-  interface StarterChoiceOption {
-    breed: string;
-    tier: BreedTier;
-    name: string;
-    isShiny: boolean;
-    shinyColor: string | null;
-  }
-
-  const introModal = document.getElementById('introModal');
-  const helpModal = document.getElementById('helpModal');
-  const introStepName = document.getElementById('introStepName');
-  const introStepWelcome = document.getElementById('introStepWelcome');
-  const introStepStarter = document.getElementById('introStepStarter');
-  const introWelcomeHeading = document.getElementById('introWelcomeHeading');
-  const introParkNameInput = document.getElementById('introParkNameInput') as HTMLInputElement | null;
-  const introStarterSubtitle = document.getElementById('introStarterSubtitle');
-  const introStarterGrid = document.getElementById('introStarterGrid');
-  const btnIntroNameNext = document.getElementById('btnIntroNameNext') as HTMLButtonElement | null;
-  const btnIntroWelcomeBack = document.getElementById('btnIntroWelcomeBack') as HTMLButtonElement | null;
-  const btnIntroNextStep = document.getElementById('btnIntroNextStep') as HTMLButtonElement | null;
-  const btnIntroBackStep = document.getElementById('btnIntroBackStep') as HTMLButtonElement | null;
-  const btnConfirmStarter = document.getElementById('btnConfirmStarter') as HTMLButtonElement | null;
-  const settingsParkNameInput = document.getElementById('settingsParkNameInput') as HTMLInputElement | null;
-
-  let pendingStarterChoices: StarterChoiceOption[] = [];
-  let selectedStarterIdx: number | null = null;
-  let currentIntroStep: 1 | 2 | 3 = 1;
-
-  function sanitizeParkName(raw: string): string {
-    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 24);
-    return cleaned || 'PupperPark';
-  }
-
-  function getActiveParkName(): string {
-    return sanitizeParkName(state.parkName);
-  }
-
-  function rollStarterChoices(): StarterChoiceOption[] {
-    const eligibleBreeds = BREED_LIST.filter(b => b.tier === 'small' || b.tier === 'working');
-    const shuffled = [...eligibleBreeds];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = shuffled[i];
-      shuffled[i] = shuffled[j];
-      shuffled[j] = tmp;
-    }
-    const pickedBreeds = shuffled.slice(0, 3);
-    const nameBag = buildShuffledNamePool(new Set(['biscuit']));
-    return pickedBreeds.map(breed => {
-      const shinyRoll = rollStarterShiny();
-      const pupName = breed.key === 'aussie'
-        ? 'Biscuit'
-        : (nameBag.pop() || breed.shortLabel || 'Scout');
-      return {
-        breed: breed.key,
-        tier: breed.tier,
-        name: pupName,
-        isShiny: shinyRoll.isShiny,
-        shinyColor: shinyRoll.shinyColor
-      };
-    });
-  }
-
-  function updateStarterConfirmButton(): void {
-    if (!btnConfirmStarter) return;
-    if (selectedStarterIdx === null || !pendingStarterChoices[selectedStarterIdx]) {
-      btnConfirmStarter.disabled = true;
-      btnConfirmStarter.textContent = 'Select a Pup to Begin';
-      return;
-    }
-    const choice = pendingStarterChoices[selectedStarterIdx];
-    btnConfirmStarter.disabled = false;
-    btnConfirmStarter.textContent = `Start with ${choice.name} →`;
-  }
-
-  function syncStarterSelectionUI(): void {
-    if (!introStarterGrid) return;
-    const cards = introStarterGrid.querySelectorAll<HTMLButtonElement>('.intro-starter-card');
-    cards.forEach((card, idx) => {
-      const isSelected = selectedStarterIdx === idx;
-      card.classList.toggle('is-selected', isSelected);
-      card.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-    });
-    updateStarterConfirmButton();
-  }
-
-  function renderStarterChoices(): void {
-    if (!introStarterGrid) return;
-    const parkLabel = sanitizeParkName(introParkNameInput?.value || state.parkName);
-    if (introStarterSubtitle) {
-      introStarterSubtitle.textContent =
-        `Three pups from the Companions & Field categories trotted up to ${parkLabel}! Pick your first companion to begin.`;
-    }
-    introStarterGrid.replaceChildren();
-    pendingStarterChoices.forEach((choice, idx) => {
-      const breedDef = BREED_BY_KEY[choice.breed];
-      if (!breedDef) return;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'intro-starter-card';
-      if (choice.isShiny) card.classList.add('is-shiny');
-      if (selectedStarterIdx === idx) card.classList.add('is-selected');
-      card.setAttribute('role', 'radio');
-      card.setAttribute('aria-checked', selectedStarterIdx === idx ? 'true' : 'false');
-
-      const portraitWrap = document.createElement('div');
-      portraitWrap.className = `intro-starter-portrait tier-${choice.tier}`;
-      const img = document.createElement('img');
-      img.src = getDogPortraitDataUrl(choice.breed, choice.tier, choice.isShiny, choice.shinyColor);
-      img.alt = choice.isShiny ? `Shiny ${breedDef.name}` : breedDef.name;
-      portraitWrap.appendChild(img);
-
-      const meta = document.createElement('div');
-      meta.className = 'intro-starter-meta';
-
-      const nameEl = document.createElement('div');
-      nameEl.className = 'intro-starter-name';
-      nameEl.textContent = choice.name;
-
-      const breedEl = document.createElement('div');
-      breedEl.className = 'intro-starter-breed';
-      breedEl.textContent = breedDef.name;
-
-      const badgesEl = document.createElement('div');
-      badgesEl.className = 'intro-starter-badges';
-
-      const tierEl = document.createElement('span');
-      tierEl.className = `intro-starter-tier tier-${choice.tier}`;
-      tierEl.textContent = choice.tier === 'small' ? 'Companions' : 'Field';
-      badgesEl.appendChild(tierEl);
-
-      if (choice.isShiny) {
-        const shinyTag = document.createElement('span');
-        shinyTag.className = 'intro-shiny-badge';
-        shinyTag.textContent = '★ SHINY';
-        badgesEl.appendChild(shinyTag);
-      }
-
-      const roleEl = document.createElement('p');
-      roleEl.className = 'intro-starter-role';
-      roleEl.textContent = breedDef.role;
-
-      meta.append(nameEl, breedEl, badgesEl, roleEl);
-      card.append(portraitWrap, meta);
-
-      card.addEventListener('click', () => {
-        initAudio();
-        sfx.uiClick();
-        selectedStarterIdx = idx;
-        syncStarterSelectionUI();
-      });
-
-      introStarterGrid.appendChild(card);
-    });
-    updateStarterConfirmButton();
-  }
-
-  function showIntroStep(step: 1 | 2 | 3): void {
-    if (step !== 1 && introParkNameInput && document.activeElement === introParkNameInput) {
-      introParkNameInput.blur();
-    }
-    if (step !== 1) {
-      window.scrollTo(0, 0);
-    }
-    currentIntroStep = step;
-    if (introStepName) introStepName.style.display = step === 1 ? 'flex' : 'none';
-    if (introStepWelcome) introStepWelcome.style.display = step === 2 ? 'flex' : 'none';
-    if (introStepStarter) introStepStarter.style.display = step === 3 ? 'flex' : 'none';
-    if (step === 2 && introWelcomeHeading) {
-      const parkLabel = sanitizeParkName(introParkNameInput?.value || state.parkName);
-      introWelcomeHeading.textContent = `Welcome to ${parkLabel}!`;
-    }
-    if (step === 3) {
-      if (pendingStarterChoices.length !== 3) {
-        pendingStarterChoices = rollStarterChoices();
-      }
-      renderStarterChoices();
-    }
-  }
-
-  function openHelpModal(): void {
-    initAudio();
-    onboardingUI?.renderLessonsModal();
-    if (helpModal) helpModal.style.display = 'flex';
-    syncOnboardingUI();
-  }
-  function closeHelpModal(): void {
-    if (helpModal) helpModal.style.display = 'none';
-    flushPendingArrivalBanner(240);
-    syncOnboardingUI();
-  }
-  function openIntroModal(): void {
-    if (helpModal) helpModal.style.display = 'none';
-    pendingStarterChoices = rollStarterChoices();
-    selectedStarterIdx = null;
-    if (introParkNameInput) {
-      introParkNameInput.value = state.parkName && state.parkName !== 'PupperPark' ? state.parkName : '';
-    }
-    showIntroStep(1);
-    if (introModal) introModal.style.display = 'flex';
-    syncOnboardingUI();
-  }
-
-  function commitIntroSelectionAndOpenGuide(openGuideAfter = false): void {
-    if (!introModal || introModal.style.display === 'none') return;
-    if (introParkNameInput && document.activeElement === introParkNameInput) {
-      introParkNameInput.blur();
-    }
-    window.scrollTo(0, 0);
-    const chosenParkName = sanitizeParkName(introParkNameInput?.value || state.parkName);
-    state.parkName = chosenParkName;
-    if (chosenParkName.toLowerCase() !== 'pupperpark') {
-      state.everNamedPark = true;
-    }
-
-    if (state.roster.length === 0) {
-      if (pendingStarterChoices.length === 0) {
-        pendingStarterChoices = rollStarterChoices();
-      }
-      const chosen =
-        selectedStarterIdx !== null && pendingStarterChoices[selectedStarterIdx]
-          ? pendingStarterChoices[selectedStarterIdx]
-          : pendingStarterChoices[0];
-      const starterEntry = createRosterEntry(chosen.breed, chosen.isShiny, chosen.shinyColor, chosen.name);
-      state.roster = [starterEntry];
-      state.starterBreed = chosen.breed;
-      state.starterWasShiny = Boolean(chosen.isShiny);
-      state.uniqueBreedsOwned = [chosen.breed];
-      state.everRecruitedFieldBreed = false;
-      state.everRecruitedShiny = false;
-      state.totalShiniesFound = chosen.isShiny ? 1 : 0;
-      state.namePool = buildShuffledNamePool(new Set([chosen.name.trim().toLowerCase(), 'biscuit']));
-      state.nextNameIndex = 1;
-      syncBreedCountsFromRoster();
-      rebuildCanvasDogsFromRoster();
-      if (chosen.isShiny) {
-        sfx.shiny();
-      } else {
-        sfx.collect();
-      }
-    }
-
-    state.hasSeenIntro = true;
-    introModal.style.display = 'none';
-    pendingStarterChoices = [];
-    selectedStarterIdx = null;
-    updateUI();
-    renderRosterTab();
-    refreshGoalBadges();
-    saveGameAt(Date.now());
-    if (openGuideAfter) {
-      markPendingArrivalBanner();
-      openHelpModal();
-    } else {
-      scheduleParkArrivalBanner(360);
-    }
-    syncOnboardingUI(true);
-  }
-
-  btnIntroNameNext?.addEventListener('click', () => {
-    initAudio();
-    sfx.uiClick();
-    showIntroStep(2);
-  });
-
-  introParkNameInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      initAudio();
-      sfx.uiClick();
-      showIntroStep(2);
-    }
-  });
-
-  introParkNameInput?.addEventListener('blur', () => {
-    window.scrollTo(0, 0);
-  });
-
-  btnIntroWelcomeBack?.addEventListener('click', () => {
-    initAudio();
-    sfx.uiClick();
-    showIntroStep(1);
-  });
-
-  btnIntroNextStep?.addEventListener('click', () => {
-    initAudio();
-    sfx.uiClick();
-    showIntroStep(3);
-  });
-
-  btnIntroBackStep?.addEventListener('click', () => {
-    initAudio();
-    sfx.uiClick();
-    showIntroStep(2);
-  });
-
-  btnConfirmStarter?.addEventListener('click', () => {
-    if (selectedStarterIdx === null) return;
-    initAudio();
-    commitIntroSelectionAndOpenGuide(false);
-  });
-
-  let isEditingSettingsParkName = false;
-  let lastSavedSettingsParkNameAt = 0;
-
-  const recoverViewportAfterParkNameInput = (): void => {
-    resetPhantomScroll();
-    scheduleResize();
-    window.setTimeout(() => {
-      resetPhantomScroll();
-      resize(true);
-    }, 80);
-    window.setTimeout(() => {
-      resetPhantomScroll();
-      resize(true);
-    }, 260);
-  };
-
-  const saveSettingsParkName = (options?: { announce?: boolean; blurInput?: boolean }): void => {
-    if (!settingsParkNameInput) return;
-    const now = Date.now();
-    const nextName = sanitizeParkName(settingsParkNameInput.value);
-    const prevName = getActiveParkName();
-    const changed = nextName !== prevName;
-    const shouldAnnounce = options?.announce !== false;
-    const shouldBlur = options?.blurInput !== false;
-
-    isEditingSettingsParkName = false;
-    state.parkName = nextName;
-    if (state.parkName.toLowerCase() !== 'pupperpark') {
-      state.everNamedPark = true;
-    }
-    settingsParkNameInput.value = state.parkName;
-    if (shouldBlur && document.activeElement === settingsParkNameInput) {
-      settingsParkNameInput.blur();
-    }
-    recoverViewportAfterParkNameInput();
-
-    if (changed || (shouldAnnounce && now - lastSavedSettingsParkNameAt > 350)) {
-      lastSavedSettingsParkNameAt = now;
-      initAudio();
-      sfx.uiClick();
-      updateUI();
-      refreshGoalBadges();
-      saveGame();
-      if (shouldAnnounce) {
-        showParkArrivalBanner(true);
-      }
-    }
-  };
-
-  const btnSaveParkName = document.getElementById('btnSaveParkName');
-  btnSaveParkName?.addEventListener('pointerdown', (e: PointerEvent) => {
-    // Prevent mobile blur/keyboard-dismiss layout shift from swallowing the Save tap
-    if (document.activeElement === settingsParkNameInput) {
-      e.preventDefault();
-    }
-  });
-  btnSaveParkName?.addEventListener('click', () => {
-    saveSettingsParkName({ announce: true, blurInput: true });
-  });
-  settingsParkNameInput?.addEventListener('focus', () => {
-    isEditingSettingsParkName = true;
-    window.setTimeout(() => {
-      settingsParkNameInput.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, 120);
-  });
-  settingsParkNameInput?.addEventListener('input', () => {
-    isEditingSettingsParkName = true;
-  });
-  settingsParkNameInput?.addEventListener('change', () => {
-    saveSettingsParkName({ announce: true, blurInput: false });
-  });
-  settingsParkNameInput?.addEventListener('blur', () => {
-    const draft = sanitizeParkName(settingsParkNameInput.value);
-    const current = getActiveParkName();
-    if (draft !== current) {
-      saveSettingsParkName({ announce: true, blurInput: false });
-    } else {
-      isEditingSettingsParkName = false;
-      settingsParkNameInput.value = current;
-      recoverViewportAfterParkNameInput();
-    }
-  });
-  settingsParkNameInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      saveSettingsParkName({ announce: true, blurInput: true });
-    }
-  });
-
-  document.getElementById('btnQuickHelp')?.addEventListener('click', openHelpModal);
-  document.getElementById('btnOpenHelp')?.addEventListener('click', openHelpModal);
-  bindReliableCloseButton(document.getElementById('btnCloseHelp'), closeHelpModal);
-  document.getElementById('btnConfirmHelp')?.addEventListener('click', closeHelpModal);
-  helpModal?.addEventListener('click', (e) => {
-    if (e.target === helpModal) closeHelpModal();
-  });
-
-  const resetConfirmModal = document.getElementById('resetConfirmModal');
-  document.getElementById('btnResetProgress')?.addEventListener('click', () => {
-    initAudio();
-    if (resetConfirmModal) resetConfirmModal.style.display = 'flex';
-  });
-
-  document.getElementById('btnCancelReset')?.addEventListener('click', () => {
-    initAudio();
-    if (resetConfirmModal) resetConfirmModal.style.display = 'none';
-  });
+  const {
+    introModal,
+    helpModal,
+    resetConfirmModal,
+    settingsParkNameInput,
+    getCurrentIntroStep,
+    isEditingSettingsParkName,
+    syncTextScaleButtons,
+    applyTextScale,
+    getActiveParkName,
+    showIntroStep,
+    openHelpModal,
+    closeHelpModal,
+    openIntroModal,
+    commitIntroSelectionAndOpenGuide
+  } = introAndSettings;
 
   function performReset(startingBones = 0, startingMagicBones = 0, showIntroOnReset = false): void {
     initAudio();
@@ -6826,6 +6447,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
     originX = viewportW / 2;
     originY = visibleHeight / 2 + 8;
+    invalidateCurrencyPillAnchors();
 
     const activeDrawerInput =
       document.activeElement instanceof HTMLElement &&
@@ -6903,6 +6525,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   resize(true);
   scheduleViewportSettle();
 
+  let cachedCamTrigAngle = Number.NaN;
+  let cachedCamCos = 1;
+  let cachedCamSin = 0;
+
+  function syncCameraTrig(): void {
+    if (cachedCamTrigAngle !== cameraAngle) {
+      cachedCamTrigAngle = cameraAngle;
+      cachedCamCos = Math.cos(cameraAngle);
+      cachedCamSin = Math.sin(cameraAngle);
+    }
+  }
+
   function gridToScreen(gx: number, gy: number): { x: number; y: number } {
     const gridSize = getGridSize();
     const centerCoord = expansionCutscene.isActive()
@@ -6914,10 +6548,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const relX = gx - cx;
     const relY = gy - cy;
 
-    const cosA = Math.cos(cameraAngle);
-    const sinA = Math.sin(cameraAngle);
-    const rotX = relX * cosA - relY * sinA;
-    const rotY = relX * sinA + relY * cosA;
+    syncCameraTrig();
+    const rotX = relX * cachedCamCos - relY * cachedCamSin;
+    const rotY = relX * cachedCamSin + relY * cachedCamCos;
 
     const tw = getTileW();
     const th = getTileH();
@@ -6929,18 +6562,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   }
 
   function getGridVectorScreenX(dgx: number, dgy: number): number {
-    const cosA = Math.cos(cameraAngle);
-    const sinA = Math.sin(cameraAngle);
-    const rotX = dgx * cosA - dgy * sinA;
-    const rotY = dgx * sinA + dgy * cosA;
+    syncCameraTrig();
+    const rotX = dgx * cachedCamCos - dgy * cachedCamSin;
+    const rotY = dgx * cachedCamSin + dgy * cachedCamCos;
     return rotX - rotY;
   }
 
   function getGridVectorScreenY(dgx: number, dgy: number): number {
-    const cosA = Math.cos(cameraAngle);
-    const sinA = Math.sin(cameraAngle);
-    const rotX = dgx * cosA - dgy * sinA;
-    const rotY = dgx * sinA + dgy * cosA;
+    syncCameraTrig();
+    const rotX = dgx * cachedCamCos - dgy * cachedCamSin;
+    const rotY = dgx * cachedCamSin + dgy * cachedCamCos;
     return rotX + rotY;
   }
 
@@ -6982,8 +6613,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let lastWhistleActionAt = 0;
 
   function getWhistleCooldownMs(nowMs = Date.now()): number {
-    if (!lastWhistleActionAt) return 0;
-    return Math.max(0, WHISTLE_COOLDOWN_MS - (nowMs - lastWhistleActionAt));
+    const last = clampPastTimestamp(lastWhistleActionAt, nowMs, 0);
+    if (last <= 0) return 0;
+    return Math.max(0, WHISTLE_COOLDOWN_MS - (nowMs - last));
   }
 
   function refreshWhistleButton(nowMs = Date.now()): void {
@@ -7720,12 +7352,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         }
         lastManualGrassTapAt = tapNow;
 
-        const { magicBonus } = getPerkMultipliers();
-        const decorMagic = getDecorBonuses().magicAdd;
-        const weatherMagic = getCurrentWeather().magicAdd;
+        const { magicBonus, boneMult } = getPerkMultipliers();
+        const decorBonuses = getDecorBonuses();
+        const decorMagic = decorBonuses.magicAdd;
+        const weather = getCurrentWeather();
+        const weatherMagic = weather.magicAdd;
         const fullMoonActive = isFullMoonDay();
         const fullMoonMagic = fullMoonActive ? FULL_MOON_MAGIC_ADD : 0;
-        const moodMagic = getPackHappinessInfo().magicAdd;
+        const moodInfo = getPackHappinessInfo();
+        const moodMagic = moodInfo.magicAdd;
         const packMagicAura = getPackTraitBonuses().packMagicAura;
         const kongActive = state.kongTimer > 0;
         const kongTapBonusReady = kongActive && (tapNow - lastKongTapMagicAt >= KONG_TAP_MAGIC_COOLDOWN_MS);
@@ -7737,7 +7372,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const cupMult = getActiveCupMult();
         const freeSnapsMult = getActiveFreeSnapsMult();
         const fullMoonBoneMult = fullMoonActive ? FULL_MOON_BONE_MULT : 1;
-        const tapBones = Math.max(1, Math.round(getEffectiveDigPower() * cupMult * freeSnapsMult * fullMoonBoneMult * 10) / 10);
+        const tapBones = computeManualTapBones({
+          digPower: getEffectiveDigPower(),
+          cupMult,
+          freeSnapsMult,
+          fullMoonBoneMult,
+          prestigeBoneMult: getPrestigeBoneMult(getCurrentPrestigeBonus()),
+          moodBoneMult: moodInfo.boneMult,
+          weatherBoneMult: weather.boneMult,
+          decorBoneMult: decorBonuses.payoutMult,
+          treasureBoneMult: boneMult
+        });
 
         dogs.forEach(d => {
           const t = getBreedTrait(d.breed);
@@ -8800,40 +8445,56 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
   }
 
-  function updateUI(): void {
-    const boneCountEl = document.getElementById('boneCount');
-    if (boneCountEl) boneCountEl.textContent = Math.floor(state.bones).toLocaleString();
-    const magicBoneCountEl = document.getElementById('magicBoneCount');
-    if (magicBoneCountEl) magicBoneCountEl.textContent = Math.floor(state.magicBones).toLocaleString();
+  const cachedBoneCountEl = document.getElementById('boneCount');
+  const cachedMagicBoneCountEl = document.getElementById('magicBoneCount');
+  const cachedMiniDogsEl = document.getElementById('miniDogs');
+  const cachedBpsCountEl = document.getElementById('bpsCount');
+  const cachedHudPrestigeRankEl = document.getElementById('hudPrestigeRank');
+  const cachedHudPrestigeLevelEl = document.getElementById('hudPrestigeLevel');
+  const cachedActiveTimeEl = document.getElementById('statActiveTime');
+  const cachedRosterTabEl = document.getElementById('tab-roster');
+  const cachedGoalsTabEl = document.getElementById('tab-goals');
+
+  let dirtyUiPending = false;
+  let lastCoalescedUiFlushAt = 0;
+
+  function updateCurrencyHudFast(): void {
+    if (cachedBoneCountEl) {
+      const nextBones = Math.floor(state.bones).toLocaleString();
+      if (cachedBoneCountEl.textContent !== nextBones) {
+        cachedBoneCountEl.textContent = nextBones;
+      }
+    }
+    if (cachedMagicBoneCountEl) {
+      const nextMagic = Math.floor(state.magicBones).toLocaleString();
+      if (cachedMagicBoneCountEl.textContent !== nextMagic) {
+        cachedMagicBoneCountEl.textContent = nextMagic;
+      }
+    }
+  }
+
+  function scheduleDeferredUIUpdate(): void {
+    dirtyUiPending = true;
+  }
+
+  function updateUI(forceFull = false): void {
+    dirtyUiPending = false;
+    lastCoalescedUiFlushAt = performance.now();
+    updateCurrencyHudFast();
 
     const total = getTotalDogs();
     const maxDogs = getMaxDogs();
     const atDogCap = !canRecruitNewDog(state.parkExpanded, total, BASE_MAX_DOGS, EXPANDED_MAX_DOGS);
     const hasBoxSpace = state.dogBox.length < DOG_BOX_MAX;
-    const miniDogsEl = document.getElementById('miniDogs');
-    if (miniDogsEl) miniDogsEl.textContent = `${total}/${maxDogs}`;
-    syncRosterSubtabCounts();
+    if (cachedMiniDogsEl) cachedMiniDogsEl.textContent = `${total}/${maxDogs}`;
 
     const prestigeLevel = normalizePrestigeLevel(state.prestigeLevel);
-    const hudPrestigeRankEl = document.getElementById('hudPrestigeRank');
-    const hudPrestigeLevelEl = document.getElementById('hudPrestigeLevel');
-    if (hudPrestigeRankEl) {
-      hudPrestigeRankEl.style.display = prestigeLevel > 0 ? 'inline-flex' : 'none';
+    if (cachedHudPrestigeRankEl) {
+      cachedHudPrestigeRankEl.style.display = prestigeLevel > 0 ? 'inline-flex' : 'none';
     }
-    if (hudPrestigeLevelEl) {
-      hudPrestigeLevelEl.textContent = String(prestigeLevel);
+    if (cachedHudPrestigeLevelEl) {
+      cachedHudPrestigeLevelEl.textContent = String(prestigeLevel);
     }
-
-    const nameTagLabel = document.getElementById('nameTagSettingLabel');
-    if (nameTagLabel) nameTagLabel.textContent = state.showNameTags ? 'ON' : 'OFF';
-
-    const soundLabel = document.getElementById('soundSettingLabel');
-    if (soundLabel) soundLabel.textContent = state.soundEnabled ? 'ON' : 'OFF';
-
-    const ambientLabel = document.getElementById('ambientSettingLabel');
-    if (ambientLabel) ambientLabel.textContent = state.ambientEnabled ? 'ON' : 'OFF';
-
-    syncTextScaleButtons(normalizeTextScale(state.textScale));
 
     const anyAudioOn = !masterMuted && (state.soundEnabled || state.ambientEnabled);
     const iconOn = document.getElementById('iconSoundOn');
@@ -8852,6 +8513,39 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         Boolean(onboardingUI?.isCoachVisible());
       hintEl.style.display = suppressLegacyHint ? 'none' : 'block';
     }
+
+    const isDrawerVisible = Boolean(gameModal && gameModal.style.display !== 'none');
+    if (!isDrawerVisible && !forceFull) {
+      const packRatesFast = getEstimatedPackRates();
+      const trueBonesPerDigFast = state.roster.length > 0 ? packRatesFast.avgBonesPerDig : getEffectiveDigPower();
+      const formattedFast = Number.isInteger(trueBonesPerDigFast)
+        ? trueBonesPerDigFast.toLocaleString()
+        : trueBonesPerDigFast.toFixed(1);
+      if (cachedBpsCountEl) cachedBpsCountEl.textContent = `avg ${formattedFast}/dig`;
+      if (state.isPaintingTiles) refreshTilePaintBar();
+      if (isModalCurrentlyOpen('manorOfferingModal')) syncManorOfferingModalUI();
+      if (isModalCurrentlyOpen('packAuraModal')) renderPackAuraReportModal();
+      if (isModalCurrentlyOpen('decorReportModal')) renderDecorReportModal();
+      refreshWeatherHUD();
+      refreshMoodHUD();
+      refreshParkScoreHUD();
+      refreshOpenRerollModal();
+      refreshGoalBadges();
+      return;
+    }
+
+    syncRosterSubtabCounts();
+
+    const nameTagLabel = document.getElementById('nameTagSettingLabel');
+    if (nameTagLabel) nameTagLabel.textContent = state.showNameTags ? 'ON' : 'OFF';
+
+    const soundLabel = document.getElementById('soundSettingLabel');
+    if (soundLabel) soundLabel.textContent = state.soundEnabled ? 'ON' : 'OFF';
+
+    const ambientLabel = document.getElementById('ambientSettingLabel');
+    if (ambientLabel) ambientLabel.textContent = state.ambientEnabled ? 'ON' : 'OFF';
+
+    syncTextScaleButtons(normalizeTextScale(state.textScale));
 
     Object.keys(BREED_CONFIG).forEach(breed => {
       const capBreed = breed.charAt(0).toUpperCase() + breed.slice(1);
@@ -9413,7 +9107,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     getDogs: () => dogs,
     getViewport: () => ({ w: viewportW, h: viewportH }),
     hasActiveOfflineModal: () => hasActiveOfflineModal(),
-    isEditingSettingsParkName: () => isEditingSettingsParkName,
+    isEditingSettingsParkName: () => isEditingSettingsParkName(),
     sfx,
     tabBtns,
     helpModal,
@@ -9498,9 +9192,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return true;
     }
     if (isModalCurrentlyOpen('introModal')) {
-      if (currentIntroStep === 3) {
+      const introStep = getCurrentIntroStep();
+      if (introStep === 3) {
         showIntroStep(2);
-      } else if (currentIntroStep === 2) {
+      } else if (introStep === 2) {
         showIntroStep(1);
       } else {
         commitIntroSelectionAndOpenGuide(false);
@@ -9529,6 +9224,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     if (isModalCurrentlyOpen('toBoxConfirmModal')) {
       closeToBoxConfirmModal();
+      return true;
+    }
+    if (isModalCurrentlyOpen('treasureInspectModal')) {
+      closeTreasureInspector();
       return true;
     }
     if (isModalCurrentlyOpen('rerollModal')) {
@@ -9637,6 +9336,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     'retireConfirmModal',
     'toBoxConfirmModal',
     'rerollModal',
+    'treasureInspectModal',
     'dogManageModal',
     'packAuraModal',
     'decorReportModal',
@@ -9702,15 +9402,23 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let lastLiveAppetiteState: TreatAppetiteState | null = null;
   let lastLiveOvernightRest: boolean | null = null;
   let lastWhistleCooldownTickSec = -1;
+  let lastCanvasBoxCheckAt = 0;
+  let lastRootBgSyncAt = 0;
 
   function loop(now: number): void {
+    if (document.hidden) {
+      lastTime = now;
+      requestAnimationFrame(loop);
+      return;
+    }
+
     try {
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
       const dt = rawDt > 1 ? 0.016 : Math.min(0.05, Math.max(0, rawDt));
       const treatDt = Math.min(AWAY_MIN_SECONDS, Math.max(0, rawDt));
 
-      if (!document.hidden && dt > 0) {
+      if (dt > 0) {
         const prevActiveSec = Math.floor(Math.max(0, Number(state.activePlaySeconds) || 0));
         state.activePlaySeconds = Math.max(0, Number(state.activePlaySeconds) || 0) + dt;
         const dgBefore = ensureCurrentDailyGoals();
@@ -9719,9 +9427,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         const nextDailyMin = Math.floor(dgBefore.progress.activeMinutes);
         const nextActiveSec = Math.floor(state.activePlaySeconds);
         if (nextActiveSec !== prevActiveSec) {
-          const activeTimeEl = document.getElementById('statActiveTime');
-          if (activeTimeEl) {
-            activeTimeEl.textContent = formatActivePlayTime(state.activePlaySeconds);
+          if (cachedActiveTimeEl && gameModal && gameModal.style.display !== 'none') {
+            cachedActiveTimeEl.textContent = formatActivePlayTime(state.activePlaySeconds);
           }
           if (nextActiveSec % 15 === 0 || nextDailyMin !== prevDailyMin) {
             if (recordCheckInIfEligible()) {
@@ -9729,8 +9436,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             }
             refreshDailyResetTimer();
             refreshGoalBadges();
-            const goalsTabEl = document.getElementById('tab-goals');
-            if (goalsTabEl && goalsTabEl.classList.contains('active') && gameModal && gameModal.style.display === 'flex') {
+            if (cachedGoalsTabEl && cachedGoalsTabEl.classList.contains('active') && gameModal && gameModal.style.display === 'flex') {
               renderGoalsTab(false);
             }
           }
@@ -10208,14 +9914,17 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       const sunVis = Math.max(0, Math.min(1, baseSky.sunMix * (1 - 0.72 * rainWeight) * (1 - 0.90 * heavyRainWeight) * (1 - 0.55 * twilightWeight) * (1 - 0.45 * snowWeight) * (1 - 0.95 * auroraWeight)));
 
       // Guarantee zero aspect-ratio distortion even if WebKit resizes the canvas CSS box between resize events
-      const liveCanvasW = canvas.clientWidth;
-      const liveCanvasH = canvas.clientHeight;
-      if (
-        liveCanvasW >= 240 &&
-        liveCanvasH >= 240 &&
-        (Math.abs(liveCanvasW - viewportW) > 1 || Math.abs(liveCanvasH - viewportH) > 1)
-      ) {
-        resize(true);
+      if (now - lastCanvasBoxCheckAt >= 250) {
+        lastCanvasBoxCheckAt = now;
+        const liveCanvasW = canvas.clientWidth;
+        const liveCanvasH = canvas.clientHeight;
+        if (
+          liveCanvasW >= 240 &&
+          liveCanvasH >= 240 &&
+          (Math.abs(liveCanvasW - viewportW) > 1 || Math.abs(liveCanvasH - viewportH) > 1)
+        ) {
+          resize(true);
+        }
       }
 
       ctx.clearRect(0, 0, viewportW, viewportH);
@@ -10249,14 +9958,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         lightningBoltDuration,
         lightningBoltSegments
       });
-      if (lastSkyBotRgb !== skyResult.skyBotRgb || lastSkyTopRgb !== skyResult.skyTopRgb) {
+      const skyColorChanged = lastSkyBotRgb !== skyResult.skyBotRgb || lastSkyTopRgb !== skyResult.skyTopRgb;
+      if (skyColorChanged) {
         lastSkyBotTuple = skyResult.skyBotTuple;
         lastSkyTopTuple = skyResult.skyTopTuple;
         lastSkyBotRgb = skyResult.skyBotRgb;
         lastSkyTopRgb = skyResult.skyTopRgb;
         document.documentElement.dataset.skyBot = skyResult.skyBotRgb;
       }
-      syncRootBackgroundColor();
+      if (skyColorChanged || now - lastRootBgSyncAt >= 350) {
+        lastRootBgSyncAt = now;
+        syncRootBackgroundColor();
+      }
 
       // 3D Soil & Bedrock Island Platform
       const activeGridSize = getGridSize();
@@ -10823,6 +10536,20 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.restore();
       }
 
+      // Coalesce overflow dropped bones directly into currency during rapid tap/dig storms
+      while (droppedBones.length > 40) {
+        const overflowBone = droppedBones.shift();
+        if (!overflowBone) break;
+        if (overflowBone.isMagic) {
+          addMagicBones(Math.max(1, Math.round(overflowBone.value || 1)), true);
+        } else {
+          addRegularBones(overflowBone.value);
+        }
+        updateCurrencyHudFast();
+        scheduleDeferredUIUpdate();
+        requestSave();
+      }
+
       for (let i = droppedBones.length - 1; i >= 0; i--) {
         const b = droppedBones[i];
         b.age += dt;
@@ -10845,14 +10572,14 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
               const magicAmt = Math.max(1, Math.round(b.value || 1));
               addMagicBones(magicAmt, true);
               sfx.magicCollect(getScreenPan(b.x));
-              updateUI();
-              const freshAnchor = getCurrencyPillAnchor(true);
+              updateCurrencyHudFast();
+              scheduleDeferredUIUpdate();
               const overlap = floatingTexts.some(
-                ft => ft.align === 'left' && Math.abs(ft.y - freshAnchor.textY) < 12 && ft.age < 0.25
+                ft => ft.align === 'left' && Math.abs(ft.y - anchor.textY) < 12 && ft.age < 0.25
               );
               addFloatingText(
-                freshAnchor.textX,
-                freshAnchor.textY + (overlap ? 12 : 0),
+                anchor.textX,
+                anchor.textY + (overlap ? 12 : 0),
                 `+${magicAmt}`,
                 '#ffeaa7',
                 'left',
@@ -10861,16 +10588,16 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             } else {
               const added = addRegularBones(b.value);
               sfx.collect(getScreenPan(b.x));
-              updateUI();
+              updateCurrencyHudFast();
+              scheduleDeferredUIUpdate();
               if (added > 0) {
                 const labelVal = Number.isInteger(added) ? added.toLocaleString() : added.toFixed(1);
-                const freshAnchor = getCurrencyPillAnchor(false);
                 const overlap = floatingTexts.some(
-                  ft => ft.align === 'left' && Math.abs(ft.y - freshAnchor.textY) < 12 && ft.age < 0.25
+                  ft => ft.align === 'left' && Math.abs(ft.y - anchor.textY) < 12 && ft.age < 0.25
                 );
                 addFloatingText(
-                  freshAnchor.textX,
-                  freshAnchor.textY + (overlap ? 12 : 0),
+                  anchor.textX,
+                  anchor.textY + (overlap ? 12 : 0),
                   `+${labelVal}`,
                   '#55efc4',
                   'left'
@@ -10947,8 +10674,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.translate(cx, cy);
         ctx.scale(0.68, 0.68);
         if (isMagic) {
-          ctx.shadowColor = '#ffeaa7';
-          ctx.shadowBlur = 8;
+          ctx.fillStyle = 'rgba(255, 234, 167, 0.30)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.fillStyle = isMagic ? '#ffeaa7' : '#f5f6fa';
         ctx.strokeStyle = isMagic ? '#f39c12' : '#8e9aaf';
@@ -10971,6 +10700,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         drawParts(false);
         ctx.restore();
       };
+
+      if (particles.length > 140) {
+        particles.splice(0, particles.length - 140);
+      }
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -11051,12 +10784,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ctx.restore();
       }
 
-      const rosterTab = document.getElementById('tab-roster');
+      if (dirtyUiPending && now - lastCoalescedUiFlushAt >= 180) {
+        updateUI();
+      }
+
       const isRosterOpen = Boolean(
         gameModal &&
         gameModal.style.display === 'flex' &&
-        rosterTab &&
-        rosterTab.classList.contains('active')
+        cachedRosterTabEl &&
+        cachedRosterTabEl.classList.contains('active')
       );
       const isMoodPopoverOpen = Boolean(moodPopoverEl && moodPopoverEl.style.display !== 'none');
       if ((isRosterOpen || isMoodPopoverOpen) && now - lastMoodUiRefresh > 400) {
@@ -11064,7 +10800,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         refreshMoodHUD();
       }
 
-      const isPointerDownInRoster = containerHasActivePointer(rosterTab);
+      const isPointerDownInRoster = containerHasActivePointer(cachedRosterTabEl);
       if (
         isRosterOpen &&
         document.activeElement?.tagName !== 'INPUT' &&
@@ -11072,7 +10808,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         now - lastRosterUiRefresh > 900
       ) {
         lastRosterUiRefresh = now;
-        renderRosterTab();
+        refreshRosterTabLiveStats();
       }
     } catch (err) {
       console.error('Game loop error caught:', err);

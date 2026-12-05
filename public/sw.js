@@ -1,5 +1,5 @@
 // Bump CACHE_NAME whenever you update production files
-const CACHE_NAME = 'pupperpark-v9.74';
+const CACHE_NAME = 'pupperpark-v9.77';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -65,9 +65,13 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         } catch {
           if (timeoutId !== null) clearTimeout(timeoutId);
-          const cached = await caches.match('./index.html');
+          const cached = (await caches.match('./index.html')) || (await caches.match('./'));
           if (cached) return cached;
-          return fetch(event.request);
+          return new Response('Offline — please reconnect once to load PupperPark.', {
+            status: 503,
+            statusText: 'Offline',
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
         }
       })()
     );
