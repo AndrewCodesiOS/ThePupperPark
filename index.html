@@ -405,10 +405,16 @@
     </div>
   </div>
 
-  <!-- Single-Item Clear Helper Banner -->
-  <div id="clearDecorBanner" class="placement-banner clear-decor-banner" style="display: none;" role="region" aria-label="Single item clear mode">
-    <span id="clearDecorBannerText">Tap a highlighted decoration to return it to your inventory</span>
-    <button type="button" id="btnDoneSingleClear" class="clear-decor-done-btn">Done</button>
+  <!-- Decor Move / Remove Helper Banner -->
+  <div id="moveDecorBanner" class="placement-banner move-decor-banner" style="display: none;" role="region" aria-label="Move or remove decor mode">
+    <div class="placement-banner-main">
+      <span id="moveDecorBannerText">Tap a highlighted decoration to move or remove it</span>
+      <button type="button" id="btnDoneMoveDecor" class="move-decor-done-btn">Done</button>
+    </div>
+    <div id="moveDecorSelectionRow" class="move-decor-selection-row" style="display: none;">
+      <button type="button" id="btnRemovePickedDecor" class="move-decor-remove-btn">Remove to Inventory</button>
+      <button type="button" id="btnCancelMovePick" class="move-decor-cancel-pick-btn">Cancel</button>
+    </div>
   </div>
 
   <!-- Tile Paint Toolbar -->
@@ -557,8 +563,8 @@
       <div class="drawer-handle-bar" id="drawerHandle" role="button" tabindex="0" aria-label="Drag up to expand menu, drag down to close, or tap to toggle height" title="Drag up to expand, down to close, or tap to toggle"></div>
       <div class="modal-header">
         <div class="modal-tabs" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="tab-roster">Roster</button>
-          <button type="button" class="tab-btn" data-tab="tab-dogs">Puppers</button>
+          <button type="button" class="tab-btn active" data-tab="tab-roster">My Puppers</button>
+          <button type="button" class="tab-btn" data-tab="tab-dogs">Adopt</button>
           <button type="button" class="tab-btn" data-tab="tab-toys">Toys</button>
           <button type="button" class="tab-btn" data-tab="tab-treats">Treats</button>
           <button type="button" class="tab-btn" data-tab="tab-perks">Treasures</button>
@@ -571,10 +577,10 @@
       </div>
 
       <div class="modal-body">
-        <!-- Roster Tab -->
+        <!-- My Puppers Tab -->
         <div class="tab-content active" id="tab-roster">
           <div class="roster-top-bar">
-            <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Roster view sections">
+            <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="My Puppers view sections">
               <button type="button" class="decor-subtab-btn active" data-roster-subtab="roster-sub-pack" aria-selected="true">
                 Active Pack (<span id="rosterPackTabCount">1/6</span>)
               </button>
@@ -631,7 +637,7 @@
           </div>
         </div>
 
-        <!-- Puppers Tab (40 Breeds with Tier Filters) -->
+        <!-- Adopt Tab (40 Breeds with Tier Filters) -->
         <div class="tab-content" id="tab-dogs">
           <div class="dogs-tier-filters" id="dogsTierFilters" role="tablist" aria-label="Filter dog breeds by tier">
             <button type="button" class="dogs-tier-btn active" role="tab" aria-selected="true" data-dog-tier="all">All (40)</button>
@@ -785,7 +791,8 @@
 
         <!-- Decor Tab -->
         <div class="tab-content" id="tab-decor">
-          <div class="roster-top-bar">
+          <div class="roster-top-bar decor-top-bar">
+            <button type="button" id="btnMoveDecorTop" class="decor-move-top-btn" aria-label="Move or remove placed park decorations">Move / Remove</button>
             <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Decor categories">
               <button type="button" class="decor-subtab-btn active" data-decor-subtab="decor-sub-items" aria-selected="true">Park Decor</button>
               <button type="button" class="decor-subtab-btn" data-decor-subtab="decor-sub-tiles" aria-selected="false">Ground Tiles</button>
@@ -794,6 +801,22 @@
           </div>
 
           <div class="decor-subtab-panel active" id="decor-sub-items">
+            <div class="shop-card">
+              <div class="shop-card-lead">
+                <div class="shop-art-thumb" data-pp-shop-art="decorParkSign" aria-hidden="true"></div>
+                <div class="shop-info">
+                  <h3>Park Sign</h3>
+                  <p>Hand-carved welcome signpost displaying your park name. Included free at game start — move or remove it anytime with Move / Remove. (Max 1)</p>
+                  <div class="shop-owned">Owned: <span id="ownedDecorParkSign">1</span> | Placed: <span id="countDecorParkSign">1</span> / 1</div>
+                </div>
+              </div>
+              <div class="decor-btn-group">
+                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorParkSign">
+                  <span class="btn-name">Placed</span>
+                </button>
+              </div>
+            </div>
+
             <div class="shop-card">
               <div class="shop-card-lead">
                 <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseLights" aria-hidden="true"></div>
@@ -1149,7 +1172,7 @@
               <div id="manorOfferingSection" class="manor-color-section manor-offering-section" style="display: none;">
                 <div class="manor-color-head">
                   <span class="manor-color-title">Daily Manor Offering</span>
-                  <span class="manor-color-sub" id="manorOfferingStatus">0 / 3 offered today | Resets daily</span>
+                  <span class="manor-color-sub" id="manorOfferingStatus">0 / 5 offered today | Resets daily</span>
                 </div>
                 <div class="manor-offering-row">
                   <div class="manor-offering-info" id="manorOfferingDesc">Trade surplus Bones at the Manor altar for Magic Bones.</div>
@@ -1188,7 +1211,7 @@
                       <h3>Park Prestige</h3>
                       <span id="prestigeCurrentRank" class="prestige-rank-label">Rank ★ 0</span>
                     </div>
-                    <p>Start a fresh park with permanent Star Park multipliers (+5% base, up to +15% with Park Legacy milestones) and +25M Bone Cap. All your Shiny Dogs auto-carry over at Level 1, along with Treasures, Achievements, Ground Tiles, and Manor Colors.</p>
+                    <p>Start a fresh park with permanent Star Park multipliers (+10% base, up to +25% with Park Legacy milestones), Pup XP boost, and +25M Bone Cap. All Shiny Dogs auto-carry over at Level 1 along with 25% of your Magic Bones, Treasures, Achievements, Ground Tiles, and Manor Colors.</p>
                   </div>
                 </div>
                 <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
@@ -1212,64 +1235,14 @@
               </div>
               <div class="prestige-legacy-section" aria-label="Optional Park Legacy bonus milestones">
                 <div class="prestige-legacy-head">
-                  <span class="prestige-legacy-title">Park Legacy Bonuses (+2% each)</span>
-                  <strong id="prestigeRunPayoutLabel" class="prestige-legacy-total">This Run: +5%</strong>
+                  <span class="prestige-legacy-title">Park Legacy Bonuses (+3% each)</span>
+                  <strong id="prestigeRunPayoutLabel" class="prestige-legacy-total">This Run: +10%</strong>
                 </div>
                 <div id="prestigeLegacyList" class="prestige-legacy-list"></div>
               </div>
               <div id="prestigeNextPreview" class="prestige-next-preview">
-                Next Rank (★ 1): 1.05× Bones · 1.05× Magic · 75M Bone Cap · 1.05× Shiny Odds
+                Next Rank (★ 1): 1.10× Bones · 1.10× Magic · 1.10× XP · 75M Bone Cap · 1.10× Shiny Odds
               </div>
-            </div>
-
-            <div class="shop-card shop-card-vertical">
-              <div class="shop-info">
-                <h3>Default Park Landmarks</h3>
-                <p>Hide or restore the starting tree, park sign, and glowing mushrooms, or move your park sign to any open tile.</p>
-              </div>
-              <div class="landmark-toggle-grid">
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleStarterTree">
-                  <span class="landmark-toggle-label">Starter Tree</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleStarterSign">
-                  <span class="landmark-toggle-label">Park Sign</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleMushroom0">
-                  <span class="landmark-toggle-label">Lavender Shrooms</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleMushroom1">
-                  <span class="landmark-toggle-label">Rose Shrooms</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleMushroom2">
-                  <span class="landmark-toggle-label">Mint Shrooms</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-                <button type="button" class="landmark-toggle-btn is-on" id="btnToggleMushroom3">
-                  <span class="landmark-toggle-label">Gold Shrooms</span>
-                  <span class="landmark-toggle-state">Shown</span>
-                </button>
-              </div>
-              <div class="landmark-action-row">
-                <button type="button" class="landmark-move-btn" id="btnMoveStarterSign">
-                  <span class="landmark-move-label">Move Park Sign</span>
-                  <span class="landmark-move-sub">Tap any open tile</span>
-                </button>
-              </div>
-              <div id="landmarkToggleNote" class="landmark-toggle-note" style="display: none;"></div>
-            </div>
-
-            <div class="shop-card shop-card-vertical">
-              <div class="shop-info">
-                <h3>Clear Park Decor</h3>
-                <p>Remove single decorations directly on your park, or return all placed decorations to your inventory.</p>
-              </div>
-              <button type="button" id="btnClearDecor" class="action-btn" style="width: 100%; min-width: unset; padding: 10px;">
-                <span class="btn-name">Clear Decor</span>
-              </button>
             </div>
           </div>
 
@@ -1681,7 +1654,7 @@
           <div class="help-row"><strong>Tap a Pup</strong><span>Pet a pup for bonus XP and +1 Pack Happiness (once every 20m per pup; cozy breeds grant more).</span></div>
           <div class="help-row"><strong>Rotate &amp; Zoom</strong><span>Drag left or right to rotate your park, and pinch (or scroll) to zoom in or out.</span></div>
           <div class="help-row"><strong>Call Pack</strong><span>Press and hold on a tile (1s) or tap Call (10s cooldown) to gather your pups and grant a periodic +3 Pack Happiness boost.</span></div>
-          <div class="help-row"><strong>Pack, Traits &amp; Levels</strong><span>Every pup's total bones dug boost your pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% bone yield (higher for select breeds). Each breed also has unique personal traits or Pack Auras — check Stats → Pack Report to view active bonuses and caps.</span></div>
+          <div class="help-row"><strong>Pack, Traits &amp; Levels</strong><span>Every pup's total bones dug boost your pack's Dig Multiplier (scaled by Pack Growth), and each dog level adds +1% bone yield up to Lv 100, then +0.25% per level up to a 3.5× cap (up to 4× for select breeds). Each breed has a distinct role, personal traits, and Pack Auras — check Stats → Pack Report to view active bonuses and caps.</span></div>
           <div class="help-row"><strong>Decor, Ground &amp; Toys</strong><span>Placed decor grants permanent XP, Magic, Bone, Pace, Weather &amp; Cozy Floor bonuses. Ground Tiles let you paint your lawn — including Water ponds where pups swim (or ice skate in snow) for +35% Bone Yield for 45s. Toys boost digs, speed, Cozy Floor &amp; away yield.</span></div>
           <div class="help-row"><strong>Pack Happiness</strong><span>Petting, treats, and toy play keep your pack thriving and boost park earnings. Placing decor raises both your Cozy Floor and Max Happiness cap, while Overnight Rest (10 PM–7 AM) pauses decay while you sleep.</span></div>
           <div class="help-row"><strong>Hourly Weather &amp; Full Moon</strong><span>Weather shifts every hour with atmospheric effects and perks, seasonal snowfall, and a rare once-a-week 8 PM–3 AM Aurora (2× Shiny odds). On Full Moon days, an all-day lunar bonus grants 2× Bone Yield, +10% Magic Bone Chance, and 1.5× Shiny odds (tap the weather badge for details).</span></div>
@@ -1795,25 +1768,6 @@
     </div>
   </div>
 
-  <!-- Clear Decor Options Modal -->
-  <div id="clearDecorConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="clearDecorConfirmTitle">
-    <div class="modal-window offline-box" style="max-width: 370px;">
-      <h2 id="clearDecorConfirmTitle">Clear Park Decor</h2>
-      <p>Choose to tap single placed decorations in your park to return them, or clear all placed decorations back to your inventory.</p>
-      <div class="clear-decor-choice-stack">
-        <button type="button" id="btnStartSingleClear" class="action-btn clear-decor-option-btn clear-decor-option-single">
-          <span class="btn-name">Remove Single Items</span>
-          <span class="clear-decor-option-sub">View your park and tap any placed decoration to return it to your inventory</span>
-        </button>
-        <button type="button" id="btnConfirmClearDecor" class="action-btn clear-decor-option-btn clear-decor-option-all">
-          <span class="btn-name">Clear All Decor</span>
-          <span class="clear-decor-option-sub">Return all placed decorations to your inventory</span>
-        </button>
-        <button type="button" id="btnCancelClearDecor" class="action-btn clear-decor-cancel-btn">Cancel</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Reset Ground Tiles Confirmation Modal -->
   <div id="clearTilesConfirmModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="clearTilesConfirmTitle">
     <div class="modal-window offline-box" style="max-width: 360px;">
@@ -1885,7 +1839,7 @@
         <h2 id="manorOfferingModalTitle" class="pp-modal-heading" style="margin: 0; color: #ffeaa7;"><span data-pp-icon="hudMagic"></span> Manor Daily Offerings</h2>
         <button type="button" id="btnCloseManorOffering" class="close-btn" aria-label="Close Manor Offerings">&times;</button>
       </div>
-      <p class="manor-offering-modal-sub" id="manorOfferingModalStatus">0 / 3 offered today | Resets daily</p>
+      <p class="manor-offering-modal-sub" id="manorOfferingModalStatus">0 / 5 offered today | Resets daily</p>
       <div class="manor-offering-tiers" id="manorOfferingModalTiers"></div>
       <div class="manor-offering-balance" id="manorOfferingModalBalance"></div>
       <button type="button" id="btnManorOfferingModal" class="action-btn manor-offering-modal-btn">
@@ -1901,7 +1855,7 @@
       <div class="prestige-modal-head">
         <div class="prestige-modal-head-copy">
           <h2 id="prestigeModalTitle" class="prestige-modal-title">Prestige to Rank ★ 1</h2>
-          <p id="prestigeModalSub" class="prestige-modal-sub">Locking in +5% permanent Star Park bonus (+5% base + 0% Park Legacy).</p>
+          <p id="prestigeModalSub" class="prestige-modal-sub">Locking in +10% permanent Star Park bonus (+10% base + 0% Park Legacy).</p>
         </div>
         <button type="button" id="btnClosePrestigeModal" class="close-btn" aria-label="Close Prestige dialog">✕</button>
       </div>
@@ -1917,12 +1871,17 @@
             <div class="prestige-compare-row">
               <span>Bone Payout</span>
               <strong id="prestigeNowBones">1.00×</strong>
-              <strong id="prestigeNextBones" class="is-gain">1.05×</strong>
+              <strong id="prestigeNextBones" class="is-gain">1.10×</strong>
             </div>
             <div class="prestige-compare-row">
               <span>Magic Bone Rewards</span>
               <strong id="prestigeNowMagic">1.00×</strong>
-              <strong id="prestigeNextMagic" class="is-gain">1.05×</strong>
+              <strong id="prestigeNextMagic" class="is-gain">1.10×</strong>
+            </div>
+            <div class="prestige-compare-row">
+              <span>Pup XP Gain</span>
+              <strong id="prestigeNowXp">1.00×</strong>
+              <strong id="prestigeNextXp" class="is-gain">1.10×</strong>
             </div>
             <div class="prestige-compare-row">
               <span>Max Bone Cap</span>
@@ -1932,13 +1891,13 @@
             <div class="prestige-compare-row">
               <span>Shiny Odds Boost (3× Max)</span>
               <strong id="prestigeNowShiny">1.00×</strong>
-              <strong id="prestigeNextShiny" class="is-gain">1.05×</strong>
+              <strong id="prestigeNextShiny" class="is-gain">1.10×</strong>
             </div>
           </div>
 
           <div class="prestige-legacy-section prestige-modal-legacy">
             <div class="prestige-legacy-head">
-              <span class="prestige-legacy-title">Park Legacy Progress This Run</span>
+              <span class="prestige-legacy-title">Park Legacy Progress This Run (+3% each)</span>
               <strong id="prestigeModalLegacySummary" class="prestige-legacy-total">0 / 5 (+0%)</strong>
             </div>
             <div id="prestigeModalLegacyList" class="prestige-legacy-list"></div>
@@ -1951,11 +1910,16 @@
             <div id="prestigeShinyList" class="prestige-shiny-list"></div>
           </div>
 
+          <div id="prestigeMagicCarryoverNote" class="prestige-next-preview">
+            Magic Bone Carryover: You keep 25% of unspent Magic Bones on Prestige.
+          </div>
+
           <div class="prestige-summary-grid">
             <div class="prestige-summary-col is-kept">
               <div class="prestige-summary-title">Kept Permanently</div>
               <ul>
                 <li>All Shiny Dogs (Level 1)</li>
+                <li>25% of Unspent Magic Bones</li>
                 <li>Treasures &amp; Ranks</li>
                 <li>Achievements &amp; Daily Streak</li>
                 <li>Ground Tiles &amp; Manor Colors</li>
@@ -1965,11 +1929,11 @@
             <div class="prestige-summary-col is-reset">
               <div class="prestige-summary-title">Resets for New Run</div>
               <ul>
-                <li>Bones, Magic &amp; Active Treats</li>
+                <li>Regular Bones &amp; 75% of Magic Bones</li>
+                <li>Active Treats &amp; Timers</li>
                 <li>Non-Shiny Pups &amp; Shop Prices</li>
                 <li>Park Toys &amp; Fresh Timers</li>
-                <li>Decor &amp; Painted Tiles</li>
-                <li>Park Size (back to 7×7)</li>
+                <li>Decor, Painted Tiles &amp; Park Size (7×7)</li>
               </ul>
             </div>
           </div>

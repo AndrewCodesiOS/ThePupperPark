@@ -30,31 +30,31 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     const mult = (key: string) =>
       Math.round((BREED_BY_KEY[key].treasureChance / BASE_TREASURE_CHANCE) * 100) / 100;
 
-    expect(mult('cockerSpaniel')).toBe(4);
-    expect(mult('bassetHound')).toBe(3);
-    expect(mult('redboneCoonhound')).toBe(5);
-    expect(mult('cattleDog')).toBe(3);
-    expect(mult('poodle')).toBe(4);
+    expect(mult('cockerSpaniel')).toBe(5.5);
+    expect(mult('bassetHound')).toBe(4);
+    expect(mult('redboneCoonhound')).toBe(6.5);
+    expect(mult('cattleDog')).toBe(2);
+    expect(mult('poodle')).toBe(2.5);
     expect(mult('shiba')).toBe(9);
-    expect(mult('golden')).toBe(3);
-    expect(mult('labrador')).toBe(3);
-    expect(mult('afghanHound')).toBe(5);
-    expect(mult('borzoi')).toBe(6);
-    expect(mult('akita')).toBe(4);
-    expect(mult('rottweiler')).toBe(4);
-    expect(mult('bernese')).toBe(5.5);
-    expect(mult('greatPyrenees')).toBe(4.5);
-    expect(mult('newfoundland')).toBe(4.5);
-    expect(mult('saintBernard')).toBe(5);
-    expect(mult('greatDane')).toBe(5);
-    expect(mult('russianBearDog')).toBe(5.5);
-    expect(mult('irishWolfhound')).toBe(7);
-    expect(mult('komondor')).toBe(7.5);
+    expect(mult('golden')).toBe(2.5);
+    expect(mult('labrador')).toBe(2.5);
+    expect(mult('afghanHound')).toBe(3);
+    expect(mult('borzoi')).toBe(7);
+    expect(mult('akita')).toBe(2.5);
+    expect(mult('rottweiler')).toBe(2.5);
+    expect(mult('bernese')).toBe(3);
+    expect(mult('greatPyrenees')).toBe(3);
+    expect(mult('newfoundland')).toBe(3);
+    expect(mult('saintBernard')).toBe(3);
+    expect(mult('greatDane')).toBe(3);
+    expect(mult('russianBearDog')).toBe(3.5);
+    expect(mult('irishWolfhound')).toBe(8.5);
+    expect(mult('komondor')).toBe(5);
   });
 
   it('verifies personal Lucky Dig & Sunny Border Collie updates', () => {
-    expect(BREED_BY_KEY.yorkie.trait.luckyDigChance).toBe(0.25);
-    expect(BREED_BY_KEY.yorkie.trait.luckyDigMult).toBe(2.0);
+    expect(BREED_BY_KEY.yorkie.trait.luckyDigChance).toBe(0.30);
+    expect(BREED_BY_KEY.yorkie.trait.luckyDigMult).toBe(2.2);
     expect(BREED_BY_KEY.golden.trait.luckyDigChance).toBe(0.25);
     expect(BREED_BY_KEY.golden.trait.luckyDigMult).toBe(3.0);
     expect(BREED_BY_KEY.shepherd.trait.luckyDigChance).toBe(0.25);
@@ -160,7 +160,8 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
 
   it('enforces all new and raised Pack Aura caps cleanly', () => {
     const roster = [
-      ...Array.from({ length: 8 }, () => ({ breed: 'komondor' })), // 176% bone, 32% magic, 400% treasure
+      ...Array.from({ length: 8 }, () => ({ breed: 'komondor' })), // 176% bone, 160% treasure
+      ...Array.from({ length: 6 }, () => ({ breed: 'irishWolfhound' })), // 21% magic, 270% treasure
       ...Array.from({ length: 5 }, () => ({ breed: 'dalmatian' })), // 70% pace
       ...Array.from({ length: 4 }, () => ({ breed: 'pitbull' })), // 100% dig speed
       ...Array.from({ length: 4 }, () => ({ breed: 'dachshund' })), // 40% lucky dig 1.5x
@@ -207,7 +208,7 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(report.tips.some(t => t.includes('over its cap'))).toBe(true);
   });
 
-  it('calibrates 8-dog grading to reach S/S+ and uses real-math swap tips instead of recommending weak dig-speed/lucky-dig swaps over Komondors', () => {
+  it('calibrates 8-dog grading to reach S/S+ for diverse packs and penalizes mono-Komondor spam', () => {
     const eightKomondors = Array.from({ length: 8 }, () => ({ breed: 'komondor' }));
     const sunnyKomReport = buildPackSynergyReport(
       eightKomondors,
@@ -218,28 +219,24 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
       makeCtx({ weatherId: 'rain', moodTier: 'ecstatic', isMaxHappiness: true, maxActiveDogs: 8 })
     );
 
-    // Full 8-dog Legend pack hits 100 Pack Power (fixed from old /20 scaling)
+    // Full 8-dog Legend pack hits 100 Pack Power, but mono-spam lacks Magic/Pace/Growth coverage
     expect(sunnyKomReport.pillars.power).toBe(100);
-    expect(sunnyKomReport.totalScore).toBeGreaterThanOrEqual(72);
-    // Should NOT advise swapping a Komondor for Pitbull, Redbone Coonhound, or Dachshund
-    expect(sunnyKomReport.tips.some(t => /Pitbull|Redbone|Dachshund/i.test(t))).toBe(false);
-    expect(rainKomReport.tips.some(t => /Pitbull|Redbone|Dachshund/i.test(t))).toBe(false);
-    // Primary overcap tip focuses on core active auras (not secondary offline magic)
-    expect(sunnyKomReport.tips[0]).toMatch(/Magic Chance|Treasure Odds|Bone Yield/);
-    // Should recommend a real output upgrade (Russian Bear Dog in Sunny, Shepherd in Rain)
-    expect(sunnyKomReport.tips.some(t => /Russian Bear Dog/i.test(t))).toBe(true);
-    expect(rainKomReport.tips.some(t => /Shepherd/i.test(t))).toBe(true);
+    expect(sunnyKomReport.totalScore).toBeGreaterThanOrEqual(65);
+    expect(sunnyKomReport.tips[0]).toMatch(/Treasure Odds|Bone Yield/);
+    // Should recommend a real output upgrade in Sunny and Rain
+    expect(sunnyKomReport.tips.some(t => /Upgrade idea:/i.test(t))).toBe(true);
+    expect(rainKomReport.tips.some(t => /Upgrade idea:/i.test(t))).toBe(true);
 
-    // Well-balanced endgame 8-dog pack legitimately reaches S+ (92+)
+    // Well-balanced diverse 8-dog pack legitimately reaches S+ (92+)
     const optimizedEndgame = [
       { breed: 'komondor' },
       { breed: 'komondor' },
-      { breed: 'komondor' },
-      { breed: 'komondor' },
       { breed: 'russianBearDog' },
       { breed: 'russianBearDog' },
+      { breed: 'irishWolfhound' },
       { breed: 'dalmatian' },
-      { breed: 'rottweiler' }
+      { breed: 'rottweiler' },
+      { breed: 'malinois' }
     ];
     const optReport = buildPackSynergyReport(
       optimizedEndgame,
@@ -248,7 +245,6 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(optReport.totalScore).toBeGreaterThanOrEqual(92);
     expect(optReport.grade).toBe('S+');
     expect(optReport.pillars.coverage).toBe(100);
-    expect(optReport.pillars.power).toBeGreaterThanOrEqual(98);
   });
 
   it('ensures all 40 breeds carry Pack Aura weather bonuses with 10-per-weather tier balance and dual-weather Snow breeds', () => {
@@ -334,7 +330,7 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     expect(heavyRain.packGrowthAura).toBeCloseTo(0.22, 4);
     expect(heavyRain.packTreasureAura).toBeCloseTo(0.75, 4);
     expect(heavyRain.packMagicAura).toBeCloseTo(0.14, 4); // Poodle (0.025 + 0.035) + Wolfhound (0.035 + 0.045)
-    expect(BREED_BY_KEY.poodle.trait.extraMagicChance).toBe(0.22);
+    expect(BREED_BY_KEY.poodle.trait.extraMagicChance).toBe(0.30);
   });
 
   it('splits offline timeline cleanly at 99.5% so 100% Max Happiness aura decays accurately offline', () => {

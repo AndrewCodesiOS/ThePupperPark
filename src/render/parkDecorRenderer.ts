@@ -10,7 +10,6 @@ import {
   MAX_IDLE_MULTIPLIER,
   MAX_SPEED_MULTIPLIER,
   ManorColorId,
-  STARTER_TREE_TILE,
   TennisBallRenderState,
   WorldTreat
 } from '../state/gameState';
@@ -53,7 +52,6 @@ export interface ParkDecorRendererDeps {
   getFountainAnimPhase: () => number;
   getWindmillSpinPhase: () => number;
   getWaterBowlPos: () => { gx: number; gy: number };
-  getParkSignTile: () => { gx: number; gy: number };
   getActiveParkName: () => string;
   getParkSignBounce: () => number;
   hasDiamondBowl: () => boolean;
@@ -65,8 +63,9 @@ export interface ParkDecorRendererDeps {
 }
 
 export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
+  const mainCtx = deps.ctx;
+  let ctx: CanvasRenderingContext2D = mainCtx;
   const {
-    ctx,
     weatherWeights,
     tennisBall,
     frisbee,
@@ -76,7 +75,6 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     gridToScreen,
     getCenteredTilePos,
     getWaterBowlPos,
-    getParkSignTile,
     getActiveParkName,
     hasDiamondBowl,
     isFreshBallActive,
@@ -84,6 +82,101 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     isFreshDuckActive,
     isLiquidWaterTile
   } = deps;
+
+  interface StaticSpriteCacheEntry {
+    canvas: HTMLCanvasElement;
+    minX: number;
+    minY: number;
+    width: number;
+    height: number;
+  }
+
+  const STATIC_SPRITE_CACHE_LIMIT = 48;
+  const staticSpriteCache = new Map<string, StaticSpriteCacheEntry>();
+
+  const clearStaticDecorCache = (): void => {
+    staticSpriteCache.clear();
+  };
+
+  const getSpriteDpr = (): number => {
+    if (typeof window === 'undefined') return 1;
+    return Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+  };
+
+  const drawCachedLocalSprite = (
+    cacheKey: string,
+    anchorX: number,
+    anchorY: number,
+    scale: number,
+    bounds: { minX: number; minY: number; maxX: number; maxY: number },
+    renderLocal: () => void
+  ): void => {
+    if (typeof document === 'undefined' || !Number.isFinite(scale) || scale <= 0.01) {
+      mainCtx.save();
+      mainCtx.translate(anchorX, anchorY);
+      mainCtx.scale(scale, scale);
+      renderLocal();
+      mainCtx.restore();
+      return;
+    }
+
+    const dpr = getSpriteDpr();
+    const qScale = Math.round(scale * 160);
+    const fullKey = `${cacheKey}|s${qScale}|d${Math.round(dpr * 100)}`;
+    let entry = staticSpriteCache.get(fullKey);
+    if (entry) {
+      // Refresh LRU position
+      staticSpriteCache.delete(fullKey);
+      staticSpriteCache.set(fullKey, entry);
+    } else {
+      const localW = bounds.maxX - bounds.minX;
+      const localH = bounds.maxY - bounds.minY;
+      const bakeScale = (qScale / 160) * dpr;
+      const pixelW = Math.max(2, Math.ceil(localW * bakeScale));
+      const pixelH = Math.max(2, Math.ceil(localH * bakeScale));
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = pixelW;
+      offCanvas.height = pixelH;
+      const offCtx = offCanvas.getContext('2d');
+      if (!offCtx) {
+        mainCtx.save();
+        mainCtx.translate(anchorX, anchorY);
+        mainCtx.scale(scale, scale);
+        renderLocal();
+        mainCtx.restore();
+        return;
+      }
+
+      offCtx.setTransform(bakeScale, 0, 0, bakeScale, -bounds.minX * bakeScale, -bounds.minY * bakeScale);
+      ctx = offCtx;
+      try {
+        renderLocal();
+      } finally {
+        ctx = mainCtx;
+      }
+
+      entry = {
+        canvas: offCanvas,
+        minX: bounds.minX,
+        minY: bounds.minY,
+        width: localW,
+        height: localH
+      };
+      staticSpriteCache.set(fullKey, entry);
+      if (staticSpriteCache.size > STATIC_SPRITE_CACHE_LIMIT) {
+        const oldestKey = staticSpriteCache.keys().next().value;
+        if (oldestKey !== undefined) staticSpriteCache.delete(oldestKey);
+      }
+    }
+
+    mainCtx.drawImage(
+      entry.canvas,
+      anchorX + entry.minX * scale,
+      anchorY + entry.minY * scale,
+      entry.width * scale,
+      entry.height * scale
+    );
+  };
 
   const createIsoProjector = (): IsoProjector =>
     createIsoProjectorBase(ctx, deps.getCameraAngle(), BASE_TILE_W, BASE_TILE_H);
@@ -486,11 +579,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     const pos = getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
     const scale = getScale();
     const glowStrength = Math.min(1, 0.28 + weatherWeights.twilight * 0.9 + weatherWeights.aurora * 0.92 + weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.75 + weatherWeights.snow * 0.38);
-    const iso = createIsoProjector();
+    const stateView = deps.getState();
+    const lightsActive = Boolean(stateView.doghouseChristmasLightsUnlocked && stateView.doghouseChristmasLightsOn);
 
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(scale, scale);
+    const drawDoghouseLocal = (): void => {
+      const iso = createIsoProjector();
 
     // 1. Grounded soft isometric shadow following the rotated cabin footprint
     const shadowPts = [
@@ -898,7 +991,27 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         );
       }
     }
+    };
 
+    if (!lightsActive) {
+      const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+      const glowStep = Math.round(glowStrength * 20);
+      const angleStep = Math.round(((deps.getCameraAngle() % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * 180 / Math.PI);
+      drawCachedLocalSprite(
+        `doghouse|a${angleStep}|sn${snowStep}|g${glowStep}`,
+        pos.x,
+        pos.y,
+        scale,
+        { minX: -54, minY: -66, maxX: 54, maxY: 36 },
+        drawDoghouseLocal
+      );
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+    drawDoghouseLocal();
     ctx.restore();
   }
 
@@ -1973,9 +2086,14 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
   function drawDetailedTreeAt(gx: number, gy: number): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(scale, scale);
+    const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    drawCachedLocalSprite(
+      `oak_tree|sn${snowStep}`,
+      pos.x,
+      pos.y,
+      scale,
+      { minX: -28, minY: -56, maxX: 28, maxY: 18 },
+      () => {
 
     // Dappled canopy ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
@@ -2096,12 +2214,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       });
       ctx.restore();
     }
-
-    ctx.restore();
-  }
-
-  function drawTree(): void {
-    drawDetailedTreeAt(STARTER_TREE_TILE.gx, STARTER_TREE_TILE.gy);
+      }
+    );
   }
 
   function splitParkSignLines(name: string): string[] {
@@ -2123,9 +2237,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     return [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
   }
 
-  function drawParkSignpost(): void {
-    const signTile = getParkSignTile();
-    const pos = getCenteredTilePos(signTile.gx, signTile.gy);
+  function drawParkSignpost(gx: number, gy: number): void {
+    const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
     const glowStrength = Math.min(
       1,
@@ -2139,9 +2252,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     const snowAmount = deps.getSnowGroundCover();
     const parkLabel = getActiveParkName();
 
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(scale, scale);
+    const drawSignpostLocal = (): void => {
 
     // 1. Soft grounded lawn shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
@@ -2383,7 +2494,26 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.fill();
       ctx.restore();
     }
+    };
 
+    if (deps.getParkSignBounce() <= 0.001) {
+      const snowStep = Math.round(snowAmount * 40);
+      const glowStep = Math.round(glowStrength * 20);
+      drawCachedLocalSprite(
+        `park_sign|n${parkLabel}|sn${snowStep}|g${glowStep}`,
+        pos.x,
+        pos.y,
+        scale,
+        { minX: -36, minY: -50, maxX: 36, maxY: 16 },
+        drawSignpostLocal
+      );
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+    drawSignpostLocal();
     ctx.restore();
   }
 
@@ -3436,75 +3566,90 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
   function drawFireHydrant(gx: number, gy: number): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(scale, scale);
+    const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    drawCachedLocalSprite(
+      `hydrant|sn${snowStep}`,
+      pos.x,
+      pos.y,
+      scale,
+      { minX: -18, minY: -40, maxX: 18, maxY: 14 },
+      () => {
+        // Grounded shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 4.0, 13.0, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-    // Grounded shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 4.0, 13.0, 6.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawHydrantBody(false);
-    ctx.restore();
+        drawHydrantBody(false);
+      }
+    );
   }
 
   function drawGoldenFireHydrant(gx: number, gy: number): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+
+    drawCachedLocalSprite(
+      `golden_hydrant|sn${snowStep}`,
+      pos.x,
+      pos.y,
+      scale,
+      { minX: -34, minY: -46, maxX: 34, maxY: 22 },
+      () => {
+        // Prestige warm golden aura
+        const aura = ctx.createRadialGradient(0, -12, 3, 0, -12, 30);
+        aura.addColorStop(0, 'rgba(255, 228, 118, 0.38)');
+        aura.addColorStop(0.6, 'rgba(255, 210, 70, 0.14)');
+        aura.addColorStop(1, 'rgba(255, 215, 0, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, -12, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(0, 5.2, 16.5, 7.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dual-stepped ivory marble monument plinth with gold trim
+        ctx.fillStyle = '#aebbc7';
+        ctx.strokeStyle = '#7b8a97';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(0, 3.2, 15.0, 6.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#eef3f7';
+        ctx.beginPath();
+        ctx.ellipse(0, 1.4, 14.2, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#e2b128';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.4, 12.6, 5.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(0, -0.8, 11.8, 5.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Elevated sculpted 24k gold hydrant on plinth
+        ctx.save();
+        ctx.translate(0, -2.8);
+        drawHydrantBody(true);
+        ctx.restore();
+      }
+    );
+
+    // Gentle animated 4-point star sparkles drawn live over cached golden hydrant sprite
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
-
-    // Prestige warm golden aura
-    const aura = ctx.createRadialGradient(0, -12, 3, 0, -12, 30);
-    aura.addColorStop(0, 'rgba(255, 228, 118, 0.38)');
-    aura.addColorStop(0.6, 'rgba(255, 210, 70, 0.14)');
-    aura.addColorStop(1, 'rgba(255, 215, 0, 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(0, -12, 30, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(0, 5.2, 16.5, 7.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dual-stepped ivory marble monument plinth with gold trim
-    ctx.fillStyle = '#aebbc7';
-    ctx.strokeStyle = '#7b8a97';
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.ellipse(0, 3.2, 15.0, 6.9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#eef3f7';
-    ctx.beginPath();
-    ctx.ellipse(0, 1.4, 14.2, 6.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#e2b128';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.ellipse(0, 0.4, 12.6, 5.4, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(0, -0.8, 11.8, 5.0, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Elevated sculpted 24k gold hydrant on plinth
-    ctx.save();
-    ctx.translate(0, -2.8);
-    drawHydrantBody(true);
-    ctx.restore();
-
-    // Gentle animated 4-point star sparkles
     const sparkles = [
       { x: -11.0, y: -27.5, phase: 0 },
       { x: 11.4, y: -20.0, phase: 2.1 },
@@ -3527,7 +3672,6 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.fill();
       ctx.restore();
     });
-
     ctx.restore();
   }
 
@@ -3769,10 +3913,15 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
     const glowStrength = Math.min(1, 0.24 + weatherWeights.twilight * 0.95 + weatherWeights.aurora * 0.96 + weatherWeights.rain * 0.52 + weatherWeights.heavyRain * 0.82 + weatherWeights.snow * 0.45);
-
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(scale, scale);
+    const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    const glowStep = Math.round(glowStrength * 20);
+    drawCachedLocalSprite(
+      `lamp_post|sn${snowStep}|g${glowStep}`,
+      pos.x,
+      pos.y,
+      scale,
+      { minX: -38, minY: -62, maxX: 38, maxY: 24 },
+      () => {
 
     // Warm golden ground pool (subtle in sunlight, rich in twilight & rain)
     const poolGrad = ctx.createRadialGradient(0, 2, 2, 0, 2, 34);
@@ -3893,8 +4042,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.fill();
       ctx.restore();
     }
-
-    ctx.restore();
+      }
+    );
   }
 
   function drawCampfire(gx: number, gy: number): void {
@@ -5512,7 +5661,6 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     drawGrandDoghouseManor,
     drawMiniSparkle,
     drawDogWaterBowl,
-    drawTree,
     drawParkSignpost,
     drawCustomTree,
     drawPineTree,
@@ -5530,6 +5678,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     drawWorldTreat,
     drawTennisBall,
     drawFrisbee,
-    drawDuck
+    drawDuck,
+    clearStaticDecorCache
   };
 }

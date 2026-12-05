@@ -18,8 +18,10 @@ import {
   clampFutureUntilTimestamp,
   clampPastTimestamp,
   extractImportSaveCandidate,
+  isValidDateKey,
   quarantineCorruptSave,
   readQuarantinedCorruptSave,
+  resolveMonotonicDateKey,
   safeParseSaveJson,
   sanitizeCoreSaveFields,
   sanitizeDisplayName,
@@ -130,7 +132,6 @@ export interface SaveManagerDeps {
   setCamera: (angle: number, zoom: number) => void;
   onResetFrameClock: () => void;
   config: SaveManagerConfig;
-  mushrooms: ReadonlyArray<{ gx: number; gy: number }>;
   canvas: HTMLCanvasElement;
   audioEngine: PupperParkAudioEngine;
   sfx: PupperParkSfx;
@@ -263,7 +264,6 @@ export function createSaveManager(deps: SaveManagerDeps) {
   } = deps.config;
 
   const {
-    mushrooms,
     canvas,
     audioEngine,
     sfx,
@@ -831,6 +831,21 @@ export function createSaveManager(deps: SaveManagerDeps) {
           deps.getState().runBonesEarned = core.runBonesEarned;
           deps.getState().runBoneCapReached = core.runBoneCapReached;
           deps.getState().parkExpanded = core.parkExpanded;
+          const dateCandidates = [
+            parsed.highestSeenDateKey,
+            parsed.manorOfferingsDateKey,
+            parsed.lastCheckInDateKey,
+            parsed.dailyGoals && typeof parsed.dailyGoals === 'object'
+              ? (parsed.dailyGoals as { dateKey?: unknown }).dateKey
+              : null
+          ].filter(isValidDateKey);
+          const priorMaxDateKey = dateCandidates.reduce<string>(
+            (maxKey, key) => (key > maxKey ? key : maxKey),
+            ''
+          );
+          const monotonicDate = resolveMonotonicDateKey(getLocalDateKey(loadNowMs), priorMaxDateKey);
+          deps.getState().highestSeenDateKey = monotonicDate.highestSeenDateKey;
+          const effectiveTodayKey = monotonicDate.effectiveDateKey;
           const loadedBoneCap = getCurrentBoneCap();
           deps.getState().magicChance = BASE_MAGIC_CHANCE;
           if (typeof deps.getState().boneCapEverShown !== 'boolean') {
@@ -852,10 +867,14 @@ export function createSaveManager(deps: SaveManagerDeps) {
           }
           deps.getState().textScale = normalizeTextScale(deps.getState().textScale);
           applyTextScale(deps.getState().textScale);
+          const loadedPlaced = Array.isArray(deps.getState().placedDecorations) ? deps.getState().placedDecorations : [];
+          const hasNonStarterDecor =
+            loadedPlaced.length > 3 ||
+            loadedPlaced.some(d => d && d.type !== 'parkSign' && d.type !== 'tree' && d.type !== 'mushrooms');
           const hasExistingProgress =
             (Number(deps.getState().lifetimeBones) || 0) > 0 ||
             (Array.isArray(deps.getState().roster) && deps.getState().roster.length > 1) ||
-            (Array.isArray(deps.getState().placedDecorations) && deps.getState().placedDecorations.length > 0);
+            hasNonStarterDecor;
           if (typeof deps.getState().hasSeenHint !== 'boolean') {
             deps.getState().hasSeenHint = hasExistingProgress;
           } else if (!deps.getState().hasSeenHint && hasExistingProgress) {
@@ -912,6 +931,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
             ? Math.min(DECOR_CONFIG[type].max, Math.floor(v))
             : 0;
         });
+        const isLegacyLandmarkSave = rawDecorInv.parkSign === undefined;
+        // Park Sign is always owned (free starter item)
+        mergedDecorInv.parkSign = 1;
         // Migrate legacy Cozy Park Bench saves seamlessly into Dog Slide (max 1) + refund extra benches
         const legacyBenches = Number(rawDecorInv.bench);
         if (Number.isFinite(legacyBenches) && legacyBenches > 0) {
@@ -962,51 +984,91 @@ export function createSaveManager(deps: SaveManagerDeps) {
           typeof deps.getState().selectedMushroomColor === 'string' && deps.getState().selectedMushroomColor in MUSHROOM_COLOR_PALETTES
             ? deps.getState().selectedMushroomColor
             : 'lavender';
-        const rawStarterProps = (deps.getState().starterProps && typeof deps.getState().starterProps === 'object')
-          ? deps.getState().starterProps as Partial<StarterPropsState>
-          : {};
-        const rawShrooms = Array.isArray(rawStarterProps.showMushrooms) ? rawStarterProps.showMushrooms : [];
-        const resolvedShowTree = rawStarterProps.showTree !== false;
-        const resolvedShowMushrooms: [boolean, boolean, boolean, boolean] = [
-          rawShrooms[0] !== false,
-          rawShrooms[1] !== false,
-          rawShrooms[2] !== false,
-          rawShrooms[3] !== false
-        ];
-        const hasValidSavedSignCoords =
-          typeof rawStarterProps.signGx === 'number' &&
-          typeof rawStarterProps.signGy === 'number' &&
-          Number.isInteger(rawStarterProps.signGx) &&
-          Number.isInteger(rawStarterProps.signGy) &&
-          rawStarterProps.signGx >= 0 &&
-          rawStarterProps.signGx < activeGridSize &&
-          rawStarterProps.signGy >= 0 &&
-          rawStarterProps.signGy < activeGridSize &&
-          !(rawStarterProps.signGx === DOGHOUSE_TILE.gx && rawStarterProps.signGy === DOGHOUSE_TILE.gy) &&
-          !(resolvedShowTree && rawStarterProps.signGx === STARTER_TREE_TILE.gx && rawStarterProps.signGy === STARTER_TREE_TILE.gy) &&
-          !mushrooms.some((m, idx) => resolvedShowMushrooms[idx] && m.gx === rawStarterProps.signGx && m.gy === rawStarterProps.signGy);
-        const resolvedSignGx = hasValidSavedSignCoords ? (rawStarterProps.signGx as number) : STARTER_SIGN_TILE.gx;
-        const resolvedSignGy = hasValidSavedSignCoords ? (rawStarterProps.signGy as number) : STARTER_SIGN_TILE.gy;
-        const rawSignKey = `${resolvedSignGx},${resolvedSignGy}`;
-        const signTileBlockedByLegacySave =
-          (Array.isArray(deps.getState().placedDecorations) &&
-            deps.getState().placedDecorations.some(dec =>
-              getDecorFootprint(dec.type, dec.gx, dec.gy).some(
-                t => t.gx === resolvedSignGx && t.gy === resolvedSignGy
-              )
-            )) ||
-          (deps.getState().tileMap && typeof deps.getState().tileMap === 'object' && (deps.getState().tileMap as Record<string, unknown>)[rawSignKey] === 'water');
-        const resolvedShowSign =
-          typeof rawStarterProps.showSign === 'boolean'
-            ? (rawStarterProps.showSign && !signTileBlockedByLegacySave)
-            : !signTileBlockedByLegacySave;
-        deps.getState().starterProps = {
-          showTree: resolvedShowTree,
-          showSign: resolvedShowSign,
-          signGx: resolvedSignGx,
-          signGy: resolvedSignGy,
-          showMushrooms: resolvedShowMushrooms
-        };
+
+        // One-time migration for legacy saves where Park Sign, Starter Tree, and Starter Mushrooms lived in starterProps
+        if (isLegacyLandmarkSave) {
+          const rawStarterProps = (deps.getState().starterProps && typeof deps.getState().starterProps === 'object')
+            ? deps.getState().starterProps as Partial<StarterPropsState>
+            : {};
+          const rawShrooms = Array.isArray(rawStarterProps.showMushrooms) ? rawStarterProps.showMushrooms : [];
+          const rawTileMap = (deps.getState().tileMap && typeof deps.getState().tileMap === 'object')
+            ? deps.getState().tileMap as Record<string, unknown>
+            : {};
+          const bowlPosForMig = getWaterBowlPos();
+          const bowlGxMig = Math.floor(bowlPosForMig.gx);
+          const bowlGyMig = Math.floor(bowlPosForMig.gy);
+          const isTileFreeForLegacy = (gx: number, gy: number): boolean => {
+            if (!Number.isInteger(gx) || !Number.isInteger(gy)) return false;
+            if (gx < 0 || gx >= activeGridSize || gy < 0 || gy >= activeGridSize) return false;
+            if (gx === DOGHOUSE_TILE.gx && gy === DOGHOUSE_TILE.gy) return false;
+            if (gx === bowlGxMig && gy === bowlGyMig) return false;
+            if (rawTileMap[`${gx},${gy}`] === 'water') return false;
+            return !deps.getState().placedDecorations.some(dec =>
+              getDecorFootprint(dec.type, dec.gx, dec.gy).some(t => t.gx === gx && t.gy === gy)
+            );
+          };
+
+          // 1. Park Sign (pre-placed if previously shown and tile is free)
+          if (rawStarterProps.showSign !== false && !deps.getState().placedDecorations.some(d => d.type === 'parkSign')) {
+            const candidateGx =
+              typeof rawStarterProps.signGx === 'number' && Number.isInteger(rawStarterProps.signGx)
+                ? rawStarterProps.signGx
+                : STARTER_SIGN_TILE.gx;
+            const candidateGy =
+              typeof rawStarterProps.signGy === 'number' && Number.isInteger(rawStarterProps.signGy)
+                ? rawStarterProps.signGy
+                : STARTER_SIGN_TILE.gy;
+            if (isTileFreeForLegacy(candidateGx, candidateGy)) {
+              deps.getState().placedDecorations.push({ type: 'parkSign', gx: candidateGx, gy: candidateGy });
+            } else if (isTileFreeForLegacy(STARTER_SIGN_TILE.gx, STARTER_SIGN_TILE.gy)) {
+              deps.getState().placedDecorations.push({
+                type: 'parkSign',
+                gx: STARTER_SIGN_TILE.gx,
+                gy: STARTER_SIGN_TILE.gy
+              });
+            }
+          }
+
+          // 2. Starter Park Tree (grant +1 up to max and place if previously shown & free)
+          if (rawStarterProps.showTree !== false) {
+            mergedDecorInv.tree = Math.min(DECOR_CONFIG.tree.max, mergedDecorInv.tree + 1);
+            const placedTrees = deps.getState().placedDecorations.filter(d => d.type === 'tree').length;
+            if (placedTrees < mergedDecorInv.tree && isTileFreeForLegacy(STARTER_TREE_TILE.gx, STARTER_TREE_TILE.gy)) {
+              deps.getState().placedDecorations.push({
+                type: 'tree',
+                gx: STARTER_TREE_TILE.gx,
+                gy: STARTER_TREE_TILE.gy
+              });
+            }
+          }
+
+          // 3. Single Crimson Starter Mushroom (grant +1 up to max if any legacy starter mushroom was shown)
+          const legacyMushroomTiles = [
+            { gx: 2, gy: 2 },
+            { gx: 4, gy: 2 },
+            { gx: 2, gy: 4 },
+            { gx: 4, gy: 4 }
+          ];
+          const anyLegacyShroomShown = legacyMushroomTiles.some((_, idx) => rawShrooms[idx] !== false);
+          if (anyLegacyShroomShown) {
+            mergedDecorInv.mushrooms = Math.min(DECOR_CONFIG.mushrooms.max, mergedDecorInv.mushrooms + 1);
+            const placedShrooms = deps.getState().placedDecorations.filter(d => d.type === 'mushrooms').length;
+            if (placedShrooms < mergedDecorInv.mushrooms) {
+              const freeLegacyTile = legacyMushroomTiles.find(
+                (tile, idx) => rawShrooms[idx] !== false && isTileFreeForLegacy(tile.gx, tile.gy)
+              );
+              if (freeLegacyTile) {
+                deps.getState().placedDecorations.push({
+                  type: 'mushrooms',
+                  gx: freeLegacyTile.gx,
+                  gy: freeLegacyTile.gy,
+                  color: 'crimson'
+                });
+              }
+            }
+          }
+        }
+        delete deps.getState().starterProps;
         const rawUnlockedTiles = (deps.getState().unlockedTiles && typeof deps.getState().unlockedTiles === 'object')
           ? deps.getState().unlockedTiles as Partial<Record<CustomTileStyle, unknown>>
           : {};
@@ -1072,7 +1134,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
         } else {
           deps.getState().manorColor = 'classic';
         }
-        const todayOfferKey = getLocalDateKey();
+        const todayOfferKey = effectiveTodayKey;
         if (typeof parsed.manorOfferingsDateKey === 'string' && parsed.manorOfferingsDateKey === todayOfferKey) {
           deps.getState().manorOfferingsDateKey = todayOfferKey;
           const usedRaw = Number(parsed.manorOfferingsUsed);
@@ -1110,9 +1172,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
           deps.getState().doghouseChristmasLightsUnlocked && Boolean(parsed.pineTreeChristmasLightsOn);
         deps.getState().isDraftingPerk = false;
         deps.getState().isPlacingDecor = false;
-        deps.getState().isMovingParkSign = false;
         deps.getState().activeDecorType = null;
-        deps.getState().isClearingDecor = false;
+        deps.getState().isMovingDecor = false;
+        deps.getState().movingDecorIndex = null;
         deps.getState().isPaintingTiles = false;
         deps.getState().activeTileBrush = 'grass';
         deps.getState().lastWhistleBoostAt = clampPastTimestamp(deps.getState().lastWhistleBoostAt, loadNowMs, 0);
@@ -1378,7 +1440,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
           hasNonStarterRecruitedShiny ||
           (!deps.getState().starterWasShiny && deps.getState().totalShiniesFound > 0 && deps.getState().totalRerollsCount === 0);
         const rawDaily = parsed.dailyGoals as Partial<DailyGoalsState> | undefined;
-        const todayKey = getLocalDateKey();
+        const todayKey = effectiveTodayKey;
         if (rawDaily && typeof rawDaily === 'object' && rawDaily.dateKey === todayKey) {
           const cleanProgress: Record<string, number> = {};
           if (rawDaily.progress && typeof rawDaily.progress === 'object') {
@@ -2282,9 +2344,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
       lastSaveTime: importNow,
       isDraftingPerk: false,
       isPlacingDecor: false,
-      isMovingParkSign: false,
       activeDecorType: null,
-      isClearingDecor: false,
+      isMovingDecor: false,
+      movingDecorIndex: null,
       isPaintingTiles: false
     };
 

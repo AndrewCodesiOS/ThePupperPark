@@ -1,5 +1,5 @@
 import { PupperParkSfx } from "../audioEngine";
-import { BREED_BY_KEY, BreedTier, getMatchingPackWeatherAura } from "../breeds";
+import { BASE_TREASURE_CHANCE, BREED_BY_KEY, BreedTier, getMatchingPackWeatherAura } from "../breeds";
 import { getGoalIconDataUrl } from "../goalIcons";
 import { canRecruitNewDog } from "../prestige";
 import { sanitizeDisplayName } from "../saveSanitizer";
@@ -59,6 +59,7 @@ export interface RosterManagerUIDeps {
   formatRollGradeText: (grade: string | undefined | null) => string;
   formatRollGradeHtml: (grade: string | undefined | null) => string;
   formatBreedTraitHtml: (breedKey: string, compact?: boolean) => string;
+  formatOwnedPupOutputHtml: (entry: RosterEntry) => string;
   getEffectiveBreedStats: (
     entry: RosterEntry | null | undefined,
     fallbackBreed?: string
@@ -117,6 +118,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     formatRollGradeText,
     formatRollGradeHtml,
     formatBreedTraitHtml,
+    formatOwnedPupOutputHtml,
     getEffectiveBreedStats,
     awardRetirementBones,
     syncBreedCountsFromRoster,
@@ -255,7 +257,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
         { label: 'Roll Grade', html: formatRollGradeHtml(stats.rollGrade) },
         { label: 'Bone Yield', text: `+${stats.bonusPayout.toFixed(2)} (${stats.boneYield.toFixed(2)}x)` },
         { label: 'Pack Growth', text: `+${stats.bonusScaling.toFixed(2)} (${stats.packGrowth.toFixed(2)}x)` },
-        { label: 'Quick Learner', text: `+${stats.bonusXp.toFixed(2)} (${stats.quickLearner.toFixed(2)}x)` }
+        { label: 'XP Rate', text: `+${stats.bonusXp.toFixed(2)} (${stats.quickLearner.toFixed(2)}x)` }
       ];
       const statNodes = statRows.map(row => {
         const line = document.createElement('div');
@@ -946,14 +948,15 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
   interface DogManageState {
     dogId: string;
     view: DogManageView;
+    directStats?: boolean;
   }
   let activeDogManageState: DogManageState | null = null;
 
-  function openDogManageModal(dogId: string, view: DogManageView = 'menu'): void {
+  function openDogManageModal(dogId: string, view: DogManageView = 'menu', directStats = false): void {
     initAudio();
     const found = findDogAnywhere(dogId);
     if (!found) return;
-    activeDogManageState = { dogId, view };
+    activeDogManageState = { dogId, view, directStats };
     renderDogManageModal();
     if (dogManageModal) {
       dogManageModal.style.display = 'flex';
@@ -990,7 +993,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       e.stopPropagation();
       initAudio();
       if (!activeDogManageState) return;
-      if (activeDogManageState.view === 'stats' || activeDogManageState.view === 'swap-to-pack') {
+      if ((activeDogManageState.view === 'stats' && !activeDogManageState.directStats) || activeDogManageState.view === 'swap-to-pack') {
         activeDogManageState.view = 'menu';
         renderDogManageModal();
       } else {
@@ -1124,7 +1127,8 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     dogManageWindow?.classList.toggle('is-menu-view', view === 'menu');
 
     if (btnDogManageBack) {
-      btnDogManageBack.style.display = (view === 'stats' || view === 'swap-to-pack') ? 'inline-flex' : 'none';
+      const showBack = (view === 'stats' && !activeDogManageState.directStats) || view === 'swap-to-pack';
+      btnDogManageBack.style.display = showBack ? 'inline-flex' : 'none';
     }
 
     dogManageBody.innerHTML = '';
@@ -1290,17 +1294,19 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
       const statsGrid = document.createElement('div');
       statsGrid.className = 'dog-stats-grid';
+      const rawTreasureMult = (stats.treasureChance || BASE_TREASURE_CHANCE) / BASE_TREASURE_CHANCE;
+      const treasureMultStr = `${Number(rawTreasureMult.toFixed(2))}x`;
       const statCells: Array<{ label: string; html: string }> = [
         { label: 'Bone Yield', html: `${stats.boneYield.toFixed(2)}x <em>(+${stats.bonusPayout.toFixed(2)}, +${levelBonusPct}% Lv.)</em>` },
         { label: 'Pack Growth', html: `${stats.packGrowth.toFixed(2)}x <em>(+${stats.bonusScaling.toFixed(2)})</em>` },
-        { label: 'Quick Learner', html: `${stats.quickLearner.toFixed(2)}x <em>(+${stats.bonusXp.toFixed(2)})</em>` },
+        { label: 'XP Rate', html: `${stats.quickLearner.toFixed(2)}x <em>(+${stats.bonusXp.toFixed(2)})</em>` },
         { label: 'Walk & Dig', html: `${stats.walkMult.toFixed(2)}x • ${stats.digSec.toFixed(2)}s` },
-        { label: 'Magic / Treasure', html: `+${Math.round((stats.magicBonus || 0) * 100)}% • ${((stats.treasureChance || 0) * 100).toFixed(1)}%` },
+        { label: 'Magic / Treasure', html: `+${((stats.magicBonus || 0) * 100).toFixed(1)}% • ${treasureMultStr}` },
         { label: 'Digs / Bones', html: `${Math.floor(entry.digsCompleted || 0).toLocaleString()} • ${boneInlineHtml(Math.floor(entry.bonesEarned || 0).toLocaleString())}` },
         { label: 'Coat', html: entry.isShiny ? `${uiIconHtml('spark')} Shiny (+${SHINY_MAGIC_BONE_BONUS} ${uiIconHtml('magicBone')})` : 'Standard Coat' },
         {
-          label: 'Tier',
-          html: ({ small: 'Companion', working: 'Field', athletic: 'Noble', giant: 'Legend' } as Record<BreedTier, string>)[breedSpec?.tier || 'small']
+          label: 'Tier & Role',
+          html: `${({ small: 'Companion', working: 'Field', athletic: 'Noble', giant: 'Legend' } as Record<BreedTier, string>)[breedSpec?.tier || 'small']}${breedSpec?.roleTag ? ` • ${breedSpec.roleTag}` : ''}`
         }
       ];
       statCells.forEach(cell => {
@@ -1322,17 +1328,6 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       if (traitWrap.firstElementChild) {
         dogManageBody.appendChild(traitWrap.firstElementChild);
       }
-
-      const rerollAction = document.createElement('button');
-      rerollAction.type = 'button';
-      rerollAction.className = 'dog-manage-btn is-stats';
-      rerollAction.style.width = '100%';
-      rerollAction.innerHTML = `<span>Reroll Stats &amp; Shiny Chance</span><span class="dog-manage-btn-sub">${magicInlineHtml(getRerollCost(entry).toLocaleString())} Magic Bones</span>`;
-      rerollAction.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openRerollModal(entry.id);
-      });
-      dogManageBody.appendChild(rerollAction);
       return;
     }
 
@@ -1687,12 +1682,16 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       const bonusRow = document.createElement('div');
       bonusRow.className = 'roster-bonus-row';
       bonusRow.innerHTML = `
-        <span>Bone Yield <strong>${stats.boneYield.toFixed(2)}x</strong> <em>(+${stats.bonusPayout.toFixed(2)})</em> <span class="lvl-bonus" data-live-lvl-bonus="1">(+${levelBonusPct}% Lv.)</span></span>
-        <span>Pack Growth <strong>${stats.packGrowth.toFixed(2)}x</strong> <em>(+${stats.bonusScaling.toFixed(2)})</em></span>
-        <span>XP <strong>${stats.quickLearner.toFixed(2)}x</strong> <em>(+${stats.bonusXp.toFixed(2)})</em></span>
+        <span class="lvl-bonus" data-live-lvl-bonus="1">+${levelBonusPct}% Lv. Bonus</span>
         ${entry.isShiny ? `<span class="lvl-bonus">Shiny ${magicInlineHtml(`<strong>+${SHINY_MAGIC_BONE_BONUS}</strong>`)}</span>` : ''}
         <span data-live-next-xp="1">${isMaxLevel ? `<strong>Max Lv.</strong>` : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`}</span>
       `;
+
+      const ratesStrip = document.createElement('div');
+      ratesStrip.className = 'breed-output-strip roster-output-strip';
+      ratesStrip.dataset.liveRates = '1';
+      ratesStrip.setAttribute('aria-label', 'Estimated live output');
+      ratesStrip.innerHTML = formatOwnedPupOutputHtml(entry);
 
       const traitBlock = document.createElement('div');
       traitBlock.innerHTML = formatBreedTraitHtml(entry.breed, true);
@@ -1701,9 +1700,16 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       mainCol.appendChild(xpBarOuter);
       mainCol.appendChild(metaRow);
       mainCol.appendChild(bonusRow);
+      mainCol.appendChild(ratesStrip);
       if (traitBlock.firstElementChild) {
         mainCol.appendChild(traitBlock.firstElementChild);
       }
+      card.classList.add('is-clickable');
+      card.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement | null;
+        if (target && target.closest('input, button, a, label')) return;
+        openDogManageModal(entry.id, 'stats', true);
+      });
       card.appendChild(mainCol);
 
       const rightAction = document.createElement('div');
@@ -1779,6 +1785,20 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
       rightAction.appendChild(boxActions);
 
+      const bottomActions = document.createElement('div');
+      bottomActions.className = 'roster-bottom-actions';
+
+      const statsBtn = document.createElement('button');
+      statsBtn.type = 'button';
+      statsBtn.className = 'roster-box-btn is-stats';
+      statsBtn.textContent = 'Stats';
+      statsBtn.setAttribute('aria-label', `View stats for ${entry.name}`);
+      statsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDogManageModal(entry.id, 'stats', true);
+      });
+      bottomActions.appendChild(statsBtn);
+
       if (canRetire) {
         const retireBtn = document.createElement('button');
         retireBtn.type = 'button';
@@ -1802,8 +1822,10 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
             openRetireConfirm(entry.id);
           }
         });
-        rightAction.appendChild(retireBtn);
+        bottomActions.appendChild(retireBtn);
       }
+
+      rightAction.appendChild(bottomActions);
 
       card.appendChild(rightAction);
       container.appendChild(card);
@@ -1852,7 +1874,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       }
       const lvlBonusEl = card.querySelector<HTMLElement>('[data-live-lvl-bonus]');
       if (lvlBonusEl) {
-        const txt = `(+${levelBonusPct}% Lv.)`;
+        const txt = `+${levelBonusPct}% Lv. Bonus`;
         if (lvlBonusEl.textContent !== txt) lvlBonusEl.textContent = txt;
       }
       const nextXpEl = card.querySelector<HTMLElement>('[data-live-next-xp]');
@@ -1861,6 +1883,10 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
           nextXpEl,
           isMaxLevel ? '<strong>Max Lv.</strong>' : `Next Lv. <strong>${Math.floor(entry.xp).toLocaleString()}/${xpNeeded.toLocaleString()}</strong>`
         );
+      }
+      const ratesEl = card.querySelector<HTMLElement>('[data-live-rates]');
+      if (ratesEl) {
+        setHtmlIfChanged(ratesEl, formatOwnedPupOutputHtml(entry));
       }
     });
   }

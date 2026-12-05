@@ -117,6 +117,7 @@ export interface DecorReport {
 }
 
 export const DECOR_DISPLAY_NAMES: Readonly<Record<DecorType, string>> = {
+  parkSign: 'Park Sign',
   flowers: 'Flower Patch',
   mushrooms: 'Glowing Mushrooms',
   hydrant: 'Fire Hydrant',
@@ -154,6 +155,7 @@ function formatFlatClean(val: number): string {
 
 export function buildDecorReport(input: DecorReportInput): DecorReport {
   const counts: Record<DecorType, number> = {
+    parkSign: 0,
     tree: 0,
     pineTree: 0,
     flowers: 0,
@@ -302,6 +304,9 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
           `Twilight & Rain: +${formatPctClean(placed * gazeboTwRainBone)}% Bones & +${formatPctClean(placed * gazeboTwRainXp)}% XP`
         );
       }
+      if (type === 'parkSign') {
+        itemEffects.push('Custom Park Welcome Sign');
+      }
       if (type === 'doghouseManor') {
         itemEffects.push('Daily Offering Shrine');
       }
@@ -331,6 +336,8 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
       if (type === 'slide') perUnitParts.push('Sunny XP/Pace & Slide Rush Boost');
       if (type === 'gazebo') perUnitParts.push('Twilight & Rain Bone & XP Boost');
 
+      if (type === 'parkSign') perUnitParts.push('Custom Park Welcome Sign');
+
       unplacedItems.push({
         type,
         label,
@@ -338,7 +345,7 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
         owned,
         unplaced,
         max: cfg.max,
-        bonusSummary: `${perUnitParts.join(' · ')} each`
+        bonusSummary: type === 'parkSign' ? 'Custom Park Welcome Sign' : `${perUnitParts.join(' · ')} each`
       });
     }
   }

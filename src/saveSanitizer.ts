@@ -130,6 +130,36 @@ export function clampFutureUntilTimestamp(raw: unknown, nowMs: number, maxDurati
   return Math.min(raw, safeNow + safeMax);
 }
 
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Return true when `raw` is a canonical YYYY-MM-DD local date key. */
+export function isValidDateKey(raw: unknown): raw is string {
+  return typeof raw === 'string' && DATE_KEY_PATTERN.test(raw);
+}
+
+/**
+ * Guard daily rollovers (Daily Goals, Manor Offerings, Check-ins) against device
+ * clock rollbacks by holding the effective date key at or above `highestSeenDateKey`.
+ */
+export function resolveMonotonicDateKey(
+  rawTodayKey: string,
+  highestSeenDateKey: unknown
+): { effectiveDateKey: string; highestSeenDateKey: string; wasRolledBack: boolean } {
+  const safeToday = isValidDateKey(rawTodayKey) ? rawTodayKey : '1970-01-01';
+  if (isValidDateKey(highestSeenDateKey) && safeToday < highestSeenDateKey) {
+    return {
+      effectiveDateKey: highestSeenDateKey,
+      highestSeenDateKey,
+      wasRolledBack: true
+    };
+  }
+  return {
+    effectiveDateKey: safeToday,
+    highestSeenDateKey: safeToday,
+    wasRolledBack: false
+  };
+}
+
 /** Read a quarantined corrupt save payload from storage, if present. */
 export function readQuarantinedCorruptSave(storage: Pick<Storage, 'getItem'>): string | null {
   try {

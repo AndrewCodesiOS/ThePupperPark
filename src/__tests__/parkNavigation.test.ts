@@ -4,7 +4,6 @@ import { DuckSimState, FrisbeeSimState, TennisBallSimState } from '../sim/simTyp
 import {
   BASE_TILE_H,
   BASE_TILE_W,
-  createDefaultStarterProps,
   PlacedDecor,
   TileStyle,
   WATER_MAX_COVERAGE_RATIO
@@ -24,7 +23,6 @@ function makeNavHarness(opts?: {
     hasFrisbee: false,
     hasTennisBall: false,
     placedDecorations: opts?.placedDecorations ?? [],
-    starterProps: createDefaultStarterProps(),
     tileMap: opts?.tileMap ?? {}
   };
 
@@ -76,7 +74,6 @@ function makeNavHarness(opts?: {
     getScale: () => scale,
     getSnowGroundCover: () => snowGroundCover,
     getWaterBowlPos: () => ({ gx: 2.3, gy: 1.55 }),
-    getParkSignTile: () => ({ gx: 7, gy: 0 }),
     hasGrandDoghousePlaced: () => Boolean(opts?.hasGrandDoghouse),
     getOccupiedTileMap: () => {
       const m = new Map<string, string>();
@@ -86,10 +83,9 @@ function makeNavHarness(opts?: {
       }
       return m;
     },
-    isDecorType: (key: string) => key === 'hydrant' || key === 'bench' || key === 'slide',
+    isDecorType: (key: string) => key === 'hydrant' || key === 'bench' || key === 'slide' || key === 'parkSign',
     gridToScreen,
     screenToGrid,
-    mushrooms: [],
     worldTreats: [],
     tennisBall,
     frisbee,
@@ -161,7 +157,6 @@ describe('parkNavigation', () => {
       hasFrisbee: false,
       hasTennisBall: false,
       placedDecorations: [],
-      starterProps: createDefaultStarterProps(),
       tileMap: {}
     });
     expect(nav.getWaterTileCount()).toBe(0);

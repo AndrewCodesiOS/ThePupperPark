@@ -12,6 +12,7 @@ import {
   weatherMatchesAffinity,
   type BreedWeatherId
 } from './breeds';
+import { computeDogLevelBonusMult } from './economy';
 
 export const PACK_AURA_CAPS = {
   packBoneAura: 1.50,
@@ -322,7 +323,7 @@ function estimatePackOutput(
       0.45 * (2.30 / vPace);
     const digBranchSec = avgWalkSec + avgDigSec + 2.0 / vPace + preWalkRestSec;
     const strollBranchSec = avgWalkSec + postStrollSec + preWalkRestSec;
-    const napOverhead = 1 + 0.08 * (trait.napChanceMult ?? 1) * (trait.napDurationMult ?? 1);
+    const napOverhead = 1 + 0.14 * (trait.napChanceMult ?? 1) * (trait.napDurationMult ?? 1);
     const cycleSec = (digBranchSec + strollsPerDig * strollBranchSec) * napOverhead;
     const digsPerMin = 60 / Math.max(0.5, cycleSec);
 
@@ -331,7 +332,7 @@ function estimatePackOutput(
     if (isHighMood && trait.happyMoodBoneBonus) personalBoneMult *= 1 + trait.happyMoodBoneBonus;
     if (weatherMatch?.boneBonus) personalBoneMult *= 1 + weatherMatch.boneBonus;
     if (trait.digStreakMax) personalBoneMult *= 1 + trait.digStreakMax * 0.65;
-    if (trait.levelBonusRate) personalBoneMult *= 1 + trait.levelBonusRate * 25;
+    if (trait.levelBonusRate) personalBoneMult *= computeDogLevelBonusMult(26, trait.levelBonusRate);
 
     const pLuck =
       trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 ? trait.luckyDigChance : 0;
@@ -865,7 +866,7 @@ export function buildPackSynergyReport(
     Math.min(1, bonuses.packTreasureAura / PACK_AURA_CAPS.packTreasureAura)
   ];
   const totalFillSum = fillRatios.reduce((s, v) => s + v, 0);
-  const targetFillSum = maxSlots <= 6 ? 2.6 : 3.5;
+  const targetFillSum = maxSlots <= 6 ? 2.4 : 3.1;
   const synergy =
     totalDogs === 0
       ? 0
@@ -881,7 +882,7 @@ export function buildPackSynergyReport(
   const power =
     totalDogs === 0
       ? 0
-      : Math.min(100, Math.round(Math.min(80, (avgRank / 36) * 80) + Math.min(20, (totalDogs / maxSlots) * 20)));
+      : Math.min(100, Math.round(Math.min(80, (avgRank / 28) * 80) + Math.min(20, (totalDogs / maxSlots) * 20)));
 
   const totalScore = totalDogs === 0
     ? 0

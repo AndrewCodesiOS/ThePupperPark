@@ -118,6 +118,7 @@ export interface PerkItem {
 }
 
 export type DecorType =
+  | 'parkSign'
   | 'tree'
   | 'pineTree'
   | 'flowers'
@@ -525,6 +526,7 @@ export const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover'
 
 export function createEmptyDecorInventory(): Record<DecorType, number> {
   return {
+    parkSign: 0,
     tree: 0,
     pineTree: 0,
     flowers: 0,
@@ -539,6 +541,46 @@ export function createEmptyDecorInventory(): Record<DecorType, number> {
     goldenHydrant: 0,
     doghouseManor: 0
   };
+}
+
+export function createStarterDecorInventory(): Record<DecorType, number> {
+  return {
+    ...createEmptyDecorInventory(),
+    parkSign: 1,
+    tree: 1,
+    mushrooms: 1
+  };
+}
+
+export function createRandomStarterPlacedDecorations(
+  gridSize = BASE_GRID_SIZE,
+  rng: () => number = Math.random
+): PlacedDecor[] {
+  const bowlGx = Math.floor(WATER_BOWL_POS.gx);
+  const bowlGy = Math.floor(WATER_BOWL_POS.gy);
+  const candidates: Array<{ gx: number; gy: number }> = [];
+  for (let gx = 0; gx < gridSize; gx++) {
+    for (let gy = 0; gy < gridSize; gy++) {
+      if (gx === DOGHOUSE_TILE.gx && gy === DOGHOUSE_TILE.gy) continue;
+      if (gx === 0 && gy === 0) continue;
+      if (gx === bowlGx && gy === bowlGy) continue;
+      candidates.push({ gx, gy });
+    }
+  }
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = candidates[i];
+    candidates[i] = candidates[j];
+    candidates[j] = tmp;
+  }
+  const signTile = candidates[0] || STARTER_SIGN_TILE;
+  const treeTile = candidates[1] || STARTER_TREE_TILE;
+  const shroomTile = candidates[2] || { gx: 3, gy: 3 };
+  return [
+    { type: 'parkSign', gx: signTile.gx, gy: signTile.gy },
+    { type: 'tree', gx: treeTile.gx, gy: treeTile.gy },
+    { type: 'mushrooms', gx: shroomTile.gx, gy: shroomTile.gy, color: 'crimson' }
+  ];
 }
 
 export function createDefaultUnlockedTiles(): Record<CustomTileStyle, boolean> {
@@ -573,12 +615,12 @@ export interface GameState {
   perks: PerkItem[];
   decorInventory: Record<DecorType, number>;
   placedDecorations: PlacedDecor[];
-  starterProps: StarterPropsState;
+  starterProps?: StarterPropsState;
   selectedMushroomColor: MushroomColorId;
   isPlacingDecor: boolean;
-  isMovingParkSign: boolean;
   activeDecorType: DecorType | null;
-  isClearingDecor: boolean;
+  isMovingDecor: boolean;
+  movingDecorIndex: number | null;
   unlockedTiles: Record<CustomTileStyle, boolean>;
   tileMap: Record<string, CustomTileStyle>;
   parkExpanded: boolean;
@@ -589,6 +631,7 @@ export interface GameState {
   pineTreeChristmasLightsOn: boolean;
   manorOfferingsDateKey: string;
   manorOfferingsUsed: number;
+  highestSeenDateKey: string;
   isPaintingTiles: boolean;
   activeTileBrush: TileStyle;
   showNameTags: boolean;

@@ -9,15 +9,17 @@ export const PRESTIGE_BONE_CAP_STEP = 25_000_000;
 export const MAX_PRESTIGE_LEVEL = 1_000;
 export const MAX_SAFE_BONE_CAP = 9_000_000_000_000_000; // safely below Number.MAX_SAFE_INTEGER
 
-/** Hybrid Prestige scaling: +5% base + up to +10% (5 x +2% Park Legacy milestones) = +5% to +15% per run. */
-export const PRESTIGE_BASE_BONUS = 0.05;
-export const PRESTIGE_LEGACY_STEP = 0.02;
+/** Hybrid Prestige scaling: +10% base + up to +15% (5 x +3% Park Legacy milestones) = +10% to +25% per run. */
+export const PRESTIGE_BASE_BONUS = 0.10;
+export const PRESTIGE_LEGACY_STEP = 0.03;
 export const PRESTIGE_LEGACY_MILESTONE_COUNT = 5;
 export const PRESTIGE_MAX_BONUS_PER_RUN =
-  Math.round((PRESTIGE_BASE_BONUS + PRESTIGE_LEGACY_STEP * PRESTIGE_LEGACY_MILESTONE_COUNT) * 10_000) / 10_000; // 0.15
+  Math.round((PRESTIGE_BASE_BONUS + PRESTIGE_LEGACY_STEP * PRESTIGE_LEGACY_MILESTONE_COUNT) * 10_000) / 10_000; // 0.25
 export const MAX_PRESTIGE_BONUS_TOTAL =
-  Math.round(MAX_PRESTIGE_LEVEL * PRESTIGE_MAX_BONUS_PER_RUN * 10_000) / 10_000; // 150
+  Math.round(MAX_PRESTIGE_LEVEL * PRESTIGE_MAX_BONUS_PER_RUN * 10_000) / 10_000; // 250
 export const PRESTIGE_SHINY_BOOST_CAP = 3.0; // Capped at 3x base Shiny odds
+/** Percentage of unspent Magic Bones carried over when Prestiging (25%). */
+export const PRESTIGE_MAGIC_CARRYOVER_RATE = 0.25;
 
 export const STARTER_SHINY_ODDS = 1 / 325;
 export const BASE_SPAWN_SHINY_ODDS = 1 / 650;
@@ -30,6 +32,40 @@ export const MANOR_MAX_OFFLINE_SECONDS = 48 * 60 * 60; // 48 hours
 export const AWAY_MIN_SECONDS = 15;
 export const MAX_TOTAL_OFFLINE_RATE = 0.75;
 export const BASE_OFFLINE_MAGIC_FACTOR = 0.15;
+
+export const DOG_LEVEL_SOFT_CAP = 100;
+export const DOG_LEVEL_BASE_RATE = 0.01;
+export const DOG_LEVEL_POST_SOFT_CAP_FACTOR = 0.25;
+export const DOG_LEVEL_BASE_MAX_MULT = 3.5;
+export const DOG_LEVEL_SPECIALIST_MAX_MULT = 4.0;
+
+/**
+ * Compute Bone Yield multiplier from a pup's level with diminishing returns and a cap
+ * so breed choice stays meaningful into late game:
+ * - Levels 2..100: +ratePerLevel per level (default +1.0%/lvl)
+ * - Levels 101+: +(ratePerLevel * 0.25) per level (default +0.25%/lvl)
+ * - Capped at 3.5x for standard breeds (up to 4.0x for level-scaling specialists).
+ */
+export function computeDogLevelBonusMult(
+  rawLevel: unknown,
+  rawRatePerLevel = DOG_LEVEL_BASE_RATE
+): number {
+  const lvl = Math.max(1, Math.floor(Number.isFinite(Number(rawLevel)) ? Number(rawLevel) : 1));
+  const rate =
+    Number.isFinite(rawRatePerLevel) && rawRatePerLevel > 0 ? rawRatePerLevel : DOG_LEVEL_BASE_RATE;
+  const levelsAboveOne = lvl - 1;
+  const softSteps = Math.min(levelsAboveOne, DOG_LEVEL_SOFT_CAP - 1);
+  const postSteps = Math.max(0, levelsAboveOne - (DOG_LEVEL_SOFT_CAP - 1));
+  const rawBonus = softSteps * rate + postSteps * rate * DOG_LEVEL_POST_SOFT_CAP_FACTOR;
+  const maxMult =
+    rate > DOG_LEVEL_BASE_RATE
+      ? Math.min(
+          DOG_LEVEL_SPECIALIST_MAX_MULT,
+          1 + (DOG_LEVEL_BASE_MAX_MULT - 1) * (rate / DOG_LEVEL_BASE_RATE)
+        )
+      : DOG_LEVEL_BASE_MAX_MULT;
+  return Math.min(maxMult, Math.round((1 + rawBonus) * 10_000) / 10_000);
+}
 
 export const FRESH_TOY_PRICING_TABLE: Record<
   'ball' | 'duck' | 'frisbee',
@@ -69,6 +105,18 @@ export function getPrestigeBoneMult(prestigeBonusTotal: number): number {
 /** Permanent Magic Bone rewards multiplier: 1 + prestigeBonusTotal. */
 export function getPrestigeMagicMult(prestigeBonusTotal: number): number {
   return Math.round((1 + normalizePrestigeBonus(prestigeBonusTotal)) * 10_000) / 10_000;
+}
+
+/** Permanent Pup XP multiplier: 1 + prestigeBonusTotal. */
+export function getPrestigeXpMult(prestigeBonusTotal: number): number {
+  return Math.round((1 + normalizePrestigeBonus(prestigeBonusTotal)) * 10_000) / 10_000;
+}
+
+/** Magic Bones carried over on Prestige (25% of current balance, floored). */
+export function getPrestigeMagicCarryover(rawMagicBones: unknown): number {
+  const n = Number(rawMagicBones);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n * PRESTIGE_MAGIC_CARRYOVER_RATE);
 }
 
 /** Permanent Shiny Odds boost multiplier: min(3, 1 + prestigeBonusTotal). */

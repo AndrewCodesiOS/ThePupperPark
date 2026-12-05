@@ -128,13 +128,13 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(() => runPrestige(makeEndgameState([makeDog()], { packHappiness: 88, runMaxHappinessReached: false }))).toThrow();
   });
 
-  it('awards +5% base with 0/5 Legacy milestones, +11% with 3/5, and +15% with all 5/5', () => {
+  it('awards +10% base with 0/5 Legacy milestones, +19% with 3/5, and +25% with all 5/5', () => {
     const bare = makeEndgameState([makeDog({ level: 40 })]);
     const bareSummary = calculateRunPrestigeBonus(bare);
     expect(bareSummary.completedCount).toBe(0);
-    expect(bareSummary.baseBonus).toBeCloseTo(0.05, 6);
+    expect(bareSummary.baseBonus).toBeCloseTo(0.10, 6);
     expect(bareSummary.legacyBonus).toBeCloseTo(0, 6);
-    expect(bareSummary.totalRunBonus).toBeCloseTo(0.05, 6);
+    expect(bareSummary.totalRunBonus).toBeCloseTo(0.10, 6);
 
     const mid = makeEndgameState(
       [makeDog({ level: 130 }), makeDog({ level: 125 })], // 255 combined levels (1)
@@ -147,8 +147,8 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     );
     const midSummary = calculateRunPrestigeBonus(mid);
     expect(midSummary.completedCount).toBe(3);
-    expect(midSummary.legacyBonus).toBeCloseTo(0.06, 6);
-    expect(midSummary.totalRunBonus).toBeCloseTo(0.11, 6);
+    expect(midSummary.legacyBonus).toBeCloseTo(0.09, 6);
+    expect(midSummary.totalRunBonus).toBeCloseTo(0.19, 6);
 
     const maxed = makeEndgameState(
       [makeDog({ level: 150 }), makeDog({ level: 110 })],
@@ -170,12 +170,12 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(milestones.every(m => m.completed)).toBe(true);
     const maxedSummary = calculateRunPrestigeBonus(maxed);
     expect(maxedSummary.completedCount).toBe(5);
-    expect(maxedSummary.legacyBonus).toBeCloseTo(0.10, 6);
-    expect(maxedSummary.totalRunBonus).toBeCloseTo(0.15, 6);
+    expect(maxedSummary.legacyBonus).toBeCloseTo(0.15, 6);
+    expect(maxedSummary.totalRunBonus).toBeCloseTo(0.25, 6);
   });
 
   it('accumulates prestigeBonusTotal across consecutive prestiges and resets run trackers', () => {
-    // Run 1: maxed all 5 Legacy milestones -> +15%
+    // Run 1: maxed all 5 Legacy milestones -> +25%
     const run1End = makeEndgameState(
       [makeDog({ isShiny: true, name: 'Nova', level: 260 })],
       {
@@ -194,7 +194,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     );
     const afterRun1 = runPrestige(run1End);
     expect(afterRun1.prestigeLevel).toBe(1);
-    expect(afterRun1.prestigeBonusTotal).toBeCloseTo(0.15, 6);
+    expect(afterRun1.prestigeBonusTotal).toBeCloseTo(0.25, 6);
     expect(afterRun1.totalPrestigeLegacyMilestones).toBe(5);
     expect(afterRun1.bestPrestigeLegacyMilestones).toBe(5);
     expect(afterRun1.maxShiniesCarriedPrestige).toBe(1);
@@ -202,7 +202,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(afterRun1.runBoneCapReached).toBe(false);
     expect(afterRun1.runMaxHappinessReached).toBe(false);
 
-    // Run 2: quick rush with only 1 Legacy milestone (15M+ bones) -> +7% -> total 0.22
+    // Run 2: quick rush with only 1 Legacy milestone (15M+ bones) -> +13% -> total 0.38
     const run2End = makeEndgameState(
       [...afterRun1.roster, makeDog({ isShiny: true, name: 'Comet' })],
       {
@@ -218,7 +218,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     );
     const afterRun2 = runPrestige(run2End);
     expect(afterRun2.prestigeLevel).toBe(2);
-    expect(afterRun2.prestigeBonusTotal).toBeCloseTo(0.22, 6);
+    expect(afterRun2.prestigeBonusTotal).toBeCloseTo(0.38, 6);
     expect(afterRun2.totalPrestigeLegacyMilestones).toBe(6);
     expect(afterRun2.bestPrestigeLegacyMilestones).toBe(5);
     expect(afterRun2.maxShiniesCarriedPrestige).toBe(2);
@@ -324,7 +324,8 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(next.bestCheckInStreak).toBe(12);
 
     expect(next.bones).toBe(0);
-    expect(next.magicBones).toBe(0);
+    // 25% of 9,200 Magic Bones carried over cleanly on Prestige
+    expect(next.magicBones).toBe(2_300);
     expect(next.runBonesEarned).toBe(0);
     expect(next.runBoneCapReached).toBe(false);
     expect(next.parkExpanded).toBe(false);
@@ -352,7 +353,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
       {
         prestigeLevel: 2,
         prestigeBonusTotal: 0.24,
-        runBonesEarned: 20_000_000 // +2% pack levels + +2% 15M run bones -> +9% this run -> 0.33 total
+        runBonesEarned: 20_000_000 // +10% base + 2x3% legacy -> +16% this run -> 0.40 total
       }
     );
 
@@ -361,17 +362,21 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(preview.nextLevel).toBe(3);
     expect(preview.currentBonusTotal).toBeCloseTo(0.24, 6);
     expect(preview.runBonus.completedCount).toBe(2);
-    expect(preview.runBonus.totalRunBonus).toBeCloseTo(0.09, 6);
-    expect(preview.nextBonusTotal).toBeCloseTo(0.33, 6);
+    expect(preview.runBonus.totalRunBonus).toBeCloseTo(0.16, 6);
+    expect(preview.nextBonusTotal).toBeCloseTo(0.40, 6);
     expect(preview.eligibility.canPrestige).toBe(true);
     expect(preview.shinyDogsToKeep).toHaveLength(1);
     expect(preview.willReceiveStarterPup).toBe(false);
+    expect(preview.magicBonesToKeep).toBe(2_300);
+    expect(preview.magicBonesToReset).toBe(6_900);
     expect(preview.currentBonuses.boneCap).toBe(100_000_000);
     expect(preview.nextBonuses.boneCap).toBe(125_000_000);
     expect(preview.currentBonuses.boneMult).toBeCloseTo(1.24, 6);
-    expect(preview.nextBonuses.boneMult).toBeCloseTo(1.33, 6);
-    expect(preview.nextBonuses.magicMult).toBeCloseTo(1.33, 6);
-    expect(preview.nextBonuses.shinyBoost).toBeCloseTo(1.33, 6);
+    expect(preview.currentBonuses.xpMult).toBeCloseTo(1.24, 6);
+    expect(preview.nextBonuses.boneMult).toBeCloseTo(1.40, 6);
+    expect(preview.nextBonuses.magicMult).toBeCloseTo(1.40, 6);
+    expect(preview.nextBonuses.xpMult).toBeCloseTo(1.40, 6);
+    expect(preview.nextBonuses.shinyBoost).toBeCloseTo(1.40, 6);
   });
 
   it('carries over Shiny dogs stored in Dog Box at Level 1 on Prestige and promotes one if roster has no shinies', () => {

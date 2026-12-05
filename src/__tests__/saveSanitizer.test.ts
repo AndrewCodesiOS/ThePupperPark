@@ -5,9 +5,11 @@ import {
   clampFutureUntilTimestamp,
   clampPastTimestamp,
   extractImportSaveCandidate,
+  isValidDateKey,
   migrateLegacyBenchDecor,
   quarantineCorruptSave,
   readQuarantinedCorruptSave,
+  resolveMonotonicDateKey,
   safeParseSaveJson,
   sanitizeCoreSaveFields,
   sanitizeDisplayName,
@@ -84,7 +86,7 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(sanitizePrestigeFields({ prestigeLevel: 2, totalPrestiges: 2 })).toEqual({
       prestigeLevel: 2,
       totalPrestiges: 2,
-      prestigeBonusTotal: 0.1
+      prestigeBonusTotal: 0.2
     });
 
     expect(sanitizePrestigeFields({ prestigeLevel: -4, totalPrestiges: NaN, prestigeBonusTotal: -1 })).toEqual({
@@ -412,5 +414,40 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     // Blank backup entry returns null gracefully
     backing.set(CORRUPT_SAVE_BACKUP_KEY, '   ');
     expect(readQuarantinedCorruptSave(storage)).toBeNull();
+  });
+
+  it('enforces monotonic highestSeenDateKey to block clock-rollback daily resets', () => {
+    expect(isValidDateKey('2026-12-05')).toBe(true);
+    expect(isValidDateKey('2026-12-5')).toBe(false);
+    expect(isValidDateKey('')).toBe(false);
+    expect(isValidDateKey(null)).toBe(false);
+
+    // Normal forward progression advances highestSeenDateKey
+    expect(resolveMonotonicDateKey('2026-12-06', '2026-12-05')).toEqual({
+      effectiveDateKey: '2026-12-06',
+      highestSeenDateKey: '2026-12-06',
+      wasRolledBack: false
+    });
+
+    // Same-day check stays on same date
+    expect(resolveMonotonicDateKey('2026-12-06', '2026-12-06')).toEqual({
+      effectiveDateKey: '2026-12-06',
+      highestSeenDateKey: '2026-12-06',
+      wasRolledBack: false
+    });
+
+    // Clock rollback holds effectiveDateKey at highestSeenDateKey so daily offerings & goals cannot be re-triggered
+    expect(resolveMonotonicDateKey('2026-12-01', '2026-12-06')).toEqual({
+      effectiveDateKey: '2026-12-06',
+      highestSeenDateKey: '2026-12-06',
+      wasRolledBack: true
+    });
+
+    // Missing or malformed highestSeenDateKey initializes cleanly from rawTodayKey
+    expect(resolveMonotonicDateKey('2026-12-06', undefined)).toEqual({
+      effectiveDateKey: '2026-12-06',
+      highestSeenDateKey: '2026-12-06',
+      wasRolledBack: false
+    });
   });
 });

@@ -17,8 +17,9 @@ export interface ParkTerrainRendererDeps {
 }
 
 export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
+  const mainCtx = deps.ctx;
+  let ctx: CanvasRenderingContext2D = mainCtx;
   const {
-    ctx,
     getScale,
     getGridSize,
     getTileW,
@@ -28,6 +29,14 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     weatherWeights,
     tileDetails
   } = deps;
+
+  let terrainCacheCanvas: HTMLCanvasElement | null = null;
+  let terrainCacheCtx: CanvasRenderingContext2D | null = null;
+  let terrainCacheKey = '';
+
+  const invalidateTerrainCache = (): void => {
+    terrainCacheKey = '';
+  };
 
   const drawMiniSparkle = (
     x: number,
@@ -153,7 +162,8 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     style: TileStyle,
     isChecker: boolean,
     _seed: number,
-    scale: number
+    scale: number,
+    includeGlints = true
   ): void {
     const cover = deps.getSnowGroundCover();
     if (cover <= 0.005) return;
@@ -186,7 +196,7 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     ctx.fill();
 
     // Subtle crisp ice-crystal sparkle glints once snow settles
-    if (cover > 0.30) {
+    if (includeGlints && cover > 0.30) {
       const hA = ((gx * 23 + gy * 41 + 5) % 13) / 13;
       const hB = ((gx * 31 + gy * 19 + 9) % 13) / 13;
       const glintAlpha = Math.min(1, (cover - 0.30) / 0.45) * (0.45 + 0.35 * Math.sin(deps.getFountainAnimPhase() * 1.6 + gx * 2.1 + gy * 1.7));
@@ -211,7 +221,7 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     ctx.stroke();
   }
 
-  function drawIsometricTile(gx: number, gy: number, yOffsetPx = 0, tileAlpha = 1): void {
+  function drawIsometricTile(gx: number, gy: number, yOffsetPx = 0, tileAlpha = 1, includeSnowGlints = true): void {
     const style = getTileStyle(gx, gy);
     if (style === 'water') return;
     const top = gridToScreen(gx, gy);
@@ -462,7 +472,7 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     }
 
     if (deps.getSnowGroundCover() > 0.005) {
-      drawTileSnowOverlay(gx, gy, top, right, bottom, left, style, isChecker, seed, scale);
+      drawTileSnowOverlay(gx, gy, top, right, bottom, left, style, isChecker, seed, scale, includeSnowGlints);
     }
 
     if (hasLift) {
@@ -827,10 +837,91 @@ export function createParkTerrainRenderer(deps: ParkTerrainRendererDeps) {
     ctx.restore();
   }
 
+  function drawTerrainSnowGlints(): void {
+    const cover = deps.getSnowGroundCover();
+    if (cover <= 0.30) return;
+    const gridSize = getGridSize();
+    const scale = getScale();
+    const phase = deps.getFountainAnimPhase();
+    const baseGain = Math.min(1, (cover - 0.30) / 0.45);
+    const radius = 1.15 * scale;
+    for (let gx = 0; gx < gridSize; gx++) {
+      for (let gy = 0; gy < gridSize; gy++) {
+        if (getTileStyle(gx, gy) === 'water') continue;
+        const hA = ((gx * 23 + gy * 41 + 5) % 13) / 13;
+        const hB = ((gx * 31 + gy * 19 + 9) % 13) / 13;
+        const glintAlpha = baseGain * (0.45 + 0.35 * Math.sin(phase * 1.6 + gx * 2.1 + gy * 1.7));
+        const gPt = gridToScreen(gx + 0.22 + hB * 0.56, gy + 0.22 + hA * 0.56);
+        mainCtx.fillStyle = `rgba(255, 255, 255, ${(0.88 * glintAlpha).toFixed(3)})`;
+        mainCtx.beginPath();
+        mainCtx.arc(gPt.x, gPt.y, radius, 0, Math.PI * 2);
+        mainCtx.fill();
+      }
+    }
+  }
+
+  function drawCachedStaticTerrain(
+    viewportW: number,
+    viewportH: number,
+    dpr: number,
+    cacheKey: string
+  ): void {
+    const gridSize = getGridSize();
+    const pixelW = Math.max(1, Math.round(viewportW * dpr));
+    const pixelH = Math.max(1, Math.round(viewportH * dpr));
+
+    if (!terrainCacheCanvas && typeof document !== 'undefined') {
+      terrainCacheCanvas = document.createElement('canvas');
+      terrainCacheCtx = terrainCacheCanvas.getContext('2d');
+    }
+
+    if (!terrainCacheCanvas || !terrainCacheCtx) {
+      drawIslandBase(gridSize);
+      for (let gx = 0; gx < gridSize; gx++) {
+        for (let gy = 0; gy < gridSize; gy++) {
+          drawIsometricTile(gx, gy, 0, 1, false);
+        }
+      }
+      drawTileGrassTufts();
+      return;
+    }
+
+    if (
+      terrainCacheKey !== cacheKey ||
+      terrainCacheCanvas.width !== pixelW ||
+      terrainCacheCanvas.height !== pixelH
+    ) {
+      if (terrainCacheCanvas.width !== pixelW) terrainCacheCanvas.width = pixelW;
+      if (terrainCacheCanvas.height !== pixelH) terrainCacheCanvas.height = pixelH;
+
+      terrainCacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      terrainCacheCtx.clearRect(0, 0, viewportW, viewportH);
+
+      ctx = terrainCacheCtx;
+      try {
+        drawIslandBase(gridSize);
+        for (let gx = 0; gx < gridSize; gx++) {
+          for (let gy = 0; gy < gridSize; gy++) {
+            drawIsometricTile(gx, gy, 0, 1, false);
+          }
+        }
+        drawTileGrassTufts();
+      } finally {
+        ctx = mainCtx;
+      }
+      terrainCacheKey = cacheKey;
+    }
+
+    mainCtx.drawImage(terrainCacheCanvas, 0, 0, viewportW, viewportH);
+  }
+
   return {
     drawIslandBase,
     drawIsometricTile,
     drawConnectedWaterLayer,
-    drawTileGrassTufts
+    drawTileGrassTufts,
+    drawCachedStaticTerrain,
+    drawTerrainSnowGlints,
+    invalidateTerrainCache
   };
 }

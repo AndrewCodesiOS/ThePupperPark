@@ -1133,11 +1133,6 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   min-width: 0;
 }
 
-.clear-decor-banner {
-  flex-direction: row;
-  align-items: center;
-}
-
 .placement-mushroom-colors {
   display: flex;
   align-items: center;
@@ -1163,14 +1158,66 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   touch-action: manipulation;
 }
 
-.clear-decor-banner {
-  border-color: #ff7675;
+.move-decor-banner {
+  border-color: var(--mint);
 }
 
-.clear-decor-done-btn {
-  background: linear-gradient(135deg, #e17055 0%, #ff7675 100%);
+.move-decor-banner.has-selection {
+  border-color: var(--gold);
+}
+
+.move-decor-selection-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.move-decor-remove-btn {
+  background: linear-gradient(135deg, #d63031 0%, #ff7675 100%);
   border: none;
   color: #fff;
+  font-weight: 800;
+  font-size: 0.76rem;
+  padding: 6px 13px;
+  min-height: 32px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-right: auto;
+  touch-action: manipulation;
+}
+
+.move-decor-remove-btn:active {
+  transform: scale(0.97);
+}
+
+.move-decor-cancel-pick-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 0.76rem;
+  padding: 6px 12px;
+  min-height: 32px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.move-decor-cancel-pick-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.move-decor-done-btn {
+  background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+  border: none;
+  color: #0b1922;
   font-weight: 800;
   font-size: 0.78rem;
   padding: 6px 14px;
@@ -1182,51 +1229,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   touch-action: manipulation;
 }
 
-.clear-decor-choice-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.clear-decor-option-btn {
-  width: 100%;
-  min-width: unset;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  text-align: center;
-}
-
-.clear-decor-option-single {
-  background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
-}
-
-.clear-decor-option-all {
-  background: linear-gradient(135deg, #d63031 0%, #e17055 100%);
-}
-
-.clear-decor-option-sub {
-  font-size: 0.74rem;
-  font-weight: 600;
-  opacity: 0.9;
-  line-height: 1.25;
-}
-
-.clear-decor-cancel-btn {
-  width: 100%;
-  min-width: unset;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.12);
-}
-
 #gameCanvas.is-painting-tiles {
   cursor: crosshair;
 }
 
-#gameCanvas.is-clearing-decor {
+#gameCanvas.is-moving-decor {
   cursor: pointer;
 }
 
@@ -2156,6 +2163,205 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   flex: 1;
 }
 
+.dog-breed-card .breed-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.dog-breed-card .breed-title-row h3 {
+  margin: 0;
+}
+
+.breed-role-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+.breed-role-tag.role-sprinter {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.breed-role-tag.role-prospector {
+  background: rgba(250, 204, 21, 0.15);
+  border-color: rgba(250, 204, 21, 0.42);
+  color: #fde047;
+}
+
+.breed-role-tag.role-mage {
+  background: rgba(192, 132, 252, 0.18);
+  border-color: rgba(192, 132, 252, 0.45);
+  color: #d8b4fe;
+}
+
+.breed-role-tag.role-heavy-digger {
+  background: rgba(251, 146, 60, 0.16);
+  border-color: rgba(251, 146, 60, 0.44);
+  color: #fdba74;
+}
+
+.breed-role-tag.role-lucky-striker {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+}
+
+.breed-role-tag.role-mentor {
+  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.42);
+  color: #93c5fd;
+}
+
+.breed-role-tag.role-idle-earner {
+  background: rgba(45, 212, 191, 0.16);
+  border-color: rgba(45, 212, 191, 0.42);
+  color: #5eead4;
+}
+
+.breed-role-tag.role-support {
+  background: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.42);
+  color: #f9a8d4;
+}
+
+.breed-output-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 7px;
+  padding: 0;
+  font-size: 0.72rem;
+  color: #d9e4f5;
+  font-variant-numeric: tabular-nums;
+}
+
+.breed-rate-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(16, 14, 34, 0.52);
+  border: 1px solid rgba(162, 155, 254, 0.22);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.breed-rate-item.rate-bones {
+  background: rgba(248, 250, 252, 0.07);
+  border-color: rgba(226, 232, 240, 0.18);
+}
+
+.breed-rate-item.rate-magic {
+  background: rgba(168, 85, 247, 0.12);
+  border-color: rgba(192, 132, 252, 0.28);
+}
+
+.breed-rate-item.rate-treasure {
+  background: rgba(250, 204, 21, 0.11);
+  border-color: rgba(250, 204, 21, 0.28);
+}
+
+.breed-rate-item .pp-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.breed-rate-item strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.breed-rate-item.rate-magic strong {
+  color: #f3e8ff;
+}
+
+.breed-rate-item.rate-treasure strong {
+  color: #fef08a;
+}
+
+.breed-rate-weather-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 1px;
+  opacity: 0.95;
+}
+
+.breed-rate-weather-icon .pp-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.breed-rate-item.is-weather-boosted.weather-sunny {
+  background: rgba(255, 214, 92, 0.25);
+  border-color: rgba(255, 224, 130, 0.72);
+  box-shadow: 0 0 10px -2px rgba(255, 214, 92, 0.48);
+}
+
+.breed-rate-item.is-weather-boosted.weather-sunny strong {
+  color: #fffbe6;
+}
+
+.breed-rate-item.is-weather-boosted.weather-windy {
+  background: rgba(94, 234, 212, 0.22);
+  border-color: rgba(94, 234, 212, 0.68);
+  box-shadow: 0 0 10px -2px rgba(94, 234, 212, 0.45);
+}
+
+.breed-rate-item.is-weather-boosted.weather-windy strong {
+  color: #d7fff9;
+}
+
+.breed-rate-item.is-weather-boosted.weather-rain,
+.breed-rate-item.is-weather-boosted.weather-heavyRain {
+  background: rgba(96, 165, 250, 0.25);
+  border-color: rgba(96, 165, 250, 0.70);
+  box-shadow: 0 0 10px -2px rgba(96, 165, 250, 0.48);
+}
+
+.breed-rate-item.is-weather-boosted.weather-rain strong,
+.breed-rate-item.is-weather-boosted.weather-heavyRain strong {
+  color: #e0f2fe;
+}
+
+.breed-rate-item.is-weather-boosted.weather-twilight,
+.breed-rate-item.is-weather-boosted.weather-aurora {
+  background: rgba(167, 139, 250, 0.27);
+  border-color: rgba(196, 181, 253, 0.72);
+  box-shadow: 0 0 10px -2px rgba(167, 139, 250, 0.50);
+}
+
+.breed-rate-item.is-weather-boosted.weather-twilight strong,
+.breed-rate-item.is-weather-boosted.weather-aurora strong {
+  color: #f5ecff;
+}
+
+.breed-rate-item.is-weather-boosted.weather-snow {
+  background: rgba(186, 230, 253, 0.24);
+  border-color: rgba(186, 230, 253, 0.70);
+  box-shadow: 0 0 10px -2px rgba(186, 230, 253, 0.48);
+}
+
+.breed-rate-item.is-weather-boosted.weather-snow strong {
+  color: #f0f9ff;
+}
+
 .dog-breed-card .breed-role {
   margin: 2px 0 4px;
   font-size: 0.78rem;
@@ -2352,6 +2558,16 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   align-items: stretch;
   justify-content: space-between;
   gap: 12px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.roster-card.is-clickable {
+  cursor: pointer;
+}
+
+.roster-card.is-clickable:hover {
+  border-color: rgba(162, 155, 254, 0.42);
+  background: rgba(34, 30, 62, 0.86);
 }
 
 .roster-card.is-favorite {
@@ -2529,6 +2745,10 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   font-weight: 700;
 }
 
+.roster-output-strip {
+  margin: 2px 0 4px;
+}
+
 .roster-right-action {
   display: flex;
   flex-direction: column;
@@ -2610,6 +2830,13 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   justify-content: center;
   gap: 2px;
   width: 100%;
+}
+
+.roster-bottom-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
   margin-top: auto;
 }
 
@@ -2663,6 +2890,18 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   color: #d4fff2;
 }
 
+.roster-box-btn.is-stats {
+  width: 100%;
+  border-color: rgba(162, 155, 254, 0.42);
+  background: rgba(108, 92, 231, 0.24);
+  color: #f1f5ff;
+}
+
+.roster-box-btn.is-stats:hover {
+  background: rgba(108, 92, 231, 0.36);
+  border-color: rgba(196, 181, 253, 0.6);
+}
+
 .roster-box-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
@@ -2708,6 +2947,65 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   white-space: nowrap;
 }
 
+.decor-top-bar {
+  justify-content: space-between;
+}
+
+.decor-top-bar .roster-subtabs {
+  flex: 1 1 200px;
+}
+
+.decor-top-bar .roster-pack-report-btn {
+  margin-left: 0;
+}
+
+.decor-move-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(85, 239, 196, 0.36);
+  background: rgba(85, 239, 196, 0.12);
+  color: #55efc4;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.decor-move-top-btn:hover:not(:disabled) {
+  background: rgba(85, 239, 196, 0.22);
+  border-color: rgba(85, 239, 196, 0.62);
+}
+
+.decor-move-top-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.decor-move-top-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+  .decor-top-bar .roster-subtabs {
+    order: -1;
+    flex: 1 0 100%;
+  }
+
+  .decor-top-bar .decor-move-top-btn {
+    margin-right: auto;
+  }
+
+  .decor-top-bar .roster-pack-report-btn {
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 440px) {
   .roster-top-bar {
     gap: 5px;
@@ -2718,7 +3016,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
     font-size: 0.71rem;
   }
 
-  .roster-pack-report-btn {
+  .roster-pack-report-btn,
+  .decor-move-top-btn {
     padding: 4px 7px;
     font-size: 0.69rem;
   }
@@ -3565,7 +3864,7 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
       "art title title"
       "art role role"
       "trait trait trait"
-      "stats stats stats"
+      "rates rates rates"
       "owned owned action";
     align-items: center;
     gap: 6px 12px;
@@ -3583,11 +3882,22 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
     display: contents;
   }
 
-  .dog-breed-card h3 {
+  .dog-breed-card .breed-title-row {
     grid-area: title;
+    align-self: end;
+  }
+
+  .dog-breed-card h3 {
     font-size: 0.98rem;
     line-height: 1.2;
-    align-self: end;
+  }
+
+  .dog-breed-card .breed-output-strip {
+    grid-area: rates;
+    margin: 2px 0 0;
+    padding: 0;
+    gap: 5px;
+    font-size: 0.71rem;
   }
 
   .dog-breed-card .breed-role {

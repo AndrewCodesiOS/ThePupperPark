@@ -19,8 +19,8 @@ import {
   HappinessInfo,
   RosterEntry,
   WeatherConfig,
-  createDefaultStarterProps,
-  createEmptyDecorInventory
+  createRandomStarterPlacedDecorations,
+  createStarterDecorInventory
 } from "../state/gameState";
 import { renderTreasureCanvasFrame, startAnimatedTreasureCanvas } from "../treasureArt";
 import {
@@ -103,7 +103,7 @@ export interface TreasuresAndPrestigeUIDeps {
   ) => void;
   cancelDecorPlacement: () => void;
   stopTilePaintMode: () => void;
-  stopSingleClearMode: () => void;
+  stopDecorMoveMode: () => void;
   closeManorOfferingModal: () => void;
   closeDogManageModal: () => void;
   closeMenu: () => void;
@@ -144,7 +144,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     addFloatingText,
     cancelDecorPlacement,
     stopTilePaintMode,
-    stopSingleClearMode,
+    stopDecorMoveMode,
     closeManorOfferingModal,
     closeDogManageModal,
     closeMenu,
@@ -201,6 +201,8 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     setEl('prestigeNextBones', `${preview.nextBonuses.boneMult.toFixed(2)}×`);
     setEl('prestigeNowMagic', `${preview.currentBonuses.magicMult.toFixed(2)}×`);
     setEl('prestigeNextMagic', `${preview.nextBonuses.magicMult.toFixed(2)}×`);
+    setEl('prestigeNowXp', `${preview.currentBonuses.xpMult.toFixed(2)}×`);
+    setEl('prestigeNextXp', `${preview.nextBonuses.xpMult.toFixed(2)}×`);
     setEl('prestigeNowCap', formatCompactBoneCap(preview.currentBonuses.boneCap));
     setEl('prestigeNextCap', formatCompactBoneCap(preview.nextBonuses.boneCap));
     const curShinyMaxed = preview.currentBonuses.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6;
@@ -215,6 +217,13 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
       document.getElementById('prestigeModalLegacyList'),
       preview.runBonus.milestones
     );
+    const magicNoteEl = document.getElementById('prestigeMagicCarryoverNote');
+    if (magicNoteEl) {
+      magicNoteEl.textContent =
+        preview.magicBonesToReset > 0
+          ? `Magic Bone Carryover: Keep ${preview.magicBonesToKeep.toLocaleString()} Magic Bones (25%) · ${preview.magicBonesToReset.toLocaleString()} will reset (spend before Prestiging if you want more Ground Tiles or Manor Colors).`
+          : 'Magic Bone Carryover: You keep 25% of unspent Magic Bones on Prestige.';
+    }
     setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel} (+${totalPct}%)`);
 
     const shinyHeading = document.getElementById('prestigeShinyHeading');
@@ -276,7 +285,7 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     const now = Date.now();
     cancelDecorPlacement();
     stopTilePaintMode();
-    stopSingleClearMode();
+    stopDecorMoveMode();
     closePrestigeModal();
     closeManorOfferingModal();
     closeDogManageModal();
@@ -296,9 +305,9 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
         const starterShinyRoll = rollStarterShiny();
         return createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit');
       },
-      createEmptyDecorInventory: () => createEmptyDecorInventory(),
+      createEmptyDecorInventory: () => createStarterDecorInventory(),
+      createStarterPlacedDecorations: () => createRandomStarterPlacedDecorations(),
       createInitialDogCounts: () => createInitialDogCounts(),
-      createDefaultStarterProps: () => createDefaultStarterProps(),
       createDefaultCosts: () => deps.buildDefaultCostsMap(),
       rebuildNamePool: usedNames => buildShuffledNamePool(usedNames),
       prevState: deps.getState()

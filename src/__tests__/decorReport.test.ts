@@ -3,6 +3,7 @@ import { buildDecorReport, type DecorReportItemConfig } from '../decorReport';
 import type { DecorType } from '../state/gameState';
 
 const TEST_DECOR_CONFIG: Record<DecorType, DecorReportItemConfig> = {
+  parkSign: { max: 1, xpBonus: 0, magicBonus: 0, payoutBonus: 0, paceBonus: 0, cozyFloor: 0 },
   flowers: { max: 5, xpBonus: 0.01, magicBonus: 0.01, payoutBonus: 0, paceBonus: 0, cozyFloor: 1 },
   mushrooms: { max: 5, xpBonus: 0.01, magicBonus: 0.01, payoutBonus: 0, paceBonus: 0, cozyFloor: 1 },
   hydrant: { max: 3, xpBonus: 0.02, magicBonus: 0, payoutBonus: 0, paceBonus: 0.03, cozyFloor: 1 },
@@ -37,7 +38,7 @@ describe('Decor Report Builder', () => {
     });
 
     expect(report.totalPlaced).toBe(0);
-    expect(report.maxPlaceable).toBe(37);
+    expect(report.maxPlaceable).toBe(38);
     expect(report.rows).toHaveLength(0);
     expect(report.specialEffects).toHaveLength(0);
     expect(report.totals.maxHappinessCap).toBe(70);
@@ -192,5 +193,44 @@ describe('Decor Report Builder', () => {
     expect(rainReport.specialEffects.find(e => e.id === 'slideSunny')?.isActive).toBe(false);
     expect(rainReport.specialEffects.find(e => e.id === 'lampTwilightRain')?.isActive).toBe(true);
     expect(rainReport.specialEffects.find(e => e.id === 'gazeboTwilightRain')?.isActive).toBe(true);
+  });
+
+  it('seeds Park Sign, Park Tree, and 1 Crimson Mushroom in starter inventory with valid randomized placement', async () => {
+    const {
+      BASE_GRID_SIZE,
+      DOGHOUSE_TILE,
+      WATER_BOWL_POS,
+      createRandomStarterPlacedDecorations,
+      createStarterDecorInventory
+    } = await import('../state/gameState');
+
+    const inv = createStarterDecorInventory();
+    expect(inv.parkSign).toBe(1);
+    expect(inv.tree).toBe(1);
+    expect(inv.mushrooms).toBe(1);
+    expect(inv.flowers).toBe(0);
+
+    const bowlGx = Math.floor(WATER_BOWL_POS.gx);
+    const bowlGy = Math.floor(WATER_BOWL_POS.gy);
+
+    for (let trial = 0; trial < 25; trial++) {
+      const placed = createRandomStarterPlacedDecorations(BASE_GRID_SIZE);
+      expect(placed).toHaveLength(3);
+      expect(placed.map(d => d.type)).toEqual(['parkSign', 'tree', 'mushrooms']);
+      expect(placed[2].color).toBe('crimson');
+
+      const keys = new Set<string>();
+      for (const dec of placed) {
+        expect(dec.gx).toBeGreaterThanOrEqual(0);
+        expect(dec.gx).toBeLessThan(BASE_GRID_SIZE);
+        expect(dec.gy).toBeGreaterThanOrEqual(0);
+        expect(dec.gy).toBeLessThan(BASE_GRID_SIZE);
+        expect(!(dec.gx === DOGHOUSE_TILE.gx && dec.gy === DOGHOUSE_TILE.gy)).toBe(true);
+        expect(!(dec.gx === 0 && dec.gy === 0)).toBe(true);
+        expect(!(dec.gx === bowlGx && dec.gy === bowlGy)).toBe(true);
+        keys.add(`${dec.gx},${dec.gy}`);
+      }
+      expect(keys.size).toBe(3);
+    }
   });
 });

@@ -7,12 +7,9 @@ import {
   DecorType,
   GRAND_DOGHOUSE_ANCHOR,
   PlacedDecor,
-  STARTER_TREE_TILE,
-  StarterPropsState,
   TileStyle,
   WATER_MAX_COVERAGE_RATIO,
-  WorldTreat,
-  createDefaultStarterProps
+  WorldTreat
 } from '../state/gameState';
 import {
   DogEntityLike,
@@ -40,7 +37,6 @@ export interface ParkNavigationStateView {
   readonly hasFrisbee: boolean;
   readonly hasTennisBall: boolean;
   readonly placedDecorations: PlacedDecor[];
-  readonly starterProps?: StarterPropsState;
   readonly tileMap: Record<string, TileStyle>;
 }
 
@@ -51,13 +47,11 @@ export interface ParkNavigationDeps {
   getScale: () => number;
   getSnowGroundCover: () => number;
   getWaterBowlPos: () => { gx: number; gy: number };
-  getParkSignTile: () => { gx: number; gy: number };
   hasGrandDoghousePlaced: () => boolean;
   getOccupiedTileMap: () => Map<string, string>;
   isDecorType: (key: string) => boolean;
   gridToScreen: (gx: number, gy: number) => { x: number; y: number };
   screenToGrid: (sx: number, sy: number) => { gx: number; gy: number };
-  mushrooms: ReadonlyArray<{ gx: number; gy: number }>;
   worldTreats: WorldTreat[];
   tennisBall: TennisBallSimState;
   frisbee: FrisbeeSimState;
@@ -69,12 +63,10 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     getGridSize,
     getScale,
     getWaterBowlPos,
-    getParkSignTile,
     hasGrandDoghousePlaced,
     getOccupiedTileMap,
     gridToScreen,
     screenToGrid,
-    mushrooms,
     worldTreats,
     tennisBall,
     frisbee,
@@ -278,39 +270,6 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
       r: 0.15
     });
 
-    const sp = deps.getState().starterProps || createDefaultStarterProps();
-    if (sp.showTree !== false) {
-      obstacles.push({
-        kind: 'circle',
-        key: 'starterTree',
-        cx: STARTER_TREE_TILE.gx + 0.5,
-        cy: STARTER_TREE_TILE.gy + 0.5,
-        r: 0.36
-      });
-    }
-    if (sp.showSign !== false) {
-      const signTile = getParkSignTile();
-      obstacles.push({
-        kind: 'circle',
-        key: 'starterSign',
-        cx: signTile.gx + 0.5,
-        cy: signTile.gy + 0.5,
-        r: 0.30
-      });
-    }
-
-    mushrooms.forEach((m, idx) => {
-      if (sp.showMushrooms[idx] !== false) {
-        obstacles.push({
-          kind: 'circle',
-          key: `mushroom:${idx}`,
-          cx: m.gx + 0.5,
-          cy: m.gy + 0.5,
-          r: 0.30
-        });
-      }
-    });
-
     if (Array.isArray(deps.getState().placedDecorations)) {
       deps.getState().placedDecorations.forEach(dec => {
         if (dec.type === 'flowers' || dec.type === 'doghouseManor') return;
@@ -386,6 +345,14 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
           obstacles.push({
             kind: 'circle',
             key: `customMushroom:${dec.gx},${dec.gy}`,
+            cx: dec.gx + 0.5,
+            cy: dec.gy + 0.5,
+            r: 0.30
+          });
+        } else if (dec.type === 'parkSign') {
+          obstacles.push({
+            kind: 'circle',
+            key: `parkSign:${dec.gx},${dec.gy}`,
             cx: dec.gx + 0.5,
             cy: dec.gy + 0.5,
             r: 0.30

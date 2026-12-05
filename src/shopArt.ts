@@ -12,6 +12,7 @@ export type ShopArtId =
   | 'treatKong'
   | 'treatFeast'
   | 'treatBacon'
+  | 'decorParkSign'
   | 'decorFlowers'
   | 'decorMushrooms'
   | 'decorHydrant'
@@ -673,6 +674,169 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.quadraticCurveTo(22, 11, 26, 7);
       ctx.stroke();
       drawSparkle(ctx, 51, 18, 4.6, '#ffeaa7');
+      break;
+    }
+
+    case 'decorParkSign': {
+      drawParkBackdrop(ctx, '#243a69', '#3d6396', true);
+
+      ctx.save();
+      ctx.translate(32, 48);
+      ctx.scale(1.06, 1.06);
+
+      // Grounded shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3.2, 23, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base grass blades & wildflowers
+      ctx.strokeStyle = '#3d8b4f';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      [
+        [-17, 2.5, -20, -2.5],
+        [-15, 2.8, -14, -2.2],
+        [15, 2.6, 14.5, -2.2],
+        [17, 2.4, 20.5, -2.4]
+      ].forEach(([x0, y0, x1, y1]) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      });
+      [
+        { x: -18.5, y: 1.4, c: '#ffeaa7' },
+        { x: 18.8, y: 1.0, c: '#ffd1dc' }
+      ].forEach(b => {
+        ctx.fillStyle = b.c;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f39c12';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Twin cedar posts & fairy-lantern finials
+      [-14.5, 14.5].forEach(px => {
+        const postGrad = ctx.createLinearGradient(px - 2.6, 0, px + 2.6, 0);
+        postGrad.addColorStop(0, '#5a3217');
+        postGrad.addColorStop(0.45, '#8a5228');
+        postGrad.addColorStop(1, '#4b2711');
+        ctx.fillStyle = postGrad;
+        ctx.strokeStyle = '#361b0b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(px - 2.6, -34.5, 5.2, 36.8, [2.2, 2.2, 1.2, 1.2]);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#6f3e1d';
+        ctx.beginPath();
+        ctx.roundRect(px - 3.3, -36.5, 6.6, 2.8, 1.2);
+        ctx.fill();
+        ctx.stroke();
+
+        const bulbY = -38.1;
+        const halo = ctx.createRadialGradient(px, bulbY, 0.5, px, bulbY, 8.8);
+        halo.addColorStop(0, 'rgba(255, 240, 175, 0.7)');
+        halo.addColorStop(0.55, 'rgba(255, 206, 108, 0.28)');
+        halo.addColorStop(1, 'rgba(255, 206, 108, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(px, bulbY, 8.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff5c4';
+        ctx.strokeStyle = '#6b4218';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(px, bulbY, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Main carved wooden signboard
+      const boardW = 46;
+      const boardH = 22;
+      const boardX = -boardW / 2;
+      const boardY = -32;
+
+      const frameGrad = ctx.createLinearGradient(0, boardY, 0, boardY + boardH);
+      frameGrad.addColorStop(0, '#9b5e2e');
+      frameGrad.addColorStop(0.55, '#7c4820');
+      frameGrad.addColorStop(1, '#5d3315');
+      ctx.fillStyle = frameGrad;
+      ctx.strokeStyle = '#361b0b';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.roundRect(boardX, boardY, boardW, boardH, 4.2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cream-caramel inset plaque
+      const insetPad = 2.6;
+      const plaqueGrad = ctx.createLinearGradient(0, boardY + insetPad, 0, boardY + boardH - insetPad);
+      plaqueGrad.addColorStop(0, '#f8e6c1');
+      plaqueGrad.addColorStop(1, '#e8cb97');
+      ctx.fillStyle = plaqueGrad;
+      ctx.strokeStyle = 'rgba(84, 46, 18, 0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.roundRect(
+        boardX + insetPad,
+        boardY + insetPad,
+        boardW - insetPad * 2,
+        boardH - insetPad * 2,
+        2.5
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Four brass corner studs
+      ctx.fillStyle = '#d9a441';
+      [
+        [boardX + 1.6, boardY + 1.6],
+        [boardX + boardW - 1.6, boardY + 1.6],
+        [boardX + 1.6, boardY + boardH - 1.6],
+        [boardX + boardW - 1.6, boardY + boardH - 1.6]
+      ].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Carved paw crest
+      const pawY = boardY + 6.4;
+      ctx.fillStyle = '#8b5324';
+      ctx.beginPath();
+      ctx.ellipse(0, pawY + 0.9, 1.9, 1.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      [
+        [-2.1, -0.5],
+        [-0.75, -1.4],
+        [0.75, -1.4],
+        [2.1, -0.5]
+      ].forEach(([tx, ty]) => {
+        ctx.beginPath();
+        ctx.arc(tx, pawY + ty, 0.68, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Carved welcome lettering ("PARK")
+      ctx.font = "800 7.2px 'Fredoka', 'Nunito', system-ui, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255, 250, 235, 0.65)';
+      ctx.fillText('PARK', 0, boardY + 15.1);
+      ctx.fillStyle = '#47250e';
+      ctx.fillText('PARK', 0, boardY + 14.6);
+
+      ctx.restore();
+      drawSparkle(ctx, 10, 11, 3.6, '#ffeaa7', 0.85);
+      drawSparkle(ctx, 54, 12, 3.4, '#fff8c9', 0.8);
       break;
     }
 

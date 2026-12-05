@@ -4,6 +4,8 @@ import {
   BASE_MAX_OFFLINE_SECONDS,
   BASE_REROLL_SHINY_ODDS,
   BASE_SPAWN_SHINY_ODDS,
+  DOG_LEVEL_BASE_MAX_MULT,
+  DOG_LEVEL_SPECIALIST_MAX_MULT,
   MANOR_MAX_OFFLINE_SECONDS,
   MANOR_REROLL_SHINY_ODDS,
   MANOR_SPAWN_SHINY_ODDS,
@@ -12,9 +14,11 @@ import {
   PRESTIGE_BASE_BONUS,
   PRESTIGE_BONE_CAP_STEP,
   PRESTIGE_LEGACY_STEP,
+  PRESTIGE_MAGIC_CARRYOVER_RATE,
   PRESTIGE_MAX_BONUS_PER_RUN,
   PRESTIGE_SHINY_BOOST_CAP,
   clampBonesToCap,
+  computeDogLevelBonusMult,
   computeFreshToyCost,
   computeManualTapBones,
   computeOfflineEarnings,
@@ -23,8 +27,10 @@ import {
   getEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds,
   getPrestigeBoneMult,
+  getPrestigeMagicCarryover,
   getPrestigeMagicMult,
   getPrestigeShinyBoost,
+  getPrestigeXpMult,
   normalizePrestigeBonus,
   normalizePrestigeLevel,
   scaleMagicDrop,
@@ -33,20 +39,31 @@ import {
 } from '../economy';
 
 describe('Park Prestige Hybrid Scaling & Economy Math', () => {
-  it('computes bone payout, magic reward, bone cap, and hybrid bonus totals cleanly', () => {
-    expect(PRESTIGE_BASE_BONUS).toBeCloseTo(0.05, 6);
-    expect(PRESTIGE_LEGACY_STEP).toBeCloseTo(0.02, 6);
-    expect(PRESTIGE_MAX_BONUS_PER_RUN).toBeCloseTo(0.15, 6);
+  it('computes bone payout, magic reward, pup XP, carryover, bone cap, and hybrid bonus totals cleanly', () => {
+    expect(PRESTIGE_BASE_BONUS).toBeCloseTo(0.10, 6);
+    expect(PRESTIGE_LEGACY_STEP).toBeCloseTo(0.03, 6);
+    expect(PRESTIGE_MAX_BONUS_PER_RUN).toBeCloseTo(0.25, 6);
+    expect(PRESTIGE_MAGIC_CARRYOVER_RATE).toBeCloseTo(0.25, 6);
 
     expect(getPrestigeBoneMult(0)).toBe(1);
-    expect(getPrestigeBoneMult(0.05)).toBeCloseTo(1.05, 6);
-    expect(getPrestigeBoneMult(0.15)).toBeCloseTo(1.15, 6);
-    expect(getPrestigeBoneMult(0.26)).toBeCloseTo(1.26, 6);
+    expect(getPrestigeBoneMult(0.10)).toBeCloseTo(1.10, 6);
+    expect(getPrestigeBoneMult(0.25)).toBeCloseTo(1.25, 6);
+    expect(getPrestigeBoneMult(0.36)).toBeCloseTo(1.36, 6);
 
     expect(getPrestigeMagicMult(0)).toBe(1);
-    expect(getPrestigeMagicMult(0.05)).toBeCloseTo(1.05, 6);
-    expect(getPrestigeMagicMult(0.15)).toBeCloseTo(1.15, 6);
-    expect(getPrestigeMagicMult(0.26)).toBeCloseTo(1.26, 6);
+    expect(getPrestigeMagicMult(0.10)).toBeCloseTo(1.10, 6);
+    expect(getPrestigeMagicMult(0.25)).toBeCloseTo(1.25, 6);
+    expect(getPrestigeMagicMult(0.36)).toBeCloseTo(1.36, 6);
+
+    expect(getPrestigeXpMult(0)).toBe(1);
+    expect(getPrestigeXpMult(0.10)).toBeCloseTo(1.10, 6);
+    expect(getPrestigeXpMult(0.25)).toBeCloseTo(1.25, 6);
+
+    expect(getPrestigeMagicCarryover(0)).toBe(0);
+    expect(getPrestigeMagicCarryover(-50)).toBe(0);
+    expect(getPrestigeMagicCarryover(Number.NaN)).toBe(0);
+    expect(getPrestigeMagicCarryover(1000)).toBe(250);
+    expect(getPrestigeMagicCarryover(99)).toBe(24);
 
     expect(getEffectiveBoneCap(0)).toBe(BASE_BONE_CAP);
     expect(getEffectiveBoneCap(1)).toBe(BASE_BONE_CAP + PRESTIGE_BONE_CAP_STEP);
@@ -246,5 +263,25 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
         treasureBoneMult: -5
       })
     ).toBe(1);
+  });
+
+  it('caps dog level scaling with +1%/lvl to Lv 100, +0.25%/lvl after, and 3.5x/4.0x hard caps', () => {
+    expect(computeDogLevelBonusMult(1)).toBe(1);
+    expect(computeDogLevelBonusMult(50)).toBeCloseTo(1.49, 4);
+    expect(computeDogLevelBonusMult(100)).toBeCloseTo(1.99, 4);
+    // Post-Lv 100 tapers to +0.25%/lvl
+    expect(computeDogLevelBonusMult(200)).toBeCloseTo(2.24, 4);
+    expect(computeDogLevelBonusMult(500)).toBeCloseTo(2.99, 4);
+    // Standard breeds cap at 3.5x
+    expect(computeDogLevelBonusMult(800)).toBe(DOG_LEVEL_BASE_MAX_MULT);
+    expect(computeDogLevelBonusMult(1000)).toBe(DOG_LEVEL_BASE_MAX_MULT);
+
+    // Level specialists (e.g. Akita 1.5%/lvl) scale faster and cap at 4.0x
+    expect(computeDogLevelBonusMult(100, 0.015)).toBeCloseTo(2.485, 4);
+    expect(computeDogLevelBonusMult(800, 0.015)).toBe(DOG_LEVEL_SPECIALIST_MAX_MULT);
+
+    // Invalid inputs safely fall back to Level 1
+    expect(computeDogLevelBonusMult(Number.NaN)).toBe(1);
+    expect(computeDogLevelBonusMult(-10)).toBe(1);
   });
 });
