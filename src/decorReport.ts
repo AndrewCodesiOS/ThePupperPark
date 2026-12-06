@@ -118,6 +118,8 @@ export interface DecorReport {
 
 export const DECOR_DISPLAY_NAMES: Readonly<Record<DecorType, string>> = {
   parkSign: 'Park Sign',
+  steppingPath: 'Stepping Path',
+  fence: 'Park Fence',
   flowers: 'Flower Patch',
   mushrooms: 'Glowing Mushrooms',
   hydrant: 'Fire Hydrant',
@@ -156,6 +158,8 @@ function formatFlatClean(val: number): string {
 export function buildDecorReport(input: DecorReportInput): DecorReport {
   const counts: Record<DecorType, number> = {
     parkSign: 0,
+    steppingPath: 0,
+    fence: 0,
     tree: 0,
     pineTree: 0,
     flowers: 0,
@@ -307,6 +311,12 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
       if (type === 'parkSign') {
         itemEffects.push('Custom Park Welcome Sign');
       }
+      if (type === 'steppingPath') {
+        itemEffects.push('Walkable Decorative Pathway');
+      }
+      if (type === 'fence') {
+        itemEffects.push('Auto-Connecting Decorative Fence');
+      }
       if (type === 'doghouseManor') {
         itemEffects.push('Daily Offering Shrine');
       }
@@ -337,7 +347,11 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
       if (type === 'gazebo') perUnitParts.push('Twilight & Rain Bone & XP Boost');
 
       if (type === 'parkSign') perUnitParts.push('Custom Park Welcome Sign');
+      if (type === 'steppingPath') perUnitParts.push('Walkable Decorative Pathway');
+      if (type === 'fence') perUnitParts.push('Auto-Connecting Decorative Fence');
 
+      const isCosmeticOnly =
+        type === 'parkSign' || type === 'steppingPath' || type === 'fence';
       unplacedItems.push({
         type,
         label,
@@ -345,7 +359,7 @@ export function buildDecorReport(input: DecorReportInput): DecorReport {
         owned,
         unplaced,
         max: cfg.max,
-        bonusSummary: type === 'parkSign' ? 'Custom Park Welcome Sign' : `${perUnitParts.join(' · ')} each`
+        bonusSummary: isCosmeticOnly ? perUnitParts.join(' · ') : `${perUnitParts.join(' · ')} each`
       });
     }
   }

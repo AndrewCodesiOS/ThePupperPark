@@ -1093,30 +1093,31 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
 
-/* Placement Helper Banner */
+/* Placement & Move/Remove Bottom Edit Dock — stays completely off the island */
 .placement-banner {
   position: fixed;
-  top: max(76px, calc(env(safe-area-inset-top) + 64px));
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   margin-inline: auto;
   width: fit-content;
-  max-width: min(460px, calc(100vw - 24px));
-  background: rgba(34, 27, 68, 0.94);
+  max-width: min(640px, calc(100vw - 20px));
+  background: rgba(26, 20, 54, 0.94);
   border: 1.5px solid var(--gold);
-  padding: 7px 9px 7px 14px;
+  padding: 6px 10px 6px 12px;
   border-radius: 16px;
   font-weight: 700;
-  font-size: 0.82rem;
-  line-height: 1.28;
+  font-size: 0.78rem;
+  line-height: 1.24;
   color: #fff;
   z-index: 50;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  gap: 6px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56);
 }
 
 .placement-banner-main {
@@ -1133,14 +1134,41 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   min-width: 0;
 }
 
+.placement-banner .mushroom-color-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.placement-banner .mushroom-color-swatches {
+  gap: 6px;
+}
+
 .placement-mushroom-colors {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 8px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.move-decor-tools-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.move-decor-tools-bar .placement-mushroom-colors {
+  padding-top: 0;
+  border-top: none;
+  justify-content: flex-start;
+  flex: 1 1 auto;
 }
 
 .placement-cancel-btn {
@@ -1148,14 +1176,46 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff;
   font-weight: 700;
-  font-size: 0.76rem;
-  padding: 6px 12px;
-  min-height: 32px;
-  border-radius: 12px;
+  font-size: 0.74rem;
+  padding: 5px 11px;
+  min-height: 28px;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   touch-action: manipulation;
+}
+
+.placement-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.decor-rotate-btn {
+  background: linear-gradient(135deg, #4b7bec 0%, #3867d6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.73rem;
+  padding: 5px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  box-shadow: 0 3px 10px rgba(56, 103, 214, 0.35);
+}
+
+.decor-rotate-btn:active {
+  transform: scale(0.96);
+}
+
+.decor-rotate-card-btn {
+  background: linear-gradient(135deg, #4b7bec 0%, #3867d6 100%) !important;
+  color: #fff !important;
 }
 
 .move-decor-banner {
@@ -1170,9 +1230,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .move-decor-remove-btn {
@@ -1180,14 +1240,13 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   border: none;
   color: #fff;
   font-weight: 800;
-  font-size: 0.76rem;
-  padding: 6px 13px;
-  min-height: 32px;
+  font-size: 0.73rem;
+  padding: 5px 11px;
+  min-height: 28px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  margin-right: auto;
   touch-action: manipulation;
 }
 
@@ -1200,9 +1259,9 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--text-main);
   font-weight: 700;
-  font-size: 0.76rem;
-  padding: 6px 12px;
-  min-height: 32px;
+  font-size: 0.73rem;
+  padding: 5px 10px;
+  min-height: 28px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -1214,19 +1273,24 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.move-decor-done-btn {
+.move-decor-done-btn,
+.move-decor-confirm-btn {
   background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
   border: none;
   color: #0b1922;
   font-weight: 800;
-  font-size: 0.78rem;
-  padding: 6px 14px;
-  min-height: 32px;
+  font-size: 0.74rem;
+  padding: 5px 12px;
+  min-height: 28px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   touch-action: manipulation;
+}
+
+.move-decor-banner.has-selection .move-decor-done-btn {
+  display: none;
 }
 
 #gameCanvas.is-painting-tiles {
@@ -1237,10 +1301,11 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   cursor: pointer;
 }
 
-/* Floating Tile Paint Toolbar */
+/* Floating Tile Paint Toolbar — docked cleanly along the bottom edge */
 .tile-paint-bar {
   position: fixed;
-  top: max(76px, calc(env(safe-area-inset-top) + 64px));
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   margin-inline: auto;
@@ -1352,7 +1417,8 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
 
 .tile-paint-hint {
   position: fixed;
-  top: max(128px, calc(env(safe-area-inset-top) + 116px));
+  top: auto;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   margin-inline: auto;
@@ -1502,26 +1568,17 @@ html.pwa-standalone.ios-device .ios-top-edge-cap {
   }
 
   .placement-banner {
-    top: max(106px, calc(env(safe-area-inset-top, 0px) + 96px));
-    padding: 6px 8px 6px 12px;
-    font-size: 0.76rem;
+    padding: 6px 8px 6px 10px;
+    font-size: 0.74rem;
     border-radius: 14px;
-    gap: 8px;
-  }
-
-  .tile-paint-bar {
-    top: max(106px, calc(env(safe-area-inset-top, 0px) + 96px));
+    gap: 5px;
+    max-width: calc(100vw - 16px);
   }
 }
 
 @media (max-width: 659px) and (orientation: portrait) {
   html.pwa-standalone.ios-device .hud-header {
     padding-top: max(54px, calc(env(safe-area-inset-top, 0px) + 44px));
-  }
-
-  html.pwa-standalone.ios-device .placement-banner,
-  html.pwa-standalone.ios-device .tile-paint-bar {
-    top: max(148px, calc(env(safe-area-inset-top, 0px) + 138px));
   }
 }
 
@@ -5756,7 +5813,7 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 6px;
   border: 2px solid rgba(255, 255, 255, 0.22);
   background: rgba(15, 20, 42, 0.7);
   display: inline-flex;
@@ -5780,7 +5837,7 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
 .mushroom-dot {
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: 4px;
   display: block;
   box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.55);
 }
@@ -5803,10 +5860,6 @@ html.asymmetric-side-safe-area .drawer-window.clears-side-cutout #btnCloseMenu {
 
 .mushroom-dot-crimson {
   background: radial-gradient(circle at 32% 28%, #ffd4d4 0%, #ff6b6b 45%, #c0392b 100%);
-}
-
-.mushroom-dot-sky {
-  background: radial-gradient(circle at 32% 28%, #daf0ff 0%, #74b9ff 45%, #2980b9 100%);
 }
 
 .manor-color-section {
@@ -8477,6 +8530,14 @@ body.is-cutscene-active #onboardingHint {
   pointer-events: none !important;
 }
 
+/* While placing, moving, or painting, hide the bottom HUD so the bottom edit dock owns the margin cleanly */
+body.is-park-editing #weatherTopBar,
+body.is-park-editing #bottomBar,
+body.is-park-editing #onboardingHint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .expansion-cutscene-overlay {
   position: fixed;
   inset: 0;
@@ -8708,8 +8769,9 @@ body.is-cutscene-active #onboardingHint {
   top: 0;
   left: 0;
   z-index: 130;
+  box-sizing: border-box;
   pointer-events: none;
-  border: 2.5px solid #ffeaa7;
+  border: 2px solid #ffeaa7;
   box-shadow:
     0 0 0 2px rgba(27, 20, 51, 0.78),
     0 0 22px rgba(255, 234, 167, 0.56),
@@ -8887,7 +8949,7 @@ body.is-cutscene-active #onboardingHint {
 
 .onboarding-coach-progress {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   gap: 3px;
   flex: 1;
   max-width: 175px;

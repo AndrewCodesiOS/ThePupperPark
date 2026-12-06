@@ -219,10 +219,11 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     );
     const magicNoteEl = document.getElementById('prestigeMagicCarryoverNote');
     if (magicNoteEl) {
+      const currentMagic = Math.max(0, Math.floor(Number(deps.getState().magicBones) || 0));
       magicNoteEl.textContent =
-        preview.magicBonesToReset > 0
-          ? `Magic Bone Carryover: Keep ${preview.magicBonesToKeep.toLocaleString()} Magic Bones (25%) · ${preview.magicBonesToReset.toLocaleString()} will reset (spend before Prestiging if you want more Ground Tiles or Manor Colors).`
-          : 'Magic Bone Carryover: You keep 25% of unspent Magic Bones on Prestige.';
+        currentMagic > 0
+          ? `Currency Reset: All Bones and ${currentMagic.toLocaleString()} Magic Bones reset to 0 on Prestige (spend extra Magic Bones on permanent Ground Tiles before Prestiging). Discovered Treasures carry over at Rank I.`
+          : 'Currency Reset: All Bones and Magic Bones reset to 0 on Prestige. Discovered Treasures carry over at Rank I.';
     }
     setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel} (+${totalPct}%)`);
 

@@ -1,5 +1,7 @@
 import { BreedTier } from './breeds';
+import { DecorColorVariant, resolveDecorColorVariant } from './decorPalettes';
 import { drawIllustratedDog } from './dogArt';
+import { MANOR_COLOR_PALETTES, ManorColorId } from './state/gameState';
 import { HUD_BONE_PRESETS, drawHudStyleBone } from './uiIcons';
 
 export type ShopArtId =
@@ -13,6 +15,8 @@ export type ShopArtId =
   | 'treatFeast'
   | 'treatBacon'
   | 'decorParkSign'
+  | 'decorSteppingPath'
+  | 'decorFence'
   | 'decorFlowers'
   | 'decorMushrooms'
   | 'decorHydrant'
@@ -39,6 +43,23 @@ export type ShopArtId =
 
 const INK = '#261738';
 const SHOP_ART_CACHE = new Map<string, string>();
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return hex;
+}
 
 function drawSparkle(
   ctx: CanvasRenderingContext2D,
@@ -116,12 +137,23 @@ function drawMiniHeart(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
   ctx.restore();
 }
 
-function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale = 1): void {
+function drawHydrantShape(
+  ctx: CanvasRenderingContext2D,
+  isGold: boolean,
+  scale = 1,
+  variant?: DecorColorVariant
+): void {
   ctx.save();
   ctx.scale(scale, scale);
 
+  const primary = variant?.primary ?? (isGold ? '#ffd32a' : '#e02f2f');
+  const secondary = variant?.secondary ?? (isGold ? '#fff4b8' : '#ff7675');
+  const dark = variant?.dark ?? (isGold ? '#8f6008' : '#871616');
+  const capMain = isGold ? (variant?.secondary ?? '#ffe97f') : (variant?.accent ?? '#e6c25b');
+  const capHi = variant?.accent ?? (isGold ? '#fff8d4' : '#f7dc84');
+
   // Anchor flange base
-  ctx.fillStyle = isGold ? '#9e6f0c' : '#741616';
+  ctx.fillStyle = dark;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -129,26 +161,18 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isGold ? '#d49d1b' : '#b22222';
+  ctx.fillStyle = primary;
   ctx.beginPath();
   ctx.ellipse(0, 0.9, 10.0, 4.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Barrel
   const bodyGrad = ctx.createLinearGradient(-7.6, 0, 7.6, 0);
-  if (isGold) {
-    bodyGrad.addColorStop(0, '#8f6008');
-    bodyGrad.addColorStop(0.28, '#fff4b8');
-    bodyGrad.addColorStop(0.56, '#ffd32a');
-    bodyGrad.addColorStop(0.84, '#cc9414');
-    bodyGrad.addColorStop(1, '#7a5005');
-  } else {
-    bodyGrad.addColorStop(0, '#871616');
-    bodyGrad.addColorStop(0.28, '#ff7675');
-    bodyGrad.addColorStop(0.56, '#e02f2f');
-    bodyGrad.addColorStop(0.84, '#b81d1d');
-    bodyGrad.addColorStop(1, '#701010');
-  }
+  bodyGrad.addColorStop(0, dark);
+  bodyGrad.addColorStop(0.28, secondary);
+  bodyGrad.addColorStop(0.56, primary);
+  bodyGrad.addColorStop(0.84, dark);
+  bodyGrad.addColorStop(1, dark);
   ctx.fillStyle = bodyGrad;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.7;
@@ -162,7 +186,7 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
   ctx.stroke();
 
   // Fluting lines
-  ctx.strokeStyle = isGold ? 'rgba(115, 77, 6, 0.3)' : 'rgba(72, 10, 10, 0.3)';
+  ctx.strokeStyle = hexToRgba(dark, 0.38);
   ctx.lineWidth = 1.0;
   [-3.2, 0, 3.2].forEach(fx => {
     ctx.beginPath();
@@ -171,8 +195,7 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
     ctx.stroke();
   });
 
-  // Side brass/gold nozzles
-  const capMain = isGold ? '#ffe97f' : '#e6c25b';
+  // Side nozzles
   [-1, 1].forEach(side => {
     ctx.fillStyle = capMain;
     ctx.strokeStyle = INK;
@@ -191,13 +214,13 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
   ctx.arc(0, -11.6, 4.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = isGold ? '#fff8d4' : '#f7dc84';
+  ctx.fillStyle = capHi;
   ctx.beginPath();
   ctx.arc(0, -11.6, 1.8, 0, Math.PI * 2);
   ctx.fill();
 
   // Shoulder flange + dome bonnet + nut
-  ctx.fillStyle = isGold ? '#e8b62c' : '#c92323';
+  ctx.fillStyle = primary;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -206,15 +229,9 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
   ctx.stroke();
 
   const domeGrad = ctx.createRadialGradient(-2.4, -26.2, 1, 0, -23.4, 9.5);
-  if (isGold) {
-    domeGrad.addColorStop(0, '#fff9d6');
-    domeGrad.addColorStop(0.5, '#ffd32a');
-    domeGrad.addColorStop(1, '#b8820b');
-  } else {
-    domeGrad.addColorStop(0, '#ff8787');
-    domeGrad.addColorStop(0.5, '#e02f2f');
-    domeGrad.addColorStop(1, '#8c1414');
-  }
+  domeGrad.addColorStop(0, secondary);
+  domeGrad.addColorStop(0.5, primary);
+  domeGrad.addColorStop(1, dark);
   ctx.fillStyle = domeGrad;
   ctx.beginPath();
   ctx.arc(0, -21.2, 7.6, Math.PI, 0, false);
@@ -232,7 +249,7 @@ function drawHydrantShape(ctx: CanvasRenderingContext2D, isGold: boolean, scale 
   ctx.restore();
 }
 
-function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
+function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId, colorId?: string): void {
   switch (id) {
     case 'toyBall': {
       drawParkBackdrop(ctx, '#28365d', '#3e4e7a', true);
@@ -678,6 +695,19 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     }
 
     case 'decorParkSign': {
+      const signVar = resolveDecorColorVariant('parkSign', colorId);
+      const isClassicSign = signVar.id === 'classic';
+      const postLight = isClassicSign ? '#8a5228' : signVar.secondary;
+      const postMid = isClassicSign ? '#7c4820' : signVar.primary;
+      const postDark = isClassicSign ? '#4b2711' : signVar.dark;
+      const frameTop = isClassicSign ? '#9b5e2e' : signVar.secondary;
+      const frameMid = isClassicSign ? '#7c4820' : signVar.primary;
+      const frameBot = isClassicSign ? '#5d3315' : signVar.dark;
+      const plaqueTop = isClassicSign ? '#f8e6c1' : signVar.id === 'slate' ? '#e2eaf5' : '#fdf6e9';
+      const plaqueBot = isClassicSign ? '#e8cb97' : signVar.id === 'slate' ? '#c8d6ea' : signVar.secondary;
+      const studCol = isClassicSign ? '#d9a441' : signVar.accent;
+      const textCol = isClassicSign ? '#47250e' : signVar.dark;
+
       drawParkBackdrop(ctx, '#243a69', '#3d6396', true);
 
       ctx.save();
@@ -719,21 +749,21 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.fill();
       });
 
-      // Twin cedar posts & fairy-lantern finials
+      // Twin posts & fairy-lantern finials
       [-14.5, 14.5].forEach(px => {
         const postGrad = ctx.createLinearGradient(px - 2.6, 0, px + 2.6, 0);
-        postGrad.addColorStop(0, '#5a3217');
-        postGrad.addColorStop(0.45, '#8a5228');
-        postGrad.addColorStop(1, '#4b2711');
+        postGrad.addColorStop(0, postDark);
+        postGrad.addColorStop(0.45, postLight);
+        postGrad.addColorStop(1, postDark);
         ctx.fillStyle = postGrad;
-        ctx.strokeStyle = '#361b0b';
+        ctx.strokeStyle = postDark;
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.roundRect(px - 2.6, -34.5, 5.2, 36.8, [2.2, 2.2, 1.2, 1.2]);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#6f3e1d';
+        ctx.fillStyle = postMid;
         ctx.beginPath();
         ctx.roundRect(px - 3.3, -36.5, 6.6, 2.8, 1.2);
         ctx.fill();
@@ -741,16 +771,16 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
         const bulbY = -38.1;
         const halo = ctx.createRadialGradient(px, bulbY, 0.5, px, bulbY, 8.8);
-        halo.addColorStop(0, 'rgba(255, 240, 175, 0.7)');
-        halo.addColorStop(0.55, 'rgba(255, 206, 108, 0.28)');
-        halo.addColorStop(1, 'rgba(255, 206, 108, 0)');
+        halo.addColorStop(0, hexToRgba(signVar.accent, 0.72));
+        halo.addColorStop(0.55, hexToRgba(signVar.accent, 0.28));
+        halo.addColorStop(1, hexToRgba(signVar.accent, 0));
         ctx.fillStyle = halo;
         ctx.beginPath();
         ctx.arc(px, bulbY, 8.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = '#fff5c4';
-        ctx.strokeStyle = '#6b4218';
+        ctx.strokeStyle = postDark;
         ctx.lineWidth = 0.8;
         ctx.beginPath();
         ctx.arc(px, bulbY, 2.0, 0, Math.PI * 2);
@@ -765,24 +795,24 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       const boardY = -32;
 
       const frameGrad = ctx.createLinearGradient(0, boardY, 0, boardY + boardH);
-      frameGrad.addColorStop(0, '#9b5e2e');
-      frameGrad.addColorStop(0.55, '#7c4820');
-      frameGrad.addColorStop(1, '#5d3315');
+      frameGrad.addColorStop(0, frameTop);
+      frameGrad.addColorStop(0.55, frameMid);
+      frameGrad.addColorStop(1, frameBot);
       ctx.fillStyle = frameGrad;
-      ctx.strokeStyle = '#361b0b';
+      ctx.strokeStyle = postDark;
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.roundRect(boardX, boardY, boardW, boardH, 4.2);
       ctx.fill();
       ctx.stroke();
 
-      // Cream-caramel inset plaque
+      // Inset plaque
       const insetPad = 2.6;
       const plaqueGrad = ctx.createLinearGradient(0, boardY + insetPad, 0, boardY + boardH - insetPad);
-      plaqueGrad.addColorStop(0, '#f8e6c1');
-      plaqueGrad.addColorStop(1, '#e8cb97');
+      plaqueGrad.addColorStop(0, plaqueTop);
+      plaqueGrad.addColorStop(1, plaqueBot);
       ctx.fillStyle = plaqueGrad;
-      ctx.strokeStyle = 'rgba(84, 46, 18, 0.55)';
+      ctx.strokeStyle = hexToRgba(postDark, 0.55);
       ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.roundRect(
@@ -795,8 +825,8 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Four brass corner studs
-      ctx.fillStyle = '#d9a441';
+      // Four corner studs
+      ctx.fillStyle = studCol;
       [
         [boardX + 1.6, boardY + 1.6],
         [boardX + boardW - 1.6, boardY + 1.6],
@@ -810,7 +840,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       // Carved paw crest
       const pawY = boardY + 6.4;
-      ctx.fillStyle = '#8b5324';
+      ctx.fillStyle = textCol;
       ctx.beginPath();
       ctx.ellipse(0, pawY + 0.9, 1.9, 1.35, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -831,11 +861,11 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(255, 250, 235, 0.65)';
       ctx.fillText('PARK', 0, boardY + 15.1);
-      ctx.fillStyle = '#47250e';
+      ctx.fillStyle = textCol;
       ctx.fillText('PARK', 0, boardY + 14.6);
 
       ctx.restore();
-      drawSparkle(ctx, 10, 11, 3.6, '#ffeaa7', 0.85);
+      drawSparkle(ctx, 10, 11, 3.6, signVar.accent, 0.85);
       drawSparkle(ctx, 54, 12, 3.4, '#fff8c9', 0.8);
       break;
     }
@@ -965,15 +995,17 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.ellipse(6.8, 2.5, 4.3, 2.1, 0.18, 0, Math.PI * 2);
       ctx.fill();
 
-      // Exact 7 multi-petal blossoms from drawFlowerPatch
+      // Exact 7 multi-petal blossoms tinted by selected flower palette
+      const flowerVar = resolveDecorColorVariant('flowers', colorId);
+      const isMeadow = flowerVar.id === 'meadow';
       const flowerData = [
-        { bx: -3.2, by: -2.2, h: 11.2, lean: -1.6, r: 4.5, petals: 5, c: '#a29bfe', shade: '#6c5ce7', hi: '#e3e0ff', center: '#fff3b0' },
-        { bx: 4.6, by: -2.0, h: 10.8, lean: 1.8, r: 4.4, petals: 5, c: '#ff7675', shade: '#d63031', hi: '#ffc2c2', center: '#ffeaa7' },
-        { bx: -8.2, by: 0.4, h: 8.8, lean: -2.2, r: 4.1, petals: 5, c: '#fd79a8', shade: '#d63384', hi: '#ffd0e3', center: '#ffeaa7' },
-        { bx: 9.0, by: 0.6, h: 8.6, lean: 2.3, r: 4.0, petals: 5, c: '#ffeaa7', shade: '#f39c12', hi: '#fffbe6', center: '#e17055' },
-        { bx: 0.4, by: 0.8, h: 9.8, lean: -0.4, r: 4.7, petals: 6, c: '#ffffff', shade: '#ced6e0', hi: '#ffffff', center: '#f9ca24' },
-        { bx: -4.4, by: 2.6, h: 7.4, lean: -1.1, r: 3.9, petals: 5, c: '#74b9ff', shade: '#0984e3', hi: '#d0e8ff', center: '#ffeaa7' },
-        { bx: 5.0, by: 2.8, h: 7.2, lean: 1.2, r: 3.9, petals: 5, c: '#fab1a0', shade: '#e17055', hi: '#ffe3dc', center: '#fff3b0' }
+        { bx: -3.2, by: -2.2, h: 11.2, lean: -1.6, r: 4.5, petals: 5, c: isMeadow ? '#a29bfe' : flowerVar.primary, shade: isMeadow ? '#6c5ce7' : flowerVar.dark, hi: isMeadow ? '#e3e0ff' : flowerVar.accent, center: '#fff3b0' },
+        { bx: 4.6, by: -2.0, h: 10.8, lean: 1.8, r: 4.4, petals: 5, c: isMeadow ? '#ff7675' : flowerVar.secondary, shade: isMeadow ? '#d63031' : flowerVar.dark, hi: isMeadow ? '#ffc2c2' : flowerVar.accent, center: '#ffeaa7' },
+        { bx: -8.2, by: 0.4, h: 8.8, lean: -2.2, r: 4.1, petals: 5, c: isMeadow ? '#fd79a8' : flowerVar.dark, shade: isMeadow ? '#d63384' : flowerVar.dark, hi: isMeadow ? '#ffd0e3' : flowerVar.secondary, center: '#ffeaa7' },
+        { bx: 9.0, by: 0.6, h: 8.6, lean: 2.3, r: 4.0, petals: 5, c: isMeadow ? '#ffeaa7' : (flowerVar.glow || flowerVar.accent), shade: isMeadow ? '#f39c12' : flowerVar.primary, hi: '#fffbe6', center: '#e17055' },
+        { bx: 0.4, by: 0.8, h: 9.8, lean: -0.4, r: 4.7, petals: 6, c: isMeadow ? '#ffffff' : flowerVar.accent, shade: isMeadow ? '#ced6e0' : flowerVar.primary, hi: '#ffffff', center: '#f9ca24' },
+        { bx: -4.4, by: 2.6, h: 7.4, lean: -1.1, r: 3.9, petals: 5, c: isMeadow ? '#74b9ff' : flowerVar.secondary, shade: isMeadow ? '#0984e3' : flowerVar.dark, hi: isMeadow ? '#d0e8ff' : flowerVar.accent, center: '#ffeaa7' },
+        { bx: 5.0, by: 2.8, h: 7.2, lean: 1.2, r: 3.9, petals: 5, c: isMeadow ? '#fab1a0' : flowerVar.primary, shade: isMeadow ? '#e17055' : flowerVar.dark, hi: isMeadow ? '#ffe3dc' : flowerVar.secondary, center: '#fff3b0' }
       ];
 
       flowerData.forEach(f => {
@@ -1059,16 +1091,18 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     }
 
     case 'decorMushrooms': {
-      drawMushroomClusterShopArt(ctx, '#a29bfe', '#6c5ce7', 'rgba(162, 155, 254, 0.48)');
+      const mVar = resolveDecorColorVariant('mushrooms', colorId);
+      drawMushroomClusterShopArt(ctx, mVar.primary, mVar.dark, hexToRgba(mVar.primary, 0.48));
       break;
     }
 
     case 'decorHydrant': {
+      const hVar = resolveDecorColorVariant('hydrant', colorId);
       drawParkBackdrop(ctx, '#263a66', '#3d588a', true);
       drawGroundShadow(ctx, 32, 52, 16, 5.4);
       ctx.save();
       ctx.translate(32, 49);
-      drawHydrantShape(ctx, false, 1.18);
+      drawHydrantShape(ctx, false, 1.18, hVar);
       ctx.restore();
       break;
     }
@@ -1127,16 +1161,19 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.quadraticCurveTo(2.0, -7, 1.4, -14.5);
       ctx.stroke();
 
-      // Deep forest shaded underside foliage puffs
-      ctx.fillStyle = '#1b7a43';
+      const treeVar = resolveDecorColorVariant('tree', colorId);
+      const isOak = treeVar.id === 'oak';
+
+      // Deep shaded underside foliage puffs
+      ctx.fillStyle = isOak ? '#1b7a43' : treeVar.dark;
       ctx.beginPath();
       ctx.arc(-11.5, -25.5, 11.2, 0, Math.PI * 2);
       ctx.arc(11.8, -25.0, 10.8, 0, Math.PI * 2);
       ctx.arc(0, -23.5, 13.0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rich mid-emerald canopy body clusters
-      ctx.fillStyle = '#27ae60';
+      // Rich mid canopy body clusters
+      ctx.fillStyle = isOak ? '#27ae60' : treeVar.primary;
       ctx.beginPath();
       ctx.arc(-10.5, -30.5, 11.5, 0, Math.PI * 2);
       ctx.arc(10.5, -30.0, 11.2, 0, Math.PI * 2);
@@ -1144,15 +1181,15 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
 
       // Vibrant upper leaf puffs
-      ctx.fillStyle = '#2ecc71';
+      ctx.fillStyle = isOak ? '#2ecc71' : treeVar.accent;
       ctx.beginPath();
       ctx.arc(-7.5, -35.8, 9.6, 0, Math.PI * 2);
       ctx.arc(7.8, -35.0, 9.2, 0, Math.PI * 2);
       ctx.arc(0.5, -40.5, 10.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sunlit golden-lime crown highlights
-      ctx.fillStyle = '#7bed9f';
+      // Sunlit crown highlights
+      ctx.fillStyle = isOak ? '#7bed9f' : treeVar.secondary;
       ctx.beginPath();
       ctx.arc(-5.2, -39.5, 5.4, 0, Math.PI * 2);
       ctx.arc(3.8, -42.5, 5.0, 0, Math.PI * 2);
@@ -1160,7 +1197,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
 
       // Tiny decorative leaf stipples
-      ctx.fillStyle = 'rgba(220, 255, 210, 0.55)';
+      ctx.fillStyle = hexToRgba(treeVar.secondary, 0.7);
       [
         { x: -11, y: -33, r: 1.5 },
         { x: -2, y: -45, r: 1.7 },
@@ -1238,26 +1275,28 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.closePath();
       };
 
+      const pineVar = resolveDecorColorVariant('pineTree', colorId);
+      const isSpruce = pineVar.id === 'spruce';
       pineTiers.forEach((tier, idx) => {
         ctx.save();
         ctx.translate(0, 1.35);
         traceTier(tier.yBase, tier.yTip + 1.0, tier.halfW * 0.99, tier.droop, tier.lobes);
-        ctx.fillStyle = '#0e4731';
+        ctx.fillStyle = isSpruce ? '#0e4731' : pineVar.dark;
         ctx.fill();
         ctx.restore();
 
         const boughGrad = ctx.createLinearGradient(-tier.halfW, tier.yTip, tier.halfW, tier.yBase);
-        boughGrad.addColorStop(0, idx >= 2 ? '#2aa360' : '#228e52');
-        boughGrad.addColorStop(0.52, '#1a7546');
-        boughGrad.addColorStop(1, '#125336');
+        boughGrad.addColorStop(0, isSpruce ? (idx >= 2 ? '#2aa360' : '#228e52') : (idx >= 2 ? pineVar.secondary : pineVar.accent));
+        boughGrad.addColorStop(0.52, isSpruce ? '#1a7546' : pineVar.primary);
+        boughGrad.addColorStop(1, isSpruce ? '#125336' : pineVar.dark);
         traceTier(tier.yBase, tier.yTip, tier.halfW, tier.droop, tier.lobes);
         ctx.fillStyle = boughGrad;
         ctx.fill();
-        ctx.strokeStyle = 'rgba(10, 44, 28, 0.55)';
+        ctx.strokeStyle = hexToRgba(pineVar.dark, 0.65);
         ctx.lineWidth = 0.8;
         ctx.stroke();
 
-        ctx.fillStyle = idx >= 2 ? 'rgba(106, 224, 148, 0.36)' : 'rgba(72, 198, 122, 0.28)';
+        ctx.fillStyle = hexToRgba(pineVar.secondary, idx >= 2 ? 0.42 : 0.30);
         ctx.beginPath();
         ctx.moveTo(0, tier.yTip + 0.6);
         ctx.quadraticCurveTo(-tier.halfW * 0.42, (tier.yTip + tier.yBase) * 0.52, -tier.halfW * 0.78, tier.yBase - 0.6);
@@ -1349,20 +1388,22 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     }
 
     case 'decorLamp': {
+      const lampVar = resolveDecorColorVariant('lamp', colorId);
+      const lampGlow = lampVar.glow || '#ffd369';
       drawParkBackdrop(ctx, '#181a3d', '#2d285c', true);
 
-      // Exact in-game drawLampPost geometry (flared octagonal iron base, mid collar, crossbar, glass mullion, Victorian cap)
+      // Exact in-game drawLampPost geometry tinted by selected lamp finish
       ctx.save();
       ctx.translate(32, 53);
       ctx.scale(0.92, 0.92);
 
       const glowStrength = 0.92;
 
-      // Warm golden ground pool
+      // Warm ground pool
       const poolGrad = ctx.createRadialGradient(0, 2, 2, 0, 2, 34);
-      poolGrad.addColorStop(0, `rgba(255, 224, 130, ${0.42 * glowStrength})`);
-      poolGrad.addColorStop(0.55, `rgba(255, 198, 92, ${0.20 * glowStrength})`);
-      poolGrad.addColorStop(1, 'rgba(255, 198, 92, 0)');
+      poolGrad.addColorStop(0, hexToRgba(lampVar.accent, 0.42 * glowStrength));
+      poolGrad.addColorStop(0.55, hexToRgba(lampGlow, 0.20 * glowStrength));
+      poolGrad.addColorStop(1, hexToRgba(lampGlow, 0));
       ctx.fillStyle = poolGrad;
       ctx.beginPath();
       ctx.ellipse(0, 2, 34, 17, 0, 0, Math.PI * 2);
@@ -1374,16 +1415,16 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.ellipse(0, 3.5, 9.5, 4.6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Flared octagonal cast-iron pedestal base
-      ctx.fillStyle = '#2c343c';
-      ctx.strokeStyle = '#181d22';
+      // Flared octagonal pedestal base
+      ctx.fillStyle = lampVar.primary;
+      ctx.strokeStyle = lampVar.dark;
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.ellipse(0, 1.6, 7.2, 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#39434d';
+      ctx.fillStyle = lampVar.secondary;
       ctx.beginPath();
       ctx.moveTo(-4.4, 1.0);
       ctx.lineTo(-2.3, -9.0);
@@ -1392,19 +1433,19 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.closePath();
       ctx.fill();
 
-      // Slender iron post + highlight + decorative mid collar
-      ctx.fillStyle = '#2d353e';
+      // Slender post + highlight + decorative mid collar
+      ctx.fillStyle = lampVar.primary;
       ctx.fillRect(-1.8, -32.0, 3.6, 24.0);
-      ctx.fillStyle = '#4e5b68';
+      ctx.fillStyle = lampVar.secondary;
       ctx.fillRect(-0.8, -32.0, 1.0, 24.0);
 
-      ctx.fillStyle = '#3e4a56';
+      ctx.fillStyle = lampVar.secondary;
       ctx.beginPath();
       ctx.ellipse(0, -18.0, 3.2, 1.4, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Ornamental scroll crossbar beneath lantern
-      ctx.strokeStyle = '#2c343c';
+      ctx.strokeStyle = lampVar.primary;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(-6.2, -31.5);
@@ -1413,9 +1454,9 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       // Lantern ambient glow bloom
       const lanternHalo = ctx.createRadialGradient(0, -37.2, 2, 0, -37.2, 21);
-      lanternHalo.addColorStop(0, `rgba(255, 243, 176, ${0.72 * glowStrength})`);
-      lanternHalo.addColorStop(0.5, `rgba(255, 204, 102, ${0.30 * glowStrength})`);
-      lanternHalo.addColorStop(1, 'rgba(255, 204, 102, 0)');
+      lanternHalo.addColorStop(0, hexToRgba(lampVar.accent, 0.72 * glowStrength));
+      lanternHalo.addColorStop(0.5, hexToRgba(lampGlow, 0.30 * glowStrength));
+      lanternHalo.addColorStop(1, hexToRgba(lampGlow, 0));
       ctx.fillStyle = lanternHalo;
       ctx.beginPath();
       ctx.arc(0, -37.2, 21, 0, Math.PI * 2);
@@ -1424,10 +1465,10 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       // Lantern glass housing (trapezoid)
       const glassGrad = ctx.createRadialGradient(0, -37.5, 1, 0, -37.5, 7);
       glassGrad.addColorStop(0, '#fffef0');
-      glassGrad.addColorStop(0.55, '#ffe588');
-      glassGrad.addColorStop(1, '#f3b647');
+      glassGrad.addColorStop(0.55, lampVar.accent);
+      glassGrad.addColorStop(1, lampGlow);
       ctx.fillStyle = glassGrad;
-      ctx.strokeStyle = '#252c33';
+      ctx.strokeStyle = lampVar.dark;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(-3.6, -32.2);
@@ -1439,7 +1480,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.stroke();
 
       // Center vertical lantern mullion
-      ctx.strokeStyle = 'rgba(37, 44, 51, 0.72)';
+      ctx.strokeStyle = hexToRgba(lampVar.dark, 0.78);
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(0, -32.2);
@@ -1447,13 +1488,17 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.stroke();
 
       // Peaked Victorian lantern cap + finial spire
-      ctx.fillStyle = '#242b32';
+      ctx.fillStyle = lampVar.primary;
+      ctx.strokeStyle = lampVar.dark;
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.moveTo(-6.6, -41.4);
       ctx.lineTo(0, -46.8);
       ctx.lineTo(6.6, -41.4);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = lampVar.secondary;
       ctx.beginPath();
       ctx.arc(0, -47.6, 1.35, 0, Math.PI * 2);
       ctx.fill();
@@ -1463,9 +1508,15 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
     }
 
     case 'decorFountain': {
+      const fVar = resolveDecorColorVariant('fountain', colorId);
+      const isMarble = fVar.id === 'marble';
+      const waterHi = isMarble ? '#48dbfb' : (fVar.accent || '#74d0ff');
+      const waterMid = '#0984e3';
+      const waterDeep = '#0652dd';
+
       drawParkBackdrop(ctx, '#243c6b', '#3a6294', true);
 
-      // Exact in-game drawWaterFountain geometry (3-tier sculpted limestone & marble centerpiece with 8 cascading arcs)
+      // Exact in-game drawWaterFountain geometry tinted by selected fountain stone
       ctx.save();
       ctx.translate(32, 46);
       ctx.scale(1.06, 1.06);
@@ -1476,12 +1527,12 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.ellipse(0, 5.5, 24, 11.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sculpted limestone base plinth
+      // Sculpted base plinth
       const baseGrad = ctx.createLinearGradient(-21, 0, 21, 0);
-      baseGrad.addColorStop(0, '#99a5b2');
-      baseGrad.addColorStop(0.32, '#dce3ea');
-      baseGrad.addColorStop(0.7, '#bfc8d2');
-      baseGrad.addColorStop(1, '#7f8c99');
+      baseGrad.addColorStop(0, fVar.dark);
+      baseGrad.addColorStop(0.32, fVar.secondary);
+      baseGrad.addColorStop(0.7, fVar.primary);
+      baseGrad.addColorStop(1, fVar.dark);
       ctx.fillStyle = baseGrad;
       ctx.beginPath();
       ctx.ellipse(0, 3.2, 21, 10.2, 0, 0, Math.PI * 2);
@@ -1495,13 +1546,13 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.ellipse(0, -2.5, 19.5, 9.2, 0, Math.PI, 0, true);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#6c7a89';
+      ctx.strokeStyle = fVar.dark;
       ctx.lineWidth = 1.1;
       ctx.stroke();
 
-      // Beveled bright marble outer rim
-      ctx.fillStyle = '#eef3f7';
-      ctx.strokeStyle = '#9aa7b4';
+      // Beveled outer rim
+      ctx.fillStyle = fVar.secondary;
+      ctx.strokeStyle = fVar.dark;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.ellipse(0, -2.5, 19.5, 9.2, 0, 0, Math.PI * 2);
@@ -1509,16 +1560,16 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.stroke();
 
       // Recessed inner basin wall
-      ctx.fillStyle = '#7f8fa6';
+      ctx.fillStyle = fVar.dark;
       ctx.beginPath();
       ctx.ellipse(0, -2.2, 16.5, 7.6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Layered turquoise-to-cerulean water pool
+      // Layered water pool
       const waterGrad = ctx.createRadialGradient(-3, -3.5, 2, 0, -2, 16);
-      waterGrad.addColorStop(0, '#48dbfb');
-      waterGrad.addColorStop(0.55, '#0984e3');
-      waterGrad.addColorStop(1, '#0652dd');
+      waterGrad.addColorStop(0, waterHi);
+      waterGrad.addColorStop(0.55, waterMid);
+      waterGrad.addColorStop(1, waterDeep);
       ctx.fillStyle = waterGrad;
       ctx.beginPath();
       ctx.ellipse(0, -1.6, 15.6, 7.0, 0, 0, Math.PI * 2);
@@ -1528,7 +1579,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       [0.24, 0.72].forEach(cycle => {
         const radX = 4.2 + cycle * 10.6;
         const radY = radX * 0.45;
-        ctx.strokeStyle = `rgba(225, 248, 255, ${(1 - cycle) * 0.65})`;
+        ctx.strokeStyle = hexToRgba(waterHi, (1 - cycle) * 0.65);
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.ellipse(0, -1.6, radX, radY, 0, 0, Math.PI * 2);
@@ -1542,12 +1593,12 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.ellipse(-4.5, -2.5, 5.5, 2.1, -0.15, Math.PI * 1.05, Math.PI * 1.85);
       ctx.stroke();
 
-      // Fluted center marble column
+      // Fluted center column
       const colGrad = ctx.createLinearGradient(-4.5, 0, 4.5, 0);
-      colGrad.addColorStop(0, '#9aa7b4');
-      colGrad.addColorStop(0.35, '#f5f8fa');
-      colGrad.addColorStop(0.75, '#cfd8e0');
-      colGrad.addColorStop(1, '#83919e');
+      colGrad.addColorStop(0, fVar.dark);
+      colGrad.addColorStop(0.35, fVar.secondary);
+      colGrad.addColorStop(0.75, fVar.primary);
+      colGrad.addColorStop(1, fVar.dark);
       ctx.fillStyle = colGrad;
       ctx.beginPath();
       ctx.moveTo(-4.8, -1.5);
@@ -1556,18 +1607,18 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.lineTo(4.8, -1.5);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#7e8c99';
+      ctx.strokeStyle = fVar.dark;
       ctx.lineWidth = 0.8;
       ctx.stroke();
 
       // Decorative carved pedestal base ring
-      ctx.fillStyle = '#e6edf2';
+      ctx.fillStyle = fVar.secondary;
       ctx.beginPath();
       ctx.ellipse(0, -2.2, 6.2, 2.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Mid-tier sculpted saucer bowl underside
-      ctx.fillStyle = '#a5b2bf';
+      ctx.fillStyle = fVar.primary;
       ctx.beginPath();
       ctx.ellipse(0, -16.8, 10.8, 4.8, 0, 0, Math.PI);
       ctx.quadraticCurveTo(-5, -12.5, 0, -12.2);
@@ -1576,8 +1627,8 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
 
       // Mid-tier saucer rim
-      ctx.fillStyle = '#f1f5f8';
-      ctx.strokeStyle = '#8b99a7';
+      ctx.fillStyle = fVar.secondary;
+      ctx.strokeStyle = fVar.dark;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(0, -17.4, 11.4, 5.0, 0, 0, Math.PI * 2);
@@ -1586,8 +1637,8 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       // Mid-tier water pool
       const midWaterGrad = ctx.createRadialGradient(-2, -18, 1, 0, -17.4, 9.5);
-      midWaterGrad.addColorStop(0, '#74f0ff');
-      midWaterGrad.addColorStop(1, '#0984e3');
+      midWaterGrad.addColorStop(0, waterHi);
+      midWaterGrad.addColorStop(1, waterMid);
       ctx.fillStyle = midWaterGrad;
       ctx.beginPath();
       ctx.ellipse(0, -17.4, 9.2, 3.8, 0, 0, Math.PI * 2);
@@ -1604,8 +1655,8 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
 
       // Top small saucer & brass nozzle
-      ctx.fillStyle = '#eef3f7';
-      ctx.strokeStyle = '#8b99a7';
+      ctx.fillStyle = fVar.secondary;
+      ctx.strokeStyle = fVar.dark;
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.ellipse(0, -27.2, 5.2, 2.3, 0, 0, Math.PI * 2);
@@ -1617,7 +1668,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.arc(0, -29.6, 2.0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 4 Lower cascading parabolic water arcs (mid bowl -> main basin)
+      // 4 Lower cascading parabolic water arcs
       const lowerStreams = [
         { sx: -9.5, sy: -16.4, cx: -13.5, cy: -11.5, ex: -12.6, ey: -1.8, t: 0.35 },
         { sx: 9.5, sy: -16.4, cx: 13.5, cy: -11.5, ex: 12.6, ey: -1.8, t: 0.62 },
@@ -1625,7 +1676,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         { sx: 4.2, sy: -14.2, cx: 6.8, cy: -8.5, ex: 6.2, ey: 0.4, t: 0.28 }
       ];
       lowerStreams.forEach(st => {
-        ctx.strokeStyle = 'rgba(148, 226, 255, 0.82)';
+        ctx.strokeStyle = hexToRgba(waterHi, 0.85);
         ctx.lineWidth = 1.65;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1642,7 +1693,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.fill();
       });
 
-      // 4 Upper cascading parabolic water arcs (crown -> mid bowl)
+      // 4 Upper cascading parabolic water arcs
       const upperStreams = [
         { sx: -1.4, sy: -30.2, cx: -6.4, cy: -34.2, ex: -7.6, ey: -17.6 },
         { sx: 1.4, sy: -30.2, cx: 6.4, cy: -34.2, ex: 7.6, ey: -17.6 },
@@ -1650,7 +1701,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         { sx: 0.7, sy: -30.2, cx: 3.2, cy: -32.6, ex: 3.6, ey: -16.6 }
       ];
       upperStreams.forEach(st => {
-        ctx.strokeStyle = 'rgba(205, 244, 255, 0.88)';
+        ctx.strokeStyle = hexToRgba(waterHi, 0.92);
         ctx.lineWidth = 1.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1661,7 +1712,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       // Bubbling top water plume + mist sparkles
       const jetHeight = 3.8;
-      ctx.fillStyle = 'rgba(230, 250, 255, 0.92)';
+      ctx.fillStyle = hexToRgba(waterHi, 0.92);
       ctx.beginPath();
       ctx.ellipse(0, -32.2 - jetHeight * 0.5, 2.4, 2.2 + jetHeight * 0.35, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1681,11 +1732,185 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       break;
     }
 
+    case 'decorSteppingPath': {
+      const pVar = resolveDecorColorVariant('steppingPath', colorId);
+      drawParkBackdrop(ctx, '#2b5841', '#488862', true);
+      if (pVar.id === 'cedar') {
+        // Wooden cedar garden boardwalk planks matching in-park cedar variant
+        const planks = [
+          { x: 32, y: 49, w: 34, h: 7.2, rot: -0.05 },
+          { x: 32, y: 39.5, w: 32, h: 6.8, rot: 0.04 },
+          { x: 32, y: 30.5, w: 29, h: 6.2, rot: -0.03 },
+          { x: 32, y: 22.5, w: 25, h: 5.5, rot: 0.03 }
+        ];
+        planks.forEach((pl, idx) => {
+          ctx.save();
+          ctx.translate(pl.x, pl.y);
+          ctx.rotate(pl.rot);
+          ctx.fillStyle = 'rgba(16, 26, 20, 0.32)';
+          ctx.beginPath();
+          ctx.roundRect(-pl.w / 2 + 1, -pl.h / 2 + 2.2, pl.w, pl.h, 2.2);
+          ctx.fill();
+          ctx.fillStyle = pVar.dark;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(-pl.w / 2, -pl.h / 2 + 0.8, pl.w, pl.h, 2.2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = idx % 2 === 0 ? pVar.primary : pVar.secondary;
+          ctx.beginPath();
+          ctx.roundRect(-pl.w / 2 + 1, -pl.h / 2 - 0.3, pl.w - 2, pl.h - 1.4, 1.8);
+          ctx.fill();
+          // Brass nails
+          ctx.fillStyle = '#4a2910';
+          ctx.beginPath();
+          ctx.arc(-pl.w * 0.35, -0.4, 1.0, 0, Math.PI * 2);
+          ctx.arc(pl.w * 0.35, -0.4, 1.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      } else {
+        // Fitted cluster of smaller varied cobblestones & river pebbles matching in-park paths
+        const cobbles = [
+          // Back row (smaller perspective)
+          { x: 34, y: 20, rx: 5.2, ry: 3.0, rot: -0.12, tone: 1 },
+          { x: 44, y: 23, rx: 4.5, ry: 2.7, rot: 0.18, tone: 2 },
+          { x: 25, y: 24, rx: 4.4, ry: 2.6, rot: 0.14, tone: 0 },
+          // Mid-upper row
+          { x: 35, y: 28, rx: 6.2, ry: 3.5, rot: -0.08, tone: 0 },
+          { x: 46, y: 31, rx: 5.4, ry: 3.1, rot: 0.16, tone: 1 },
+          { x: 23, y: 32, rx: 5.6, ry: 3.2, rot: -0.18, tone: 2 },
+          // Mid-lower row
+          { x: 34, y: 37, rx: 6.6, ry: 3.7, rot: 0.1, tone: 1 },
+          { x: 45, y: 40, rx: 5.0, ry: 3.0, rot: -0.14, tone: 0 },
+          { x: 21, y: 41, rx: 6.0, ry: 3.4, rot: 0.12, tone: 0 },
+          // Front row + accent pebbles
+          { x: 32, y: 46.5, rx: 6.8, ry: 3.8, rot: -0.1, tone: 2 },
+          { x: 18, y: 49, rx: 4.8, ry: 2.8, rot: 0.15, tone: 1 },
+          { x: 43, y: 48.5, rx: 4.2, ry: 2.5, rot: -0.2, tone: 1 },
+          { x: 14, y: 36, rx: 3.0, ry: 1.9, rot: 0.1, tone: 2 },
+          { x: 51, y: 36, rx: 2.9, ry: 1.8, rot: -0.15, tone: 0 }
+        ];
+        // Soft organic earthen bed tucked underneath the rocks
+        ctx.fillStyle = 'rgba(28, 42, 24, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(32, 36, 20, 16, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        const traceCobble = (rx: number, ry: number, oy: number, seed: number): void => {
+          const steps = 8;
+          ctx.beginPath();
+          for (let i = 0; i < steps; i++) {
+            const a = (i / steps) * Math.PI * 2 + 0.15;
+            const w = 0.96 + 0.08 * Math.cos(4 * a + seed) + 0.06 * Math.sin(3 * a + seed * 1.7);
+            const px = Math.cos(a) * rx * w;
+            const py = oy + Math.sin(a) * ry * w;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+
+        cobbles.forEach((st, idx) => {
+          ctx.save();
+          ctx.translate(st.x, st.y);
+          ctx.rotate(st.rot);
+          // Ground shadow
+          ctx.fillStyle = 'rgba(14, 24, 16, 0.34)';
+          traceCobble(st.rx * 1.06, st.ry * 1.06, 1.8, idx * 1.3);
+          ctx.fill();
+          // 3D beveled stone edge
+          ctx.fillStyle = pVar.dark;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.25;
+          traceCobble(st.rx, st.ry, 0.9, idx * 1.3);
+          ctx.fill();
+          ctx.stroke();
+          // Varied mottled stone top
+          ctx.fillStyle = st.tone === 1 ? pVar.secondary : st.tone === 2 ? pVar.accent : pVar.primary;
+          traceCobble(st.rx * 0.86, st.ry * 0.82, -0.35, idx * 1.3);
+          ctx.fill();
+          // Crisp upper-left sunlit bevel glint
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.lineWidth = 0.95;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, -0.35, Math.min(st.rx, st.ry) * 0.72, Math.PI * 1.05, Math.PI * 1.65);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // Tiny mossy grass tufts peeking along the edges
+        ctx.strokeStyle = '#6fe079';
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = 'round';
+        [
+          { x: 15, y: 44 },
+          { x: 49, y: 27 },
+          { x: 26, y: 49 }
+        ].forEach(t => {
+          ctx.beginPath();
+          ctx.moveTo(t.x, t.y);
+          ctx.lineTo(t.x - 1.6, t.y - 2.6);
+          ctx.moveTo(t.x, t.y);
+          ctx.lineTo(t.x + 1.4, t.y - 2.8);
+          ctx.stroke();
+        });
+      }
+      break;
+    }
+
+    case 'decorFence': {
+      const fnVar = resolveDecorColorVariant('fence', colorId);
+      const isIron = fnVar.id === 'iron';
+      drawParkBackdrop(ctx, '#28527a', '#4a7fa8', true);
+      drawGroundShadow(ctx, 32, 52, 24, 5.2);
+      // Horizontal rails
+      [34, 44].forEach(ry => {
+        ctx.fillStyle = isIron ? fnVar.dark : fnVar.accent;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(8, ry, 48, isIron ? 3.4 : 4.4, 1.8);
+        ctx.fill();
+        ctx.stroke();
+      });
+      // Vertical pointed pickets / iron balusters
+      [13, 22, 32, 42, 51].forEach((px, idx) => {
+        const isPost = idx === 0 || idx === 4;
+        const topY = isPost ? 19 : 23;
+        const w = isIron ? (isPost ? 5.2 : 3.2) : (isPost ? 6.6 : 5.4);
+        ctx.fillStyle = isPost ? fnVar.secondary : fnVar.primary;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px - w / 2, 51);
+        ctx.lineTo(px - w / 2, topY + 4);
+        ctx.lineTo(px, topY);
+        ctx.lineTo(px + w / 2, topY + 4);
+        ctx.lineTo(px + w / 2, 51);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (isIron) {
+          ctx.fillStyle = fnVar.accent;
+          ctx.beginPath();
+          ctx.arc(px, topY + 1.5, isPost ? 2.4 : 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      break;
+    }
+
     case 'decorSlide': {
+      const sVar = resolveDecorColorVariant('slide', colorId);
+      const frameMain = sVar.accent;
+      const frameDark = sVar.glow || sVar.dark;
       drawParkBackdrop(ctx, '#243c6b', '#3d6394', true);
       drawGroundShadow(ctx, 32, 53, 22, 5.6);
 
-      // Royal-blue tubular ladder & support frame matching drawDogSlide (#2980b9 / #3498db)
+      // Tubular ladder & support frame matching selected slide palette
       const drawPipe = (x1: number, y1: number, x2: number, y2: number, w: number, col: string) => {
         ctx.strokeStyle = INK;
         ctx.lineWidth = w + 2.2;
@@ -1703,21 +1928,21 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       };
 
       // Rear ladder rails & rungs
-      drawPipe(11, 49, 21, 21, 2.6, '#2980b9');
-      drawPipe(17, 51, 27, 23, 2.6, '#3498db');
+      drawPipe(11, 49, 21, 21, 2.6, frameDark);
+      drawPipe(17, 51, 27, 23, 2.6, frameMain);
       for (let i = 1; i <= 4; i++) {
         const t = i / 5;
-        drawPipe(11 + 10 * t, 49 - 28 * t, 17 + 10 * t, 51 - 28 * t, 2.0, '#5dade2');
+        drawPipe(11 + 10 * t, 49 - 28 * t, 17 + 10 * t, 51 - 28 * t, 2.0, frameMain);
       }
 
       // Vertical tower support posts
-      drawPipe(23, 49, 23, 21, 2.8, '#2471a3');
-      drawPipe(29, 51, 29, 23, 2.8, '#3498db');
+      drawPipe(23, 49, 23, 21, 2.8, frameDark);
+      drawPipe(29, 51, 29, 23, 2.8, frameMain);
 
-      // Top blue landing deck & safety handrails
-      drawPipe(22, 21, 22, 13, 2.4, '#2471a3');
-      drawPipe(22, 13, 28, 15, 2.4, '#2471a3');
-      ctx.fillStyle = '#2980b9';
+      // Top landing deck & safety handrails
+      drawPipe(22, 21, 22, 13, 2.4, frameDark);
+      drawPipe(22, 13, 28, 15, 2.4, frameDark);
+      ctx.fillStyle = frameMain;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1729,11 +1954,11 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Sweeping glossy sunny-yellow slide chute (#ffe169 / #f6c90e)
+      // Sweeping glossy slide chute
       const chuteGrad = ctx.createLinearGradient(26, 22, 54, 49);
-      chuteGrad.addColorStop(0, '#ffe169');
-      chuteGrad.addColorStop(0.55, '#f6c90e');
-      chuteGrad.addColorStop(1, '#e0a400');
+      chuteGrad.addColorStop(0, sVar.secondary);
+      chuteGrad.addColorStop(0.55, sVar.primary);
+      chuteGrad.addColorStop(1, sVar.dark);
       ctx.fillStyle = chuteGrad;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.0;
@@ -1747,7 +1972,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.stroke();
 
       // Chute specular shine
-      ctx.strokeStyle = 'rgba(255, 253, 224, 0.8)';
+      ctx.strokeStyle = 'rgba(255, 253, 224, 0.78)';
       ctx.lineWidth = 2.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1755,22 +1980,24 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.quadraticCurveTo(36, 43, 50, 47);
       ctx.stroke();
 
-      // Front blue handrail
-      drawPipe(29, 23, 29, 15, 2.6, '#3498db');
-      drawPipe(29, 15, 34, 17, 2.6, '#5dade2');
-      drawSparkle(ctx, 50, 16, 4.4, '#ffeaa7');
+      // Front handrail
+      drawPipe(29, 23, 29, 15, 2.6, frameMain);
+      drawPipe(29, 15, 34, 17, 2.6, frameMain);
+      drawSparkle(ctx, 50, 16, 4.4, sVar.secondary);
       break;
     }
 
     case 'decorCampfire': {
+      const cfVar = resolveDecorColorVariant('campfire', colorId);
+      const cfGlow = cfVar.glow || cfVar.primary;
       drawParkBackdrop(ctx, '#1b1636', '#332457', true);
       drawGroundShadow(ctx, 32, 51, 21, 7);
 
-      // Warm campfire glow halo
+      // Campfire glow halo
       const halo = ctx.createRadialGradient(32, 37, 3, 32, 37, 26);
-      halo.addColorStop(0, 'rgba(255, 212, 102, 0.72)');
-      halo.addColorStop(0.55, 'rgba(255, 118, 56, 0.30)');
-      halo.addColorStop(1, 'rgba(255, 92, 40, 0)');
+      halo.addColorStop(0, hexToRgba(cfVar.secondary, 0.72));
+      halo.addColorStop(0.55, hexToRgba(cfGlow, 0.32));
+      halo.addColorStop(1, hexToRgba(cfGlow, 0));
       ctx.fillStyle = halo;
       ctx.beginPath();
       ctx.arc(32, 37, 26, 0, Math.PI * 2);
@@ -1814,11 +2041,11 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       });
       ctx.restore();
 
-      // Layered crackling flames
+      // Layered crackling flames tinted by selected campfire palette
       const outerFlame = ctx.createLinearGradient(32, 16, 32, 46);
-      outerFlame.addColorStop(0, '#ff6b35');
-      outerFlame.addColorStop(0.55, '#ff9f1c');
-      outerFlame.addColorStop(1, '#e63946');
+      outerFlame.addColorStop(0, cfVar.primary);
+      outerFlame.addColorStop(0.55, cfGlow);
+      outerFlame.addColorStop(1, cfVar.dark);
       ctx.fillStyle = outerFlame;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;
@@ -1833,8 +2060,8 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Inner bright yellow flame core
-      ctx.fillStyle = '#ffe66d';
+      // Inner bright flame core
+      ctx.fillStyle = cfVar.secondary;
       ctx.beginPath();
       ctx.moveTo(26, 43);
       ctx.bezierCurveTo(24, 36, 29, 29, 32, 23);
@@ -1843,7 +2070,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = '#fffce0';
+      ctx.fillStyle = cfVar.accent;
       ctx.beginPath();
       ctx.ellipse(32, 39, 3.6, 5.2, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1867,13 +2094,14 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       });
 
       // Floating glowing embers
-      drawSparkle(ctx, 24, 15, 2.8, '#ffeaa7');
-      drawSparkle(ctx, 41, 13, 3.2, '#ffb347');
-      drawSparkle(ctx, 35, 9, 2.3, '#fff6cc');
+      drawSparkle(ctx, 24, 15, 2.8, cfVar.secondary);
+      drawSparkle(ctx, 41, 13, 3.2, cfGlow);
+      drawSparkle(ctx, 35, 9, 2.3, cfVar.accent);
       break;
     }
 
     case 'decorWindmill': {
+      const wVar = resolveDecorColorVariant('windmill', colorId);
       drawParkBackdrop(ctx, '#1e4268', '#4888b2', true);
       drawGroundShadow(ctx, 32, 54, 16, 5.2);
 
@@ -1888,9 +2116,9 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       // Tapered cream-and-timber tower body
       const towerGrad = ctx.createLinearGradient(21, 0, 43, 0);
-      towerGrad.addColorStop(0, '#d8ccb8');
-      towerGrad.addColorStop(0.42, '#fff9ee');
-      towerGrad.addColorStop(1, '#c3b39a');
+      towerGrad.addColorStop(0, wVar.secondary);
+      towerGrad.addColorStop(0.42, '#fffdf8');
+      towerGrad.addColorStop(1, wVar.secondary);
       ctx.fillStyle = towerGrad;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
@@ -1903,8 +2131,12 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
+      // Painted band / accent door
+      ctx.fillStyle = wVar.primary;
+      ctx.fillRect(24.7, 26.5, 14.6, 3.0);
+
       // Arched wooden doorway
-      ctx.fillStyle = '#7c4a24';
+      ctx.fillStyle = wVar.accent;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
@@ -1916,10 +2148,10 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Conical terracotta shingle roof cap
+      // Conical shingle roof cap
       const roofGrad = ctx.createLinearGradient(23, 12, 41, 24);
-      roofGrad.addColorStop(0, '#e17055');
-      roofGrad.addColorStop(1, '#a93c28');
+      roofGrad.addColorStop(0, wVar.primary);
+      roofGrad.addColorStop(1, wVar.dark);
       ctx.fillStyle = roofGrad;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
@@ -1938,7 +2170,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.save();
         ctx.rotate((i * Math.PI) / 2);
         // Sail cloth panel
-        ctx.fillStyle = '#fff5db';
+        ctx.fillStyle = wVar.secondary;
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.25;
         ctx.beginPath();
@@ -1946,7 +2178,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         ctx.fill();
         ctx.stroke();
         // Timber spar & lattice bars
-        ctx.strokeStyle = '#6c3f1d';
+        ctx.strokeStyle = wVar.dark;
         ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(0, 0);
@@ -2131,16 +2363,27 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.arc(32, 39, 24, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Sandstone curb, raised honey-cedar octagonal deck & carved front entry steps
+      const gzVar = resolveDecorColorVariant('gazebo', colorId);
+      const isCedarGz = gzVar.id === 'cedar';
+      const gzWoodSide = isCedarGz ? '#8c5222' : gzVar.primary;
+      const gzWoodTop = isCedarGz ? '#cf8f4e' : gzVar.secondary;
+      const gzWoodStroke = isCedarGz ? '#4a270e' : gzVar.dark;
+      const gzRoofTop = isCedarGz ? '#c6652f' : gzVar.accent;
+      const gzRoofMid = isCedarGz ? '#9d471d' : gzVar.accent;
+      const gzRoofBot = isCedarGz ? '#753111' : gzVar.dark;
+      const gzTrim = isCedarGz ? '#ecc082' : gzVar.secondary;
+      const gzGlow = gzVar.glow || '#ffeaa7';
+
+      // 2. Sandstone curb, raised octagonal deck & carved front entry steps
       drawOctPrism(0.80, 0.78, 0, 4.4, '#9a9083', '#b8ae9e', '#4c443c', 0.85);
       const zDeck = 9.6;
-      drawOctPrism(0.75, 0.75, 4.4, zDeck, '#8c5222', '#cf8f4e', '#4a270e', 0.85);
+      drawOctPrism(0.75, 0.75, 4.4, zDeck, gzWoodSide, gzWoodTop, gzWoodStroke, 0.85);
 
-      // Two-tier carved cedar entry steps on the front (+v) archway side
-      drawIsoBox(-0.30, 0.30, 0.72, 0.90, 0, 3.4, '#8b5324', '#cf9050', '#4a270e', 0.75);
-      drawIsoBox(-0.27, 0.27, 0.66, 0.81, 3.4, 6.8, '#9a5d29', '#dda15e', '#4a270e', 0.75);
+      // Two-tier carved entry steps on the front (+v) archway side
+      drawIsoBox(-0.30, 0.30, 0.72, 0.90, 0, 3.4, gzWoodSide, gzWoodTop, gzWoodStroke, 0.75);
+      drawIsoBox(-0.27, 0.27, 0.66, 0.81, 3.4, 6.8, gzWoodSide, gzWoodTop, gzWoodStroke, 0.75);
 
-      // 3. Depth-sorted turned cedar columns & carved balustrade railings
+      // 3. Depth-sorted turned columns & carved balustrade railings
       const postRing = octVerts(0.67);
       const zEave = 43.0;
       const zRailTop = 21.8;
@@ -2148,9 +2391,9 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       const drawPost = (u: number, v: number) => {
         const hw = 0.062;
-        drawIsoBox(u - hw * 1.3, u + hw * 1.3, v - hw * 1.3, v + hw * 1.3, zDeck, zDeck + 3.2, '#7f481d', '#b87639', '#45240d', 0.6);
-        drawIsoBox(u - hw, u + hw, v - hw, v + hw, zDeck + 3.2, zEave - 2.4, '#b26e32', '#d89b5a', '#4b280e', 0.65);
-        drawIsoBox(u - hw * 1.4, u + hw * 1.4, v - hw * 1.4, v + hw * 1.4, zEave - 2.4, zEave + 0.4, '#d99c5a', '#efc084', '#4b280e', 0.6);
+        drawIsoBox(u - hw * 1.3, u + hw * 1.3, v - hw * 1.3, v + hw * 1.3, zDeck, zDeck + 3.2, gzWoodSide, gzWoodTop, gzWoodStroke, 0.6);
+        drawIsoBox(u - hw, u + hw, v - hw, v + hw, zDeck + 3.2, zEave - 2.4, gzWoodSide, gzWoodTop, gzWoodStroke, 0.65);
+        drawIsoBox(u - hw * 1.4, u + hw * 1.4, v - hw * 1.4, v + hw * 1.4, zEave - 2.4, zEave + 0.4, gzWoodTop, gzTrim, gzWoodStroke, 0.6);
       };
 
       const drawBay = (i: number) => {
@@ -2158,48 +2401,45 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         const a = postRing[i];
         const b = postRing[j];
         if (i !== 1) {
-          // Bottom sill rail
           const b0 = pt(a.u, a.v, zRailBot);
           const b1 = pt(b.u, b.v, zRailBot);
           ctx.lineCap = 'round';
-          ctx.strokeStyle = '#4b280e';
+          ctx.strokeStyle = gzWoodStroke;
           ctx.lineWidth = 1.9;
           ctx.beginPath();
           ctx.moveTo(b0.x, b0.y);
           ctx.lineTo(b1.x, b1.y);
           ctx.stroke();
-          ctx.strokeStyle = '#9c5c26';
+          ctx.strokeStyle = gzWoodSide;
           ctx.lineWidth = 1.0;
           ctx.stroke();
 
-          // Carved wooden spindles
           for (let s = 1; s <= 4; s++) {
             const f = s / 5;
             const su = a.u + (b.u - a.u) * f;
             const sv = a.v + (b.v - a.v) * f;
             const sp0 = pt(su, sv, zRailBot);
             const sp1 = pt(su, sv, zRailTop);
-            ctx.strokeStyle = '#5a3113';
+            ctx.strokeStyle = gzWoodStroke;
             ctx.lineWidth = 1.25;
             ctx.beginPath();
             ctx.moveTo(sp0.x, sp0.y);
             ctx.lineTo(sp1.x, sp1.y);
             ctx.stroke();
-            ctx.strokeStyle = '#d89a56';
+            ctx.strokeStyle = gzWoodTop;
             ctx.lineWidth = 0.65;
             ctx.stroke();
           }
 
-          // Top honey-oak handrail
           const t0 = pt(a.u, a.v, zRailTop);
           const t1 = pt(b.u, b.v, zRailTop);
-          ctx.strokeStyle = '#4b280e';
+          ctx.strokeStyle = gzWoodStroke;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.moveTo(t0.x, t0.y);
           ctx.lineTo(t1.x, t1.y);
           ctx.stroke();
-          ctx.strokeStyle = '#e5ad6b';
+          ctx.strokeStyle = gzTrim;
           ctx.lineWidth = 1.2;
           ctx.stroke();
         }
@@ -2217,23 +2457,23 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       }
       backItems.sort((a, b) => a.d - b.d).forEach(m => m.draw());
 
-      // 4. Cozy interior bench, turned pedestal table & glowing centerpiece brass lantern
-      drawIsoBox(-0.31, 0.31, -0.51, -0.34, zDeck, zDeck + 5.8, '#8d5122', '#c98847', '#4c290f', 0.65);
+      // 4. Cozy interior bench, turned pedestal table & glowing centerpiece lantern
+      drawIsoBox(-0.31, 0.31, -0.51, -0.34, zDeck, zDeck + 5.8, gzWoodSide, gzWoodTop, gzWoodStroke, 0.65);
       const tBot = pt(0, 0, zDeck);
       const tTop = pt(0, 0, zDeck + 8.8);
-      ctx.strokeStyle = '#4c290f';
+      ctx.strokeStyle = gzWoodStroke;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(tBot.x, tBot.y);
       ctx.lineTo(tTop.x, tTop.y);
       ctx.stroke();
-      fillPoly(octVerts(0.24).map(p => pt(p.u, p.v, zDeck + 8.8)), '#d59350', '#4d2a10', 0.7);
+      fillPoly(octVerts(0.24).map(p => pt(p.u, p.v, zDeck + 8.8)), gzWoodTop, gzWoodStroke, 0.7);
 
       const lantern = pt(0, 0, zDeck + 12.2);
       const lGlow = ctx.createRadialGradient(lantern.x, lantern.y, 0.8, lantern.x, lantern.y, 8.5);
-      lGlow.addColorStop(0, 'rgba(255, 242, 170, 0.88)');
-      lGlow.addColorStop(0.6, 'rgba(255, 200, 96, 0.32)');
-      lGlow.addColorStop(1, 'rgba(255, 200, 96, 0)');
+      lGlow.addColorStop(0, hexToRgba(gzGlow, 0.88));
+      lGlow.addColorStop(0.6, hexToRgba(gzGlow, 0.32));
+      lGlow.addColorStop(1, hexToRgba(gzGlow, 0));
       ctx.fillStyle = lGlow;
       ctx.beginPath();
       ctx.arc(lantern.x, lantern.y, 8.5, 0, Math.PI * 2);
@@ -2246,13 +2486,13 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       frontItems.sort((a, b) => a.d - b.d).forEach(m => m.draw());
 
-      // 5. Lower sweeping faceted redwood/cedar shingle pagoda roof
+      // 5. Lower sweeping faceted shingle pagoda roof
       const zLowerEave = zEave - 0.5;
       const zLowerTop = 62.5;
       const lowerOuter = octVerts(0.89);
       const lowerInner = octVerts(0.36);
 
-      fillPoly(octVerts(0.88).map(p => pt(p.u, p.v, zLowerEave - 1.2)), '#5e3214', '#3f1f0a', 0.8);
+      fillPoly(octVerts(0.88).map(p => pt(p.u, p.v, zLowerEave - 1.2)), gzWoodStroke, gzWoodStroke, 0.8);
 
       const lowerFaces = Array.from({ length: 8 }, (_, i) => {
         const j = (i + 1) % 8;
@@ -2267,13 +2507,12 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         const p2 = pt(lowerInner[f.j].u, lowerInner[f.j].v, zLowerTop);
         const p3 = pt(lowerInner[f.i].u, lowerInner[f.i].v, zLowerTop);
         const fg = ctx.createLinearGradient((p3.x + p2.x) * 0.5, (p3.y + p2.y) * 0.5, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
-        fg.addColorStop(0, '#c6652f');
-        fg.addColorStop(0.55, '#9d471d');
-        fg.addColorStop(1, '#753111');
-        drawShadedFace([p0, p1, p2, p3], fg, f.midU, f.midV, '#4a1f0b', 0.85, 0.28);
+        fg.addColorStop(0, gzRoofTop);
+        fg.addColorStop(0.55, gzRoofMid);
+        fg.addColorStop(1, gzRoofBot);
+        drawShadedFace([p0, p1, p2, p3], fg, f.midU, f.midV, gzWoodStroke, 0.85, 0.28);
 
-        // Honey-oak eave trim lip
-        ctx.strokeStyle = '#ecc082';
+        ctx.strokeStyle = gzTrim;
         ctx.lineWidth = 1.05;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -2302,7 +2541,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
           const bv = a.v + (b.v - a.v) * bf;
           const sag = Math.sin(bf * Math.PI) * 4.4;
           const bp = pt(bu, bv, zLowerEave - 1.1 - sag);
-          ctx.fillStyle = 'rgba(255, 208, 88, 0.45)';
+          ctx.fillStyle = hexToRgba(gzGlow, 0.45);
           ctx.beginPath();
           ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2);
           ctx.fill();
@@ -2335,16 +2574,16 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
             pt(cupolaVerts[f.j].u, cupolaVerts[f.j].v, zCupolaTop),
             pt(cupolaVerts[f.i].u, cupolaVerts[f.i].v, zCupolaTop)
           ],
-          '#ffe79e',
+          gzGlow,
           f.midU,
           f.midV,
-          '#572d11',
+          gzWoodStroke,
           0.8,
           0.16
         );
       }
 
-      // 7. Upper peaked octagonal cedar cupola pagoda cap
+      // 7. Upper peaked octagonal cupola pagoda cap
       const upperEave = octVerts(0.43);
       const apex = pt(0, 0, 84.5);
       const upperFaces = Array.from({ length: 8 }, (_, i) => {
@@ -2358,11 +2597,11 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
         const p0 = pt(upperEave[f.i].u, upperEave[f.i].v, zCupolaTop - 0.8);
         const p1 = pt(upperEave[f.j].u, upperEave[f.j].v, zCupolaTop - 0.8);
         const cg = ctx.createLinearGradient(apex.x, apex.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
-        cg.addColorStop(0, '#d8763b');
-        cg.addColorStop(1, '#7c3415');
-        drawShadedFace([p0, p1, apex], cg, f.midU, f.midV, '#4a1f0b', 0.8, 0.26);
+        cg.addColorStop(0, gzRoofTop);
+        cg.addColorStop(1, gzRoofBot);
+        drawShadedFace([p0, p1, apex], cg, f.midU, f.midV, gzWoodStroke, 0.8, 0.26);
 
-        ctx.strokeStyle = '#f0c487';
+        ctx.strokeStyle = gzTrim;
         ctx.lineWidth = 0.85;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -2394,17 +2633,18 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.arc(finialTip.x, finialTip.y, 1.0, 0, Math.PI * 2);
       ctx.fill();
 
-      drawSparkle(ctx, 51, 12, 3.6, '#ffeaa7');
+      drawSparkle(ctx, 51, 12, 3.6, gzGlow);
       break;
     }
 
     case 'decorGoldenHydrant': {
+      const ghVar = resolveDecorColorVariant('goldenHydrant', colorId);
       drawParkBackdrop(ctx, '#29224d', '#4c3875', true);
 
-      // Prestige golden aura
+      // Prestige aura tinted by finish
       const aura = ctx.createRadialGradient(32, 30, 4, 32, 30, 26);
-      aura.addColorStop(0, 'rgba(255, 234, 167, 0.55)');
-      aura.addColorStop(1, 'rgba(255, 234, 167, 0)');
+      aura.addColorStop(0, hexToRgba(ghVar.secondary, 0.55));
+      aura.addColorStop(1, hexToRgba(ghVar.secondary, 0));
       ctx.fillStyle = aura;
       ctx.beginPath();
       ctx.arc(32, 30, 26, 0, Math.PI * 2);
@@ -2412,7 +2652,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
 
       drawGroundShadow(ctx, 32, 54, 19, 5.4);
 
-      // Dual-stepped ivory marble monument plinth with gold trim
+      // Dual-stepped ivory marble monument plinth with finish trim
       ctx.fillStyle = '#aebbc7';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
@@ -2427,46 +2667,50 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = '#e2b128';
+      ctx.strokeStyle = ghVar.primary;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.ellipse(32, 48.8, 13.2, 4.2, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 24k Gold Hydrant on plinth
+      // Hydrant on plinth
       ctx.save();
       ctx.translate(32, 46.5);
-      drawHydrantShape(ctx, true, 1.04);
+      drawHydrantShape(ctx, true, 1.04, ghVar);
       ctx.restore();
 
-      drawSparkle(ctx, 16, 18, 5.0, '#fff9d6');
-      drawSparkle(ctx, 49, 22, 4.5, '#ffeaa7');
+      drawSparkle(ctx, 16, 18, 5.0, ghVar.accent);
+      drawSparkle(ctx, 49, 22, 4.5, ghVar.secondary);
       drawSparkle(ctx, 36, 9, 3.8, '#ffffff');
       break;
     }
 
     case 'decorDoghouseManor': {
+      const mKey: ManorColorId =
+        colorId && colorId in MANOR_COLOR_PALETTES ? (colorId as ManorColorId) : 'classic';
+      const mp = MANOR_COLOR_PALETTES[mKey];
+
       drawParkBackdrop(ctx, '#241e4a', '#463170', true);
       const aura = ctx.createRadialGradient(32, 28, 5, 32, 28, 28);
-      aura.addColorStop(0, 'rgba(255, 224, 140, 0.38)');
-      aura.addColorStop(1, 'rgba(255, 224, 140, 0)');
+      aura.addColorStop(0, hexToRgba(mp.sparkleColor, 0.38));
+      aura.addColorStop(1, hexToRgba(mp.sparkleColor, 0));
       ctx.fillStyle = aura;
       ctx.fillRect(0, 0, 64, 64);
 
       drawGroundShadow(ctx, 32, 53, 24, 5.8);
 
-      // Side wings (storybook cream walls & burgundy wing roofs)
-      ctx.fillStyle = '#f3e5c8';
+      // Side wings
+      ctx.fillStyle = mp.wingFront[1];
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.8;
       ctx.fillRect(10, 31, 44, 21);
       ctx.strokeRect(10, 31, 44, 21);
 
       // Side wing roofs
-      const roofGrad = ctx.createLinearGradient(0, 10, 0, 34);
-      roofGrad.addColorStop(0, '#c0392b');
-      roofGrad.addColorStop(1, '#7f1d1d');
-      ctx.fillStyle = roofGrad;
+      const wingRoofGrad = ctx.createLinearGradient(0, 22, 0, 34);
+      wingRoofGrad.addColorStop(0, mp.wideRoof[0]);
+      wingRoofGrad.addColorStop(1, mp.wideRoof[2]);
+      ctx.fillStyle = wingRoofGrad;
       ctx.beginPath();
       ctx.moveTo(6, 33);
       ctx.lineTo(15, 23);
@@ -2477,11 +2721,14 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.stroke();
 
       // Central grand manor tower & pitched gable roof
-      ctx.fillStyle = '#fff5e0';
+      ctx.fillStyle = mp.pavFront[0];
       ctx.fillRect(20, 24, 24, 28);
       ctx.strokeRect(20, 24, 24, 28);
 
-      ctx.fillStyle = roofGrad;
+      const mainRoofGrad = ctx.createLinearGradient(0, 10, 0, 28);
+      mainRoofGrad.addColorStop(0, mp.mainRoof[0]);
+      mainRoofGrad.addColorStop(1, mp.mainRoof[2]);
+      ctx.fillStyle = mainRoofGrad;
       ctx.beginPath();
       ctx.moveTo(16, 26);
       ctx.lineTo(32, 10);
@@ -2490,15 +2737,15 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Gold gable trim & finial
-      ctx.strokeStyle = '#ffd32a';
+      // Gable trim & finial
+      ctx.strokeStyle = mp.trimFill;
       ctx.lineWidth = 1.9;
       ctx.beginPath();
       ctx.moveTo(18, 25.5);
       ctx.lineTo(32, 12);
       ctx.lineTo(46, 25.5);
       ctx.stroke();
-      ctx.fillStyle = '#ffeaa7';
+      ctx.fillStyle = mp.sparkleColor;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
@@ -2523,7 +2770,7 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fill();
       ctx.stroke();
 
-      // Wing windows & golden crest medallion above door
+      // Wing windows & crest medallion above door
       ctx.fillStyle = '#ffeaa7';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.4;
@@ -2532,14 +2779,14 @@ function drawShopArt(ctx: CanvasRenderingContext2D, id: ShopArtId): void {
       ctx.fillRect(46, 37, 5, 6);
       ctx.strokeRect(46, 37, 5, 6);
 
-      ctx.fillStyle = '#ffd32a';
+      ctx.fillStyle = mp.sparkleColor;
       ctx.beginPath();
       ctx.arc(32, 22, 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      drawSparkle(ctx, 12, 15, 4.4, '#ffeaa7');
-      drawSparkle(ctx, 52, 16, 4.2, '#ffeaa7');
+      drawSparkle(ctx, 12, 15, 4.4, mp.sparkleColor);
+      drawSparkle(ctx, 52, 16, 4.2, mp.sparkleColor);
       break;
     }
 
@@ -3281,8 +3528,8 @@ function drawMushroomClusterShopArt(
   drawSparkle(ctx, 49, 14, 3.2, '#ffeaa7', 0.9);
 }
 
-export function getShopArtDataUrl(id: ShopArtId): string {
-  const key = `shop:${id}`;
+export function getShopArtDataUrl(id: ShopArtId, colorId?: string): string {
+  const key = colorId ? `shop:${id}:${colorId}` : `shop:${id}`;
   const cached = SHOP_ART_CACHE.get(key);
   if (cached) return cached;
 
@@ -3293,7 +3540,7 @@ export function getShopArtDataUrl(id: ShopArtId): string {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.scale(size / 64, size / 64);
-    drawShopArt(ctx, id);
+    drawShopArt(ctx, id, colorId);
   }
   const url = canvas.toDataURL('image/png');
   SHOP_ART_CACHE.set(key, url);

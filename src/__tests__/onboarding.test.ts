@@ -18,6 +18,7 @@ import {
   setOnboardingPaused,
   skipOnboardingLesson
 } from '../onboarding';
+import { computeClippedSpotlightRect } from '../ui/onboardingUI';
 import { safeParseSaveJson, sanitizeCoreSaveFields } from '../saveSanitizer';
 
 function makeBaseMilestoneCtx(overrides: Partial<OnboardingMilestoneContext> = {}): OnboardingMilestoneContext {
@@ -50,9 +51,9 @@ describe('Interactive Onboarding System', () => {
     expect(initial.lessons).toEqual({});
     expect(initial.stepProgress).toEqual({});
 
-    expect(CORE_LESSON_IDS).toHaveLength(9);
+    expect(CORE_LESSON_IDS).toHaveLength(10);
     expect(DISCOVERY_LESSON_IDS).toHaveLength(4);
-    expect(ONBOARDING_LESSONS).toHaveLength(13);
+    expect(ONBOARDING_LESSONS).toHaveLength(14);
 
     const uniqueIds = new Set(ONBOARDING_LESSONS.map(l => l.id));
     expect(uniqueIds.size).toBe(ONBOARDING_LESSONS.length);
@@ -94,34 +95,41 @@ describe('Interactive Onboarding System', () => {
     expect(happyDone.completedLessonId).toBe('happiness_basics');
     expect(happyDone.nextLessonId).toBe('upgrades');
 
-    // Lesson 4: Upgrades (Toys / Treats / Decor)
-    const upgDone = applyOnboardingEvent(ob, 'buy_toy');
+    // Lesson 4: Toys & Treats (giving free Happy Snaps to starter pup)
+    expect(applyOnboardingEvent(ob, 'visit_tab_toys').changed).toBe(false);
+    const upgDone = applyOnboardingEvent(ob, 'give_treat');
     expect(upgDone.completedLessonId).toBe('upgrades');
-    expect(upgDone.nextLessonId).toBe('dog_management');
+    expect(upgDone.nextLessonId).toBe('decor_move');
 
-    // Lesson 5: Dog management (Roster card inspection)
+    // Lesson 5: Decor & Moving Items (Move/Remove -> tap Park Sign -> tap square to place)
+    expect(applyOnboardingEvent(ob, 'visit_tab_decor').changed).toBe(false);
+    const decorDone = applyOnboardingEvent(ob, 'move_decor');
+    expect(decorDone.completedLessonId).toBe('decor_move');
+    expect(decorDone.nextLessonId).toBe('dog_management');
+
+    // Lesson 6: Dog management (Roster card inspection)
     const rosterDone = applyOnboardingEvent(ob, 'visit_tab_roster');
     expect(rosterDone.completedLessonId).toBe('dog_management');
     expect(rosterDone.nextLessonId).toBe('pack_management');
 
-    // Lesson 6: Pack management (Dog Box / moving dogs)
+    // Lesson 7: Pack management (Dog Box / moving dogs)
     const boxDone = applyOnboardingEvent(ob, 'open_dog_box');
     expect(boxDone.completedLessonId).toBe('pack_management');
     expect(boxDone.nextLessonId).toBe('weather');
 
-    // Lesson 7: Weather
+    // Lesson 8: Weather
     const weatherDone = applyOnboardingEvent(ob, 'open_weather_popover');
     expect(weatherDone.completedLessonId).toBe('weather');
     expect(weatherDone.nextLessonId).toBe('progression');
     expect(weatherDone.coreJustCompleted).toBe(false);
 
-    // Lesson 8: Daily Goals & Park Score
+    // Lesson 9: Daily Goals & Park Score
     const progDone = applyOnboardingEvent(ob, 'visit_tab_goals');
     expect(progDone.completedLessonId).toBe('progression');
     expect(progDone.nextLessonId).toBe('treasures');
     expect(progDone.coreJustCompleted).toBe(false);
 
-    // Lesson 9: Treasures & Relics
+    // Lesson 10: Treasures & Relics
     const treasuresDone = applyOnboardingEvent(ob, 'visit_tab_perks');
     expect(treasuresDone.completedLessonId).toBe('treasures');
     expect(treasuresDone.nextLessonId).toBeNull();
@@ -131,10 +139,10 @@ describe('Interactive Onboarding System', () => {
 
     const summary = getCoreProgressSummary(ob);
     expect(summary).toEqual({
-      completedCount: 9,
-      resolvedCount: 9,
-      totalCount: 9,
-      activeStepIndex: 9
+      completedCount: 10,
+      resolvedCount: 10,
+      totalCount: 10,
+      activeStepIndex: 10
     });
   });
 
@@ -168,7 +176,7 @@ describe('Interactive Onboarding System', () => {
     }
     expect(ob.coreCompleted).toBe(true);
     expect(ob.activeLessonId).toBeNull();
-    expect(getCoreProgressSummary(ob).resolvedCount).toBe(9);
+    expect(getCoreProgressSummary(ob).resolvedCount).toBe(10);
   });
 
   it('saves and restores tutorial progress across JSON serialization and sanitizer round-trips', () => {
@@ -387,5 +395,28 @@ describe('Interactive Onboarding System', () => {
         })
       )
     ).toBe(false);
+  });
+
+  it('clips or hides the onboarding spotlight when a target scrolls outside its scroll container', () => {
+    // Simulated .modal-body clip bounds occupying the bottom half of the viewport
+    const modalBodyClip = { left: 0, top: 420, right: 800, bottom: 900 };
+
+    // Fully visible Dog Box button inside .modal-body (including sub-pixel coordinates)
+    const visibleBtn = { left: 220.5, top: 440.5, right: 350.5, bottom: 476.5, width: 130, height: 36 };
+    const normalSpot = computeClippedSpotlightRect(visibleBtn, modalBodyClip, 4);
+    expect(normalSpot).toEqual({ x: 216.5, y: 436.5, width: 138, height: 44 });
+    // Center of spotlight matches center of button exactly
+    expect(normalSpot!.x + normalSpot!.width / 2).toBe(visibleBtn.left + visibleBtn.width / 2);
+    expect(normalSpot!.y + normalSpot!.height / 2).toBe(visibleBtn.top + visibleBtn.height / 2);
+
+    // Partially scrolled past the top edge of .modal-body -> clamped strictly inside clipTop
+    const partialBtn = { left: 220, top: 405, right: 350, bottom: 441, width: 130, height: 36 };
+    const clampedSpot = computeClippedSpotlightRect(partialBtn, modalBodyClip, 4);
+    expect(clampedSpot).not.toBeNull();
+    expect(clampedSpot!.y).toBeGreaterThanOrEqual(modalBodyClip.top);
+
+    // Scrolled completely above .modal-body into the middle of the screen (still inside window!) -> hidden
+    const scrolledOffBtn = { left: 220, top: 260, right: 350, bottom: 296, width: 130, height: 36 };
+    expect(computeClippedSpotlightRect(scrolledOffBtn, modalBodyClip, 4)).toBeNull();
   });
 });

@@ -12,6 +12,12 @@ import {
   roundNiceBoneTarget,
   scaleDailyBoneTarget
 } from '../goals';
+import { computeParkBeautyPoints, computeWeeklyParkScore, createEmptyWeeklyParkScoreState } from '../parkScore';
+import {
+  countPurchasedPlacedDecor,
+  countPurchasedUniqueDecorTypes,
+  createRandomStarterPlacedDecorations
+} from '../state/gameState';
 
 describe('Daily Bone Harvest Goal Scaling', () => {
   it('enforces minimum floors for early-game packs and legacy saves without a snapshot', () => {
@@ -103,5 +109,48 @@ describe('Daily Bone Harvest Goal Scaling', () => {
       expect(ach.rewardMagic).toBeGreaterThan(0);
     }
   });
+
+  it('excludes free starter decor from First Touch achievement count and initial Park Design score', () => {
+    const starterDecor = createRandomStarterPlacedDecorations(7, () => 0.25);
+    expect(starterDecor).toHaveLength(3);
+    expect(countPurchasedPlacedDecor(starterDecor)).toBe(0);
+    expect(countPurchasedUniqueDecorTypes(starterDecor)).toBe(0);
+
+    // Moving or removing starter decor never counts as purchased decor
+    expect(countPurchasedPlacedDecor(starterDecor.slice(0, 2))).toBe(0);
+
+    // Initial Park Design beauty points = 0 and starting Weekly Park Score stays below 150 (Bronze Sanctuary)
+    const emptyBeauty = {
+      uniqueDecorTypes: countPurchasedUniqueDecorTypes(starterDecor),
+      customTileStyles: 0,
+      customTileCount: 0,
+      hasGrandManor: false,
+      christmasLightsLit: false,
+      parkExpanded: false
+    };
+    expect(computeParkBeautyPoints(emptyBeauty)).toBe(0);
+    const nowMs = 1_796_600_000_000;
+    const weekly = createEmptyWeeklyParkScoreState(nowMs, emptyBeauty);
+    const breakdown = computeWeeklyParkScore(weekly, emptyBeauty, 35, nowMs);
+    expect(breakdown.beautyPoints).toBe(0);
+    expect(breakdown.totalScore).toBeLessThan(150);
+
+    // Purchasing and placing a new decor item immediately unlocks First Touch (1) and adds +8 Park Design
+    const withPurchasedFlowers = [...starterDecor, { type: 'flowers' as const, gx: 4, gy: 4 }];
+    expect(countPurchasedPlacedDecor(withPurchasedFlowers)).toBe(1);
+    expect(countPurchasedUniqueDecorTypes(withPurchasedFlowers)).toBe(1);
+    expect(
+      computeParkBeautyPoints({
+        ...emptyBeauty,
+        uniqueDecorTypes: countPurchasedUniqueDecorTypes(withPurchasedFlowers)
+      })
+    ).toBe(8);
+
+    // Purchasing and placing a 2nd tree (same type as a starter item) also counts as 1 purchased decor
+    const withSecondTree = [...starterDecor, { type: 'tree' as const, gx: 5, gy: 5 }];
+    expect(countPurchasedPlacedDecor(withSecondTree)).toBe(1);
+    expect(countPurchasedUniqueDecorTypes(withSecondTree)).toBe(1);
+  });
 });
+
 

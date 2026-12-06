@@ -4,6 +4,8 @@ import type { DecorType } from '../state/gameState';
 
 const TEST_DECOR_CONFIG: Record<DecorType, DecorReportItemConfig> = {
   parkSign: { max: 1, xpBonus: 0, magicBonus: 0, payoutBonus: 0, paceBonus: 0, cozyFloor: 0 },
+  steppingPath: { max: 20, xpBonus: 0, magicBonus: 0, payoutBonus: 0, paceBonus: 0, cozyFloor: 0 },
+  fence: { max: 16, xpBonus: 0, magicBonus: 0, payoutBonus: 0, paceBonus: 0, cozyFloor: 0 },
   flowers: { max: 5, xpBonus: 0.01, magicBonus: 0.01, payoutBonus: 0, paceBonus: 0, cozyFloor: 1 },
   mushrooms: { max: 5, xpBonus: 0.01, magicBonus: 0.01, payoutBonus: 0, paceBonus: 0, cozyFloor: 1 },
   hydrant: { max: 3, xpBonus: 0.02, magicBonus: 0, payoutBonus: 0, paceBonus: 0.03, cozyFloor: 1 },
@@ -38,7 +40,7 @@ describe('Decor Report Builder', () => {
     });
 
     expect(report.totalPlaced).toBe(0);
-    expect(report.maxPlaceable).toBe(38);
+    expect(report.maxPlaceable).toBe(74);
     expect(report.rows).toHaveLength(0);
     expect(report.specialEffects).toHaveLength(0);
     expect(report.totals.maxHappinessCap).toBe(70);

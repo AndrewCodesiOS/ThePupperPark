@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BASE_BONE_CAP,
   BASE_MAX_OFFLINE_SECONDS,
+  BASE_OFFLINE_MAGIC_FACTOR,
   BASE_REROLL_SHINY_ODDS,
   BASE_SPAWN_SHINY_ODDS,
   DOG_LEVEL_BASE_MAX_MULT,
@@ -43,7 +44,7 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
     expect(PRESTIGE_BASE_BONUS).toBeCloseTo(0.10, 6);
     expect(PRESTIGE_LEGACY_STEP).toBeCloseTo(0.03, 6);
     expect(PRESTIGE_MAX_BONUS_PER_RUN).toBeCloseTo(0.25, 6);
-    expect(PRESTIGE_MAGIC_CARRYOVER_RATE).toBeCloseTo(0.25, 6);
+    expect(PRESTIGE_MAGIC_CARRYOVER_RATE).toBe(0);
 
     expect(getPrestigeBoneMult(0)).toBe(1);
     expect(getPrestigeBoneMult(0.10)).toBeCloseTo(1.10, 6);
@@ -62,8 +63,8 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
     expect(getPrestigeMagicCarryover(0)).toBe(0);
     expect(getPrestigeMagicCarryover(-50)).toBe(0);
     expect(getPrestigeMagicCarryover(Number.NaN)).toBe(0);
-    expect(getPrestigeMagicCarryover(1000)).toBe(250);
-    expect(getPrestigeMagicCarryover(99)).toBe(24);
+    expect(getPrestigeMagicCarryover(1000)).toBe(0);
+    expect(getPrestigeMagicCarryover(99)).toBe(0);
 
     expect(getEffectiveBoneCap(0)).toBe(BASE_BONE_CAP);
     expect(getEffectiveBoneCap(1)).toBe(BASE_BONE_CAP + PRESTIGE_BONE_CAP_STEP);
@@ -157,6 +158,7 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
   });
 
   it('computes offline earnings consistently with offline rate cap and bonus magic', () => {
+    expect(BASE_OFFLINE_MAGIC_FACTOR).toBeCloseTo(0.25, 6);
     const baseOnly = computeOfflineEarnings({
       bonesPerMin: 1_000,
       magicPerHour: 200,
@@ -164,7 +166,7 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
       offlineRate: 0.5
     });
     expect(baseOnly.bones).toBe(30_000);
-    expect(baseOnly.magic).toBe(15);
+    expect(baseOnly.magic).toBe(25);
     expect(baseOnly.bonusMagic).toBe(0);
 
     const withBonus = computeOfflineEarnings({
@@ -175,8 +177,8 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
       offlineMagicBonus: 0.25
     });
     expect(withBonus.bones).toBe(30_000);
-    expect(withBonus.magic).toBe(18);
-    expect(withBonus.bonusMagic).toBe(3);
+    expect(withBonus.magic).toBe(31);
+    expect(withBonus.bonusMagic).toBe(6);
   });
 
   it('headless multi-day progression simulation confirms faster, healthy pacing across hybrid Prestige tiers', () => {

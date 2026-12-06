@@ -1,4 +1,5 @@
 import { BREED_BY_KEY } from '../breeds';
+import { getFenceAnchorOffset, normalizeDecorRotation } from '../decorPalettes';
 import {
   BASE_GRID_SIZE,
   DAY_SLEEP_COOLDOWN_MAX_SEC,
@@ -38,6 +39,7 @@ export interface ParkNavigationStateView {
   readonly hasTennisBall: boolean;
   readonly placedDecorations: PlacedDecor[];
   readonly tileMap: Record<string, TileStyle>;
+  readonly doghousePos?: { gx: number; gy: number };
 }
 
 export interface ParkNavigationDeps {
@@ -91,11 +93,16 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     if (!Array.isArray(deps.getState().placedDecorations)) return false;
     return deps.getState().placedDecorations.some(d => {
       if (d.type !== 'slide') return false;
+      const rot = normalizeDecorRotation(d.rotation);
+      const isDiag = rot % 2 === 1;
+      const isVertical = rot % 4 === 2;
+      const spanX = isDiag ? 2.45 : (isVertical ? 1.45 : 2.45);
+      const spanY = isDiag ? 2.45 : (isVertical ? 2.45 : 1.45);
       return (
         gx >= d.gx - 0.35 &&
-        gx <= d.gx + 2.45 &&
+        gx <= d.gx + spanX &&
         gy >= d.gy - 0.35 &&
-        gy <= d.gy + 1.45
+        gy <= d.gy + spanY
       );
     });
   }
@@ -202,16 +209,28 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
   }
 
   function getDoghouseBlockedBounds(): ObstacleBounds {
-    if (hasGrandDoghousePlaced()) {
-      // Full 2x2 Grand Doghouse Manor footprint: tiles (0,0), (1,0), (0,1), (1,1)
-      return { minGx: 0.0, maxGx: 2.04, minGy: 0.0, maxGy: 2.04 };
+    const st = deps.getState();
+    const placedManor = Array.isArray(st.placedDecorations)
+      ? st.placedDecorations.find(d => d && d.type === 'doghouseManor')
+      : undefined;
+    if (placedManor) {
+      const mx = Number.isInteger(placedManor.gx) ? placedManor.gx : GRAND_DOGHOUSE_ANCHOR.gx;
+      const my = Number.isInteger(placedManor.gy) ? placedManor.gy : GRAND_DOGHOUSE_ANCHOR.gy;
+      return {
+        minGx: mx === 0 ? 0.0 : mx - 0.04,
+        maxGx: mx + 2.04,
+        minGy: my === 0 ? 0.0 : my - 0.04,
+        maxGy: my + 2.04
+      };
     }
-    // Classic 1-tile doghouse footprint: tile (1,1)
+    const dh = st.doghousePos && Number.isInteger(st.doghousePos.gx) && Number.isInteger(st.doghousePos.gy)
+      ? st.doghousePos
+      : DOGHOUSE_TILE;
     return {
-      minGx: DOGHOUSE_TILE.gx - 0.04,
-      maxGx: DOGHOUSE_TILE.gx + 1.04,
-      minGy: DOGHOUSE_TILE.gy - 0.04,
-      maxGy: DOGHOUSE_TILE.gy + 1.04
+      minGx: dh.gx === 0 ? 0.0 : dh.gx - 0.04,
+      maxGx: dh.gx + 1.04,
+      minGy: dh.gy === 0 ? 0.0 : dh.gy - 0.04,
+      maxGy: dh.gy + 1.04
     };
   }
 
@@ -271,8 +290,16 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     });
 
     if (Array.isArray(deps.getState().placedDecorations)) {
-      deps.getState().placedDecorations.forEach(dec => {
-        if (dec.type === 'flowers' || dec.type === 'doghouseManor') return;
+      const placedList = deps.getState().placedDecorations;
+      const fenceTileSet = new Set<string>();
+      for (let i = 0; i < placedList.length; i++) {
+        const d = placedList[i];
+        if (d && d.type === 'fence') {
+          fenceTileSet.add(`${d.gx},${d.gy}`);
+        }
+      }
+      placedList.forEach(dec => {
+        if (dec.type === 'flowers' || dec.type === 'steppingPath' || dec.type === 'doghouseManor') return;
         if (dec.type === 'fountain') {
           obstacles.push({
             kind: 'circle',
@@ -282,15 +309,54 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
             r: 0.42
           });
         } else if (dec.type === 'slide') {
-          // Solid tower & chute body; leaves ladder entry (gx+0.26) and landing (gx+1.66) clear
-          obstacles.push({
-            kind: 'box',
-            key: `slide:${dec.gx},${dec.gy}`,
-            minGx: dec.gx + 0.28,
-            maxGx: dec.gx + 1.58,
-            minGy: dec.gy + 0.18,
-            maxGy: dec.gy + 0.82
-          });
+          // Solid tower & chute body; leaves ladder entry and landing clear in all 8 rotations
+          const rot = normalizeDecorRotation(dec.rotation);
+          if (rot === 0) {
+            obstacles.push({
+              kind: 'box',
+              key: `slide:${dec.gx},${dec.gy}`,
+              minGx: dec.gx + 0.28,
+              maxGx: dec.gx + 1.58,
+              minGy: dec.gy + 0.18,
+              maxGy: dec.gy + 0.82
+            });
+          } else if (rot === 2) {
+            obstacles.push({
+              kind: 'box',
+              key: `slide:${dec.gx},${dec.gy}`,
+              minGx: dec.gx + 0.18,
+              maxGx: dec.gx + 0.82,
+              minGy: dec.gy + 0.28,
+              maxGy: dec.gy + 1.58
+            });
+          } else if (rot === 4) {
+            obstacles.push({
+              kind: 'box',
+              key: `slide:${dec.gx},${dec.gy}`,
+              minGx: dec.gx + 0.42,
+              maxGx: dec.gx + 1.72,
+              minGy: dec.gy + 0.18,
+              maxGy: dec.gy + 0.82
+            });
+          } else if (rot === 6) {
+            obstacles.push({
+              kind: 'box',
+              key: `slide:${dec.gx},${dec.gy}`,
+              minGx: dec.gx + 0.18,
+              maxGx: dec.gx + 0.82,
+              minGy: dec.gy + 0.42,
+              maxGy: dec.gy + 1.72
+            });
+          } else {
+            // Diagonal 45° slide centered in 2x2 footprint: central core leaves diagonal ladder & landing open
+            obstacles.push({
+              kind: 'circle',
+              key: `slide:${dec.gx},${dec.gy}`,
+              cx: dec.gx + 1.0,
+              cy: dec.gy + 1.0,
+              r: 0.52
+            });
+          }
         } else if (dec.type === 'tree' || dec.type === 'pineTree') {
           obstacles.push({
             kind: 'circle',
@@ -357,6 +423,82 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
             cy: dec.gy + 0.5,
             r: 0.30
           });
+        } else if (dec.type === 'fence') {
+          const gx = dec.gx;
+          const gy = dec.gy;
+          const gridSize = getGridSize();
+          const rot = normalizeDecorRotation(dec.rotation);
+          const isDiagonal = rot % 2 === 1;
+          const fOff = getFenceAnchorOffset(gx, gy, gridSize, rot);
+          const ax = gx + 0.5 + fOff.u;
+          const ay = gy + 0.5 + fOff.v;
+          const nbN = fenceTileSet.has(`${gx},${gy - 1}`);
+          const nbS = fenceTileSet.has(`${gx},${gy + 1}`);
+          const nbE = fenceTileSet.has(`${gx + 1},${gy}`);
+          const nbW = fenceTileSet.has(`${gx - 1},${gy}`);
+          const halfT = 0.18;
+          const standHalf = 0.44;
+          if (isDiagonal) {
+            const nbNW = fenceTileSet.has(`${gx - 1},${gy - 1}`);
+            const nbNE = fenceTileSet.has(`${gx + 1},${gy - 1}`);
+            const nbSW = fenceTileSet.has(`${gx - 1},${gy + 1}`);
+            const nbSE = fenceTileSet.has(`${gx + 1},${gy + 1}`);
+            const posU = rot === 1 ? nbSE : rot === 3 ? nbSW : rot === 5 ? nbNW : nbNE;
+            const negU = rot === 1 ? nbNW : rot === 3 ? nbNE : rot === 5 ? nbSE : nbSW;
+            const hasDiagNb = posU || negU;
+            const dirX = rot === 1 || rot === 7 ? Math.SQRT1_2 : -Math.SQRT1_2;
+            const dirY = rot === 1 || rot === 3 ? Math.SQRT1_2 : -Math.SQRT1_2;
+            const uMin = hasDiagNb ? (negU ? -Math.SQRT1_2 - 0.02 : 0) : -standHalf;
+            const uMax = hasDiagNb ? (posU ? Math.SQRT1_2 + 0.02 : 0) : standHalf;
+            const span = Math.max(0, uMax - uMin);
+            const steps = Math.max(2, Math.ceil(span / 0.16));
+            for (let s = 0; s <= steps; s++) {
+              const u = uMin + (span * s) / steps;
+              obstacles.push({
+                kind: 'circle',
+                key: `fence:${gx},${gy}:d${s}`,
+                cx: ax + dirX * u,
+                cy: ay + dirY * u,
+                r: halfT
+              });
+            }
+          } else {
+            const onWestEdge = gx === 0;
+            const onEastEdge = gx === gridSize - 1;
+            const onNorthEdge = gy === 0;
+            const onSouthEdge = gy === gridSize - 1;
+            const onVerticalOnlyEdge = (onWestEdge || onEastEdge) && !onNorthEdge && !onSouthEdge;
+            const standAlongX = onVerticalOnlyEdge ? rot % 4 === 2 : rot % 4 === 0;
+            const hasAnyNb = nbN || nbS || nbE || nbW;
+            const connectW = hasAnyNb ? nbW : standAlongX;
+            const connectE = hasAnyNb ? nbE : standAlongX;
+            const connectN = hasAnyNb ? nbN : !standAlongX;
+            const connectS = hasAnyNb ? nbS : !standAlongX;
+            if (connectW || connectE) {
+              const minGx = connectW ? (hasAnyNb ? gx - 0.02 : ax - standHalf) : ax - halfT;
+              const maxGx = connectE ? (hasAnyNb ? gx + 1.02 : ax + standHalf) : ax + halfT;
+              obstacles.push({
+                kind: 'box',
+                key: `fence:${gx},${gy}:h`,
+                minGx,
+                maxGx,
+                minGy: ay - halfT,
+                maxGy: ay + halfT
+              });
+            }
+            if (connectN || connectS) {
+              const minGy = connectN ? (hasAnyNb ? gy - 0.02 : ay - standHalf) : ay - halfT;
+              const maxGy = connectS ? (hasAnyNb ? gy + 1.02 : ay + standHalf) : ay + halfT;
+              obstacles.push({
+                kind: 'box',
+                key: `fence:${gx},${gy}:v`,
+                minGx: ax - halfT,
+                maxGx: ax + halfT,
+                minGy,
+                maxGy
+              });
+            }
+          }
         }
       });
     }
@@ -820,7 +962,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     const padSq = pad * pad;
     for (let tx = Math.max(0, baseTx - 1); tx <= Math.min(gridSize - 1, baseTx + 1); tx++) {
       for (let ty = Math.max(0, baseTy - 1); ty <= Math.min(gridSize - 1, baseTy + 1); ty++) {
-        if (deps.getState().tileMap[`${tx},${ty}`] !== 'water') continue;
+        if (deps.getState().tileMap[`${tx},${ty}`] !== 'water' || hasCedarBridgeAt(tx, ty)) continue;
         const dx = gx < tx ? tx - gx : (gx > tx + 1 ? gx - (tx + 1) : 0);
         const dy = gy < ty ? ty - gy : (gy > ty + 1 ? gy - (ty + 1) : 0);
         if (dx * dx + dy * dy < padSq) {
@@ -845,7 +987,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     let pushY = 0;
     for (let tx = Math.max(0, baseTx - 1); tx <= Math.min(gridSize - 1, baseTx + 1); tx++) {
       for (let ty = Math.max(0, baseTy - 1); ty <= Math.min(gridSize - 1, baseTy + 1); ty++) {
-        if (deps.getState().tileMap[`${tx},${ty}`] !== 'water') continue;
+        if (deps.getState().tileMap[`${tx},${ty}`] !== 'water' || hasCedarBridgeAt(tx, ty)) continue;
         const clampedX = Math.max(tx, Math.min(tx + 1, gx));
         const clampedY = Math.max(ty, Math.min(ty + 1, gy));
         const dx = gx - clampedX;
@@ -1000,6 +1142,7 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
 
       const cx = current % navSize;
       const cy = (current - cx) / navSize;
+      const curWorld = navCellToWorld(cx, cy);
 
       for (let d = 0; d < dirs.length; d++) {
         const nx = cx + dirs[d][0];
@@ -1016,8 +1159,13 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
           }
         }
 
-        // Soft terrain cost: steer wide around ponds, static obstacles, and stationary dogs while keeping tight gaps passable
+        // Prevent stepping across thin solid barriers such as fences
         const nWorld = navCellToWorld(nx, ny);
+        if (segmentBlockedByObstacles(curWorld.gx, curWorld.gy, nWorld.gx, nWorld.gy, 0.03)) {
+          continue;
+        }
+
+        // Soft terrain cost: steer wide around ponds, static obstacles, and stationary dogs while keeping tight gaps passable
         let costMult = 1;
         if (isLiquidWaterTile(nWorld.gx, nWorld.gy)) {
           costMult = 12.0;
@@ -1136,13 +1284,16 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
       const cur = queue[head++];
       const cx = cur % navSize;
       const cy = (cur - cx) / navSize;
-      positions.push(navCellToWorld(cx, cy));
+      const curWorld = navCellToWorld(cx, cy);
+      positions.push(curWorld);
       for (let d = 0; d < orthDirs.length; d++) {
         const nx = cx + orthDirs[d][0];
         const ny = cy + orthDirs[d][1];
         if (nx < 0 || nx >= navSize || ny < 0 || ny >= navSize) continue;
         const nIdx = ny * navSize + nx;
         if (visited[nIdx] || cachedNavBlocked[nIdx]) continue;
+        const nWorld = navCellToWorld(nx, ny);
+        if (segmentBlockedByObstacles(curWorld.gx, curWorld.gy, nWorld.gx, nWorld.gy, 0.03)) continue;
         visited[nIdx] = 1;
         queue.push(nIdx);
       }
@@ -1380,15 +1531,28 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     return tx <= 0 || ty <= 0 || tx >= gridSize - 1 || ty >= gridSize - 1;
   }
 
+  function hasCedarBridgeAt(tx: number, ty: number): boolean {
+    const placed = deps.getState().placedDecorations;
+    if (!Array.isArray(placed) || placed.length === 0) return false;
+    return placed.some(
+      dec => dec.type === 'steppingPath' && dec.color === 'cedar' && dec.gx === tx && dec.gy === ty
+    );
+  }
+
   function getWaterBlockingItemLabel(tx: number, ty: number): string | null {
     const key = `${tx},${ty}`;
     const occupied = getOccupiedTileMap();
     const occ = occupied.get(key);
     if (occ) {
-      if (occ === 'Doghouse' || occ === 'doghouseManor') return 'Doghouse';
-      if (occ === 'Starter Tree') return 'Starter Tree';
-      if (deps.isDecorType(occ)) return 'decor';
-      return occ;
+      // Cedar Planks bridge across water tiles cleanly!
+      if (occ === 'steppingPath' && hasCedarBridgeAt(tx, ty)) {
+        // Allowed: painting water underneath Cedar Planks turns them into a wooden bridge
+      } else {
+        if (occ === 'Doghouse' || occ === 'doghouseManor') return 'Doghouse';
+        if (occ === 'Starter Tree') return 'Starter Tree';
+        if (deps.isDecorType(occ)) return 'decor';
+        return occ;
+      }
     }
     const bowlPos = getWaterBowlPos();
     if (Math.floor(bowlPos.gx) === tx && Math.floor(bowlPos.gy) === ty) {
@@ -1447,7 +1611,8 @@ export function createParkNavigation(deps: ParkNavigationDeps) {
     const tx = Math.floor(gx);
     const ty = Math.floor(gy);
     if (tx < 0 || tx >= gridSize || ty < 0 || ty >= gridSize) return false;
-    return deps.getState().tileMap[`${tx},${ty}`] === 'water';
+    if (deps.getState().tileMap[`${tx},${ty}`] !== 'water') return false;
+    return !hasCedarBridgeAt(tx, ty);
   }
 
   function isLiquidWaterTile(gx: number, gy: number): boolean {

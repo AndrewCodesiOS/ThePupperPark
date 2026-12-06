@@ -28,6 +28,59 @@ import {
   skipOnboardingLesson
 } from '../onboarding';
 
+export interface SpotlightBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface ClipBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Computes the screen-space spotlight rect clipped cleanly to the visible bounds of
+ * the viewport and any scrollable/overflow-clipping ancestor containers.
+ * Returns null if the target has scrolled mostly or fully out of its clipping bounds.
+ */
+export function computeClippedSpotlightRect(
+  targetRect: SpotlightBox,
+  clipBounds: ClipBounds,
+  pad = 4
+): { x: number; y: number; width: number; height: number } | null {
+  if (targetRect.width <= 0 || targetRect.height <= 0) return null;
+  if (clipBounds.right <= clipBounds.left || clipBounds.bottom <= clipBounds.top) return null;
+
+  const visLeft = Math.max(targetRect.left, clipBounds.left);
+  const visRight = Math.min(targetRect.right, clipBounds.right);
+  const visTop = Math.max(targetRect.top, clipBounds.top);
+  const visBottom = Math.min(targetRect.bottom, clipBounds.bottom);
+  const visW = visRight - visLeft;
+  const visH = visBottom - visTop;
+
+  const minVisibleW = Math.min(12, targetRect.width * 0.4);
+  const minVisibleH = Math.min(12, targetRect.height * 0.4);
+  if (visW < minVisibleW || visH < minVisibleH) {
+    return null;
+  }
+
+  const snapHalf = (v: number): number => Math.round(v * 2) / 2;
+  const x0 = snapHalf(Math.max(clipBounds.left, visLeft - pad));
+  const y0 = snapHalf(Math.max(clipBounds.top, visTop - pad));
+  const x1 = snapHalf(Math.min(clipBounds.right, visRight + pad));
+  const y1 = snapHalf(Math.min(clipBounds.bottom, visBottom + pad));
+  const width = snapHalf(x1 - x0);
+  const height = snapHalf(y1 - y0);
+  if (width < 10 || height < 10) return null;
+  return { x: x0, y: y0, width, height };
+}
+
 export interface OnboardingUIDeps {
   getOnboardingState: () => OnboardingState;
   getMilestoneContext: () => OnboardingMilestoneContext;
@@ -35,6 +88,11 @@ export interface OnboardingUIDeps {
   isMenuOpen: () => boolean;
   getActiveMenuTabId: () => string | null;
   hasBlockingModalOpen: () => boolean;
+  isMovingDecor?: () => boolean;
+  isDecorPickedForMove?: () => boolean;
+  getParkSignScreenRect?: () => { left: number; top: number; width: number; height: number } | null;
+  stopDecorMoveMode?: () => void;
+  isFreeTreatOnCooldown?: () => boolean;
   closeHelpModal: () => void;
   closeMenu: () => void;
   initAudio: () => void;
@@ -112,13 +170,65 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
     return getOnboardingLesson(id);
   }
 
+  function getAncestorClipBounds(el: HTMLElement): ClipBounds {
+    const clip: ClipBounds = {
+      left: 0,
+      top: 0,
+      right: window.innerWidth || 0,
+      bottom: window.innerHeight || 0
+    };
+    let parent = el.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      const cs = window.getComputedStyle(parent);
+      const clipsX =
+        cs.overflowX === 'hidden' ||
+        cs.overflowX === 'auto' ||
+        cs.overflowX === 'scroll' ||
+        cs.overflowX === 'clip';
+      const clipsY =
+        cs.overflowY === 'hidden' ||
+        cs.overflowY === 'auto' ||
+        cs.overflowY === 'scroll' ||
+        cs.overflowY === 'clip';
+      if (clipsX || clipsY) {
+        const pr = parent.getBoundingClientRect();
+        const innerLeft = pr.left + parent.clientLeft;
+        const innerTop = pr.top + parent.clientTop;
+        const innerRight = parent.clientWidth > 0 ? innerLeft + parent.clientWidth : pr.right;
+        const innerBottom = parent.clientHeight > 0 ? innerTop + parent.clientHeight : pr.bottom;
+        if (clipsX) {
+          clip.left = Math.max(clip.left, innerLeft);
+          clip.right = Math.min(clip.right, innerRight);
+        }
+        if (clipsY) {
+          clip.top = Math.max(clip.top, innerTop);
+          clip.bottom = Math.min(clip.bottom, innerBottom);
+        }
+      }
+      parent = parent.parentElement;
+    }
+    return clip;
+  }
+
   function resolveSpotlightTarget(lesson: OnboardingLessonDef): {
     el: HTMLElement | null;
+    customRect: { left: number; top: number; width: number; height: number } | null;
     useCanvasSpot: boolean;
   } {
     const menuOpen = deps.isMenuOpen();
+    const movingDecor = Boolean(deps.isMovingDecor?.());
+
+    if (movingDecor && lesson.allowDuringMoveDecor && !menuOpen) {
+      if (deps.isDecorPickedForMove?.()) {
+        // Once the Park Sign is picked up, keep the island unobstructed so open tiles are clearly visible
+        return { el: null, customRect: null, useCanvasSpot: false };
+      }
+      const signRect = deps.getParkSignScreenRect?.() ?? null;
+      return { el: null, customRect: signRect, useCanvasSpot: false };
+    }
+
     if (lesson.target.isCanvasSpot && !menuOpen) {
-      return { el: null, useCanvasSpot: true };
+      return { el: null, customRect: null, useCanvasSpot: true };
     }
 
     let selector: string | null = null;
@@ -134,25 +244,77 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
       selector = lesson.target.openSelector || lesson.target.closedSelector;
     }
 
-    if (!selector) return { el: null, useCanvasSpot: false };
+    if (!selector) return { el: null, customRect: null, useCanvasSpot: false };
     const found = document.querySelector<HTMLElement>(selector);
-    if (!found) return { el: null, useCanvasSpot: false };
+    if (!found) return { el: null, customRect: null, useCanvasSpot: false };
 
     const rect = found.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
-      return { el: null, useCanvasSpot: false };
+      return { el: null, customRect: null, useCanvasSpot: false };
     }
 
     if (menuOpen && found !== lastScrolledTarget) {
       lastScrolledTarget = found;
+      ensureTargetComfortablyVisible(found);
+    }
+
+    return { el: found, customRect: null, useCanvasSpot: false };
+  }
+
+  function ensureTargetComfortablyVisible(el: HTMLElement): void {
+    const margin = 14;
+    let scrolledVertically = false;
+    let parent = el.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      const cs = window.getComputedStyle(parent);
+      const canScrollY =
+        (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+        parent.scrollHeight > parent.clientHeight + 1;
+      const canScrollX =
+        (cs.overflowX === 'auto' || cs.overflowX === 'scroll') &&
+        parent.scrollWidth > parent.clientWidth + 1;
+      if (canScrollY || canScrollX) {
+        const er = el.getBoundingClientRect();
+        const pr = parent.getBoundingClientRect();
+        if (canScrollY) {
+          if (er.top < pr.top + margin) {
+            const delta = er.top - (pr.top + margin);
+            parent.scrollTo({ top: Math.max(0, parent.scrollTop + delta), behavior: 'smooth' });
+            scrolledVertically = true;
+          } else if (er.bottom > pr.bottom - margin) {
+            const delta = er.bottom - (pr.bottom - margin);
+            parent.scrollTo({ top: parent.scrollTop + delta, behavior: 'smooth' });
+            scrolledVertically = true;
+          }
+        }
+        if (canScrollX) {
+          if (er.left < pr.left + margin || er.right > pr.right - margin) {
+            const targetCenter = er.left + er.width * 0.5;
+            const containerCenter = pr.left + pr.width * 0.5;
+            parent.scrollTo({
+              left: Math.max(0, parent.scrollLeft + (targetCenter - containerCenter)),
+              behavior: 'smooth'
+            });
+          }
+        }
+      }
+      parent = parent.parentElement;
+    }
+    if (!scrolledVertically) {
       try {
-        found.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       } catch {
         // Ignore older browsers without scrollIntoView options
       }
     }
+  }
 
-    return { el: found, useCanvasSpot: false };
+  function getConcentricSpotlightRadius(el: HTMLElement, pad: number): string {
+    const raw = window.getComputedStyle(el).borderRadius || '';
+    const firstNum = Number.parseFloat(raw);
+    if (!Number.isFinite(firstNum) || firstNum <= 0) return '12px';
+    if (firstNum >= 100) return '999px';
+    return `${Math.round((firstNum + pad) * 2) / 2}px`;
   }
 
   function hideSpotlights(): void {
@@ -182,30 +344,48 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
     if (!lesson || celebrationText) {
       hideSpotlights();
     } else {
-      const { el, useCanvasSpot } = resolveSpotlightTarget(lesson);
+      const { el, customRect, useCanvasSpot } = resolveSpotlightTarget(lesson);
       if (useCanvasSpot) {
         if (spotlightEl) spotlightEl.classList.remove('is-visible');
         if (canvasSpotEl) canvasSpotEl.classList.add('is-visible');
-      } else if (el && spotlightEl) {
+      } else if (customRect && spotlightEl) {
         if (canvasSpotEl) canvasSpotEl.classList.remove('is-visible');
-        const rect = el.getBoundingClientRect();
-        // Keep spotlight neatly inside visible viewport and avoid drawing below viewport
         const vw = window.innerWidth || 0;
         const vh = window.innerHeight || 0;
-        if (rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw) {
+        const clipped = computeClippedSpotlightRect(
+          {
+            left: customRect.left,
+            top: customRect.top,
+            right: customRect.left + customRect.width,
+            bottom: customRect.top + customRect.height,
+            width: customRect.width,
+            height: customRect.height
+          },
+          { left: 0, top: 0, right: vw, bottom: vh },
+          4
+        );
+        if (!clipped) {
           spotlightEl.classList.remove('is-visible');
         } else {
-          const pad = 5;
-          const x = Math.max(2, Math.round(rect.left - pad));
-          const y = Math.max(2, Math.round(rect.top - pad));
-          const w = Math.max(12, Math.min(vw - x - 2, Math.round(rect.width + pad * 2)));
-          const h = Math.max(12, Math.min(vh - y - 2, Math.round(rect.height + pad * 2)));
-          const computedRadius = window.getComputedStyle(el).borderRadius || '12px';
-
-          spotlightEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-          spotlightEl.style.width = `${w}px`;
-          spotlightEl.style.height = `${h}px`;
-          spotlightEl.style.borderRadius = computedRadius === '0px' ? '12px' : computedRadius;
+          spotlightEl.style.transform = `translate3d(${clipped.x}px, ${clipped.y}px, 0)`;
+          spotlightEl.style.width = `${clipped.width}px`;
+          spotlightEl.style.height = `${clipped.height}px`;
+          spotlightEl.style.borderRadius = '14px';
+          spotlightEl.classList.add('is-visible');
+        }
+      } else if (el && spotlightEl) {
+        if (canvasSpotEl) canvasSpotEl.classList.remove('is-visible');
+        const pad = 4;
+        const rect = el.getBoundingClientRect();
+        const clipBounds = getAncestorClipBounds(el);
+        const clipped = computeClippedSpotlightRect(rect, clipBounds, pad);
+        if (!clipped) {
+          spotlightEl.classList.remove('is-visible');
+        } else {
+          spotlightEl.style.transform = `translate3d(${clipped.x}px, ${clipped.y}px, 0)`;
+          spotlightEl.style.width = `${clipped.width}px`;
+          spotlightEl.style.height = `${clipped.height}px`;
+          spotlightEl.style.borderRadius = getConcentricSpotlightRadius(el, pad);
           spotlightEl.classList.add('is-visible');
         }
       } else {
@@ -251,12 +431,15 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
     const ctx = deps.getMilestoneContext();
     const ob = deps.getOnboardingState();
 
+    const lesson = getDisplayedLesson();
+    const movingDecor = Boolean(deps.isMovingDecor?.());
+    const suppressedByMoveMode = movingDecor && !celebrationText && !lesson?.allowDuringMoveDecor;
+
     const shouldSuppress =
       !ctx.hasSeenIntro ||
       deps.isAnyCutsceneActive() ||
-      deps.hasBlockingModalOpen();
-
-    const lesson = getDisplayedLesson();
+      deps.hasBlockingModalOpen() ||
+      suppressedByMoveMode;
 
     if (shouldSuppress || (!lesson && !celebrationText)) {
       coachVisible = false;
@@ -296,11 +479,28 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
       const curCount = Math.max(0, Math.floor(Number(ob.stepProgress[lesson.id]) || 0));
       const activeTabId = deps.getActiveMenuTabId();
       const onRequiredTab = Boolean(menuOpen && lesson.target.requiredTabId && activeTabId === lesson.target.requiredTabId);
-      const dynamicPrompt = onRequiredTab
-        ? lesson.inTabActionPrompt || lesson.openActionPrompt || lesson.actionPrompt
-        : menuOpen
-          ? lesson.openActionPrompt || lesson.actionPrompt
-          : lesson.actionPrompt;
+      const freeTreatOnCooldown = Boolean(lesson.id === 'upgrades' && deps.isFreeTreatOnCooldown?.());
+
+      let dynamicPrompt: string;
+      if (movingDecor && lesson.allowDuringMoveDecor && !menuOpen) {
+        if (deps.isDecorPickedForMove?.()) {
+          dynamicPrompt = lesson.moveModePlacePrompt || lesson.actionPrompt;
+        } else {
+          const hasParkSign = Boolean(deps.getParkSignScreenRect?.());
+          dynamicPrompt = hasParkSign
+            ? lesson.moveModePickPrompt || lesson.actionPrompt
+            : 'Tap any placed decoration or doghouse to pick it up';
+        }
+      } else if (onRequiredTab && freeTreatOnCooldown) {
+        dynamicPrompt = 'Happy Snaps are recharging—toss any treat or tap Got It';
+      } else if (onRequiredTab) {
+        dynamicPrompt = lesson.inTabActionPrompt || lesson.openActionPrompt || lesson.actionPrompt;
+      } else if (menuOpen) {
+        dynamicPrompt = lesson.openActionPrompt || lesson.actionPrompt;
+      } else {
+        dynamicPrompt = lesson.actionPrompt;
+      }
+
       if (actionTextEl) {
         actionTextEl.textContent = dynamicPrompt;
       }
@@ -315,8 +515,9 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
 
       renderProgressSegments(ob, lesson);
 
+      const allowAck = Boolean(lesson.allowManualAcknowledge) || freeTreatOnCooldown;
       if (btnAckEl) {
-        btnAckEl.style.display = lesson.allowManualAcknowledge ? 'inline-flex' : 'none';
+        btnAckEl.style.display = allowAck ? 'inline-flex' : 'none';
         btnAckEl.textContent = 'Got It';
       }
       if (btnSkipEl) {
@@ -373,6 +574,10 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
 
     if (res.completedLessonId && replayLessonId === res.completedLessonId) {
       replayLessonId = null;
+    }
+
+    if (res.completedLessonId === 'decor_move' && deps.isMovingDecor?.()) {
+      deps.stopDecorMoveMode?.();
     }
 
     deps.requestSave();
@@ -556,6 +761,10 @@ export function createOnboardingUI(deps: OnboardingUIDeps): OnboardingUIControll
   btnSkipEl?.addEventListener('click', () => {
     deps.initAudio();
     deps.sfx.uiClick();
+    const skippedLessonId = replayLessonId ?? deps.getOnboardingState().activeLessonId;
+    if (skippedLessonId === 'decor_move' && deps.isMovingDecor?.()) {
+      deps.stopDecorMoveMode?.();
+    }
     if (replayLessonId) {
       replayLessonId = null;
       lastScrolledTarget = null;

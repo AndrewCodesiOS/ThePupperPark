@@ -38,6 +38,7 @@ import {
   CustomTileStyle,
   DOGHOUSE_TILE,
   DOG_BOX_MAX,
+  DecorRotation,
   DecorType,
   EXPANDED_MAX_DOGS,
   GRAND_DOGHOUSE_TILES,
@@ -74,6 +75,7 @@ import {
 } from "../treasures";
 import { magicInlineHtml, uiIconHtml } from "../uiIcons";
 import { WeatherId } from "../weather";
+import { isRotatableDecor, isValidDecorColor, normalizeDecorRotation } from "../decorPalettes";
 
 export interface AwayProgressSummary {
   actualEarned: number;
@@ -165,7 +167,12 @@ export interface SaveManagerDeps {
   getCurrentPrestigeBonus: () => number;
   getCurrentWeather: () => WeatherConfig;
   getDecorBonuses: () => { awayMoodDecayMult: number; [k: string]: unknown };
-  getDecorFootprint: (type: DecorType, gx: number, gy: number) => Array<{ gx: number; gy: number }>;
+  getDecorFootprint: (
+    type: DecorType,
+    gx: number,
+    gy: number,
+    rotation?: DecorRotation
+  ) => Array<{ gx: number; gy: number }>;
   getEcstaticDecorDecayMult: () => number;
   getEffectiveWeatherConfig: (weatherId: WeatherId) => WeatherConfig;
   getEstimatedPackRates: (overrides?: {
@@ -955,6 +962,15 @@ export function createSaveManager(deps: SaveManagerDeps) {
         }
         deps.getState().parkExpanded = Boolean(parsed.parkExpanded);
         const activeGridSize = getGridSize();
+        const rawDhPos = parsed.doghousePos as { gx?: unknown; gy?: unknown } | undefined;
+        const cleanDhGx = rawDhPos && Number.isInteger(rawDhPos.gx) && (rawDhPos.gx as number) >= 0 && (rawDhPos.gx as number) < activeGridSize
+          ? (rawDhPos.gx as number)
+          : DOGHOUSE_TILE.gx;
+        const cleanDhGy = rawDhPos && Number.isInteger(rawDhPos.gy) && (rawDhPos.gy as number) >= 0 && (rawDhPos.gy as number) < activeGridSize
+          ? (rawDhPos.gy as number)
+          : DOGHOUSE_TILE.gy;
+        deps.getState().doghousePos = { gx: cleanDhGx, gy: cleanDhGy };
+        deps.getState().doghouseRotation = normalizeDecorRotation(parsed.doghouseRotation);
         deps.getState().decorInventory = mergedDecorInv;
         if (!Array.isArray(deps.getState().placedDecorations)) {
           deps.getState().placedDecorations = [];
@@ -964,26 +980,53 @@ export function createSaveManager(deps: SaveManagerDeps) {
               if (!d || typeof d.type !== 'string' || !(d.type in DECOR_CONFIG)) return false;
               if (d.type === 'doghouseManor') return true;
               if (!Number.isInteger(d.gx) || !Number.isInteger(d.gy)) return false;
-              const footprint = getDecorFootprint(d.type, d.gx, d.gy);
+              const rot = isRotatableDecor(d.type) ? normalizeDecorRotation(d.rotation) : 0;
+              const footprint = getDecorFootprint(d.type, d.gx, d.gy, rot);
               return footprint.every(
                 t => t.gx >= 0 && t.gx < activeGridSize && t.gy >= 0 && t.gy < activeGridSize
               );
             })
             .map(d => {
-              if (d.type === 'mushrooms') {
-                const validColor: MushroomColorId =
-                  typeof d.color === 'string' && d.color in MUSHROOM_COLOR_PALETTES
-                    ? (d.color as MushroomColorId)
-                    : 'lavender';
-                return { type: d.type, gx: d.gx, gy: d.gy, color: validColor };
+              let gx = d.gx;
+              let gy = d.gy;
+              if (d.type === 'doghouseManor') {
+                const maxManor = Math.max(0, activeGridSize - 2);
+                gx = Number.isInteger(d.gx) ? Math.max(0, Math.min(maxManor, d.gx)) : 0;
+                gy = Number.isInteger(d.gy) ? Math.max(0, Math.min(maxManor, d.gy)) : 0;
               }
-              return { type: d.type, gx: d.gx, gy: d.gy };
+              const entry: PlacedDecor = { type: d.type, gx, gy };
+              if (isValidDecorColor(d.type, d.color)) {
+                entry.color = d.color;
+              } else if (d.type === 'mushrooms') {
+                entry.color = 'lavender';
+              }
+              if (isRotatableDecor(d.type)) {
+                const rot = normalizeDecorRotation(d.rotation);
+                if (rot !== 0) entry.rotation = rot;
+              }
+              return entry;
             });
         }
         deps.getState().selectedMushroomColor =
           typeof deps.getState().selectedMushroomColor === 'string' && deps.getState().selectedMushroomColor in MUSHROOM_COLOR_PALETTES
             ? deps.getState().selectedMushroomColor
             : 'lavender';
+        const rawSelectedDecorColors = (deps.getState().selectedDecorColors && typeof deps.getState().selectedDecorColors === 'object')
+          ? deps.getState().selectedDecorColors as Record<string, unknown>
+          : {};
+        const cleanSelectedDecorColors: Partial<Record<DecorType, string>> = {};
+        DECOR_TYPES.forEach(type => {
+          const rawColor = rawSelectedDecorColors[type];
+          if (isValidDecorColor(type, rawColor)) {
+            cleanSelectedDecorColors[type] = rawColor;
+          }
+        });
+        if (!cleanSelectedDecorColors.mushrooms) {
+          cleanSelectedDecorColors.mushrooms = deps.getState().selectedMushroomColor;
+        } else {
+          deps.getState().selectedMushroomColor = cleanSelectedDecorColors.mushrooms as MushroomColorId;
+        }
+        deps.getState().selectedDecorColors = cleanSelectedDecorColors;
 
         // One-time migration for legacy saves where Park Sign, Starter Tree, and Starter Mushrooms lived in starterProps
         if (isLegacyLandmarkSave) {
@@ -1004,7 +1047,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
             if (gx === bowlGxMig && gy === bowlGyMig) return false;
             if (rawTileMap[`${gx},${gy}`] === 'water') return false;
             return !deps.getState().placedDecorations.some(dec =>
-              getDecorFootprint(dec.type, dec.gx, dec.gy).some(t => t.gx === gx && t.gy === gy)
+              getDecorFootprint(dec.type, dec.gx, dec.gy, dec.rotation).some(t => t.gx === gx && t.gy === gy)
             );
           };
 
@@ -1098,9 +1141,15 @@ export function createSaveManager(deps: SaveManagerDeps) {
             ) {
               if (val === 'water') {
                 const tileKey = `${gx},${gy}`;
+                const occLabel = occupiedForWaterSanitize.get(tileKey);
+                const isCedarBridge =
+                  occLabel === 'steppingPath' &&
+                  deps.getState().placedDecorations.some(
+                    d => d.type === 'steppingPath' && d.color === 'cedar' && d.gx === gx && d.gy === gy
+                  );
                 if (
                   deps.getNav().isOuterEdgeTile(gx, gy, activeGridSize) ||
-                  occupiedForWaterSanitize.has(tileKey) ||
+                  (Boolean(occLabel) && !isCedarBridge) ||
                   tileKey === bowlTileKeyForSanitize ||
                   keptWaterCount >= maxWaterAllowed
                 ) {
@@ -1113,22 +1162,20 @@ export function createSaveManager(deps: SaveManagerDeps) {
           });
         }
         deps.getState().tileMap = cleanTileMap;
-        const rawManorColors = (deps.getState().unlockedManorColors && typeof deps.getState().unlockedManorColors === 'object')
-          ? deps.getState().unlockedManorColors as Partial<Record<ManorColorUpgradeId, unknown>>
-          : {};
+        // All Grand Doghouse Manor colors are free and unlocked for every player
         deps.getState().unlockedManorColors = {
-          ivory: Boolean(rawManorColors.ivory),
-          sage: Boolean(rawManorColors.sage),
-          rose: Boolean(rawManorColors.rose),
-          midnight: Boolean(rawManorColors.midnight)
+          ivory: true,
+          sage: true,
+          rose: true,
+          midnight: true
         };
         const rawActiveManorColor = deps.getState().manorColor;
         if (
           rawActiveManorColor === 'classic' ||
-          (
-            (rawActiveManorColor === 'ivory' || rawActiveManorColor === 'sage' || rawActiveManorColor === 'rose' || rawActiveManorColor === 'midnight') &&
-            deps.getState().unlockedManorColors[rawActiveManorColor]
-          )
+          rawActiveManorColor === 'ivory' ||
+          rawActiveManorColor === 'sage' ||
+          rawActiveManorColor === 'rose' ||
+          rawActiveManorColor === 'midnight'
         ) {
           deps.getState().manorColor = rawActiveManorColor;
         } else {

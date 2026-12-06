@@ -1,4 +1,5 @@
 import {
+  DecorRotation,
   DuckRenderState,
   FrisbeeRenderState,
   PlacedDecor,
@@ -67,7 +68,7 @@ export interface DogEntityLike {
   petBounce: number;
   breed: string;
   rosterId: string;
-  slideTarget: { gx: number; gy: number } | null;
+  slideTarget: { gx: number; gy: number; rotation?: DecorRotation } | null;
   drinkTarget: DrinkTarget | null;
   treatTarget: WorldTreat | null;
   swimTarget: SwimTarget | null;

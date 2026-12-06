@@ -18,8 +18,8 @@ export const PRESTIGE_MAX_BONUS_PER_RUN =
 export const MAX_PRESTIGE_BONUS_TOTAL =
   Math.round(MAX_PRESTIGE_LEVEL * PRESTIGE_MAX_BONUS_PER_RUN * 10_000) / 10_000; // 250
 export const PRESTIGE_SHINY_BOOST_CAP = 3.0; // Capped at 3x base Shiny odds
-/** Percentage of unspent Magic Bones carried over when Prestiging (25%). */
-export const PRESTIGE_MAGIC_CARRYOVER_RATE = 0.25;
+/** Percentage of unspent Magic Bones carried over when Prestiging (0% — all bones reset). */
+export const PRESTIGE_MAGIC_CARRYOVER_RATE = 0;
 
 export const STARTER_SHINY_ODDS = 1 / 325;
 export const BASE_SPAWN_SHINY_ODDS = 1 / 650;
@@ -31,7 +31,7 @@ export const BASE_MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours
 export const MANOR_MAX_OFFLINE_SECONDS = 48 * 60 * 60; // 48 hours
 export const AWAY_MIN_SECONDS = 15;
 export const MAX_TOTAL_OFFLINE_RATE = 0.75;
-export const BASE_OFFLINE_MAGIC_FACTOR = 0.15;
+export const BASE_OFFLINE_MAGIC_FACTOR = 0.25;
 
 export const DOG_LEVEL_SOFT_CAP = 100;
 export const DOG_LEVEL_BASE_RATE = 0.01;

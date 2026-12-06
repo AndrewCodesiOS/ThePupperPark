@@ -189,4 +189,102 @@ describe('parkNavigation', () => {
     // At least one intermediate waypoint curves off the y=4.5 center line around the sleeping dog
     expect(path!.some(wp => Math.abs(wp.gy - 4.5) > 0.25)).toBe(true);
   });
+
+  it('tracks dynamic obstacle bounds when Starter Doghouse or Grand Doghouse Manor is moved', () => {
+    const { nav, replaceState } = makeNavHarness();
+    // Default starter doghouse at (1, 1)
+    expect(nav.isInsideDoghouseObstacle(1.5, 1.5)).toBe(true);
+    expect(nav.isInsideDoghouseObstacle(5.5, 4.5)).toBe(false);
+
+    // Move Starter Doghouse to (5, 4)
+    replaceState({
+      hasDuck: false,
+      hasFrisbee: false,
+      hasTennisBall: false,
+      placedDecorations: [],
+      tileMap: {},
+      doghousePos: { gx: 5, gy: 4 }
+    });
+    expect(nav.isInsideDoghouseObstacle(1.5, 1.5)).toBe(false);
+    expect(nav.isInsideDoghouseObstacle(5.5, 4.5)).toBe(true);
+
+    // Upgrade & move Grand Doghouse Manor to (3, 3) occupying 2x2 (3..5, 3..5)
+    const manorHarness = makeNavHarness({
+      hasGrandDoghouse: true,
+      placedDecorations: [{ type: 'doghouseManor', gx: 3, gy: 3 }]
+    });
+    expect(manorHarness.nav.isInsideDoghouseObstacle(1.0, 1.0)).toBe(false);
+    expect(manorHarness.nav.isInsideDoghouseObstacle(3.5, 3.5)).toBe(true);
+    expect(manorHarness.nav.isInsideDoghouseObstacle(4.6, 4.6)).toBe(true);
+  });
+
+  it('treats Cedar Planks over water as walkable bridges while blocking water under stone paths', () => {
+    const { nav } = makeNavHarness({
+      tileMap: { '4,4': 'water', '4,5': 'water' },
+      placedDecorations: [
+        { type: 'steppingPath', gx: 4, gy: 4, color: 'cedar' },
+        { type: 'steppingPath', gx: 3, gy: 4, color: 'cedar' },
+        { type: 'steppingPath', gx: 5, gy: 4, color: 'flagstone' }
+      ]
+    });
+
+    // Bridged water tile (4,4) acts as walkable dry deck; open water tile (4,5) stays swimming water
+    expect(nav.isWaterTile(4.5, 4.5)).toBe(false);
+    expect(nav.isLiquidWaterTile(4.5, 4.5)).toBe(false);
+    expect(nav.isWaterTile(4.5, 5.5)).toBe(true);
+    // Underlying water tile still counts toward total pond water count
+    expect(nav.getWaterTileCount()).toBe(2);
+
+    // Painting water under Cedar Planks at (3,4) is allowed, but blocked under Flagstone at (5,4)
+    expect(nav.canPaintWaterAt(3, 4).ok).toBe(true);
+    expect(nav.canPaintWaterAt(5, 4).ok).toBe(false);
+  });
+
+  it('blocks dogs from walking or pathfinding through connected, standalone, and diagonal fences', () => {
+    // Full horizontal fence wall across gy=4 from gx=0..7 with NO gate
+    const fullWall: PlacedDecor[] = Array.from({ length: 8 }, (_, gx) => ({
+      type: 'fence' as const,
+      gx,
+      gy: 4,
+      rotation: 0
+    }));
+    const walled = makeNavHarness({ gridSize: 8, placedDecorations: fullWall });
+    // Segment straight across fence midpoint AND seam between tiles must be blocked
+    expect(walled.nav.segmentBlockedByObstacles(3.5, 3.5, 3.5, 5.5, 0.02)).toBe(true);
+    expect(walled.nav.segmentBlockedByObstacles(4.0, 3.5, 4.0, 5.5, 0.02)).toBe(true);
+    // No A* path can cross a sealed fence wall
+    expect(walled.nav.findNavPath(3.5, 2.5, 3.5, 6.5)).toBeNull();
+
+    // Open a 1-tile gate at gx=6 -> A* must route around through gx=6..7 without crossing gy=4 at gx<6
+    const gatedWall = fullWall.filter(f => f.gx !== 6);
+    const gated = makeNavHarness({ gridSize: 8, placedDecorations: gatedWall });
+    const path = gated.nav.findNavPath(2.5, 2.5, 2.5, 6.5);
+    expect(path).not.toBeNull();
+    expect(path!.some(wp => wp.gx >= 5.9 && wp.gx <= 7.1)).toBe(true);
+    // Verify no consecutive segment in the returned path crosses any fence barrier
+    let prev = { gx: 2.5, gy: 2.5 };
+    for (const wp of path!) {
+      expect(gated.nav.segmentBlockedByObstacles(prev.gx, prev.gy, wp.gx, wp.gy, 0.01)).toBe(false);
+      prev = wp;
+    }
+
+    // Standalone fence and 45°-diagonal fence also block walking straight across their rails
+    const standalone = makeNavHarness({
+      gridSize: 8,
+      placedDecorations: [{ type: 'fence', gx: 4, gy: 4, rotation: 0 }]
+    });
+    expect(standalone.nav.segmentBlockedByObstacles(4.3, 3.8, 4.3, 5.2, 0.02)).toBe(true);
+    expect(standalone.nav.segmentBlockedByObstacles(4.7, 3.8, 4.7, 5.2, 0.02)).toBe(true);
+
+    const diagonal = makeNavHarness({
+      gridSize: 8,
+      placedDecorations: [
+        { type: 'fence', gx: 3, gy: 3, rotation: 1 },
+        { type: 'fence', gx: 4, gy: 4, rotation: 1 }
+      ]
+    });
+    expect(diagonal.nav.segmentBlockedByObstacles(3.2, 4.8, 4.8, 3.2, 0.02)).toBe(true);
+  });
 });
+
+

@@ -2,6 +2,7 @@ import {
   BASE_TILE_H,
   BASE_TILE_W,
   DOGHOUSE_TILE,
+  DecorRotation,
   DuckRenderState,
   FrisbeeRenderState,
   GRAND_DOGHOUSE_ANCHOR,
@@ -13,6 +14,13 @@ import {
   TennisBallRenderState,
   WorldTreat
 } from '../state/gameState';
+import {
+  DecorColorVariant,
+  getFenceAnchorOffset,
+  getSlideBasis,
+  normalizeDecorRotation,
+  resolveDecorColorVariant
+} from '../decorPalettes';
 import { WeatherId } from '../weather';
 import { HUD_BONE_PRESETS, drawHudStyleBone } from '../uiIcons';
 import {
@@ -22,6 +30,17 @@ import {
   drawMiniSparkle as drawMiniSparkleBase,
   drawRoundedRect
 } from './isoProjection';
+
+export interface NeighborMask {
+  n: boolean;
+  s: boolean;
+  e: boolean;
+  w: boolean;
+  ne?: boolean;
+  nw?: boolean;
+  se?: boolean;
+  sw?: boolean;
+}
 
 export interface ParkDecorStateView {
   readonly doghouseChristmasLightsUnlocked: boolean;
@@ -178,8 +197,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     );
   };
 
-  const createIsoProjector = (): IsoProjector =>
-    createIsoProjectorBase(ctx, deps.getCameraAngle(), BASE_TILE_W, BASE_TILE_H);
+  const createIsoProjector = (extraRotationRad = 0): IsoProjector =>
+    createIsoProjectorBase(ctx, deps.getCameraAngle() + extraRotationRad, BASE_TILE_W, BASE_TILE_H);
 
   const drawMiniSparkle = (
     x: number,
@@ -575,15 +594,20 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     }
   }
 
-  function drawDoghouse(): void {
-    const pos = getCenteredTilePos(DOGHOUSE_TILE.gx, DOGHOUSE_TILE.gy);
+  function drawDoghouse(
+    gx: number = DOGHOUSE_TILE.gx,
+    gy: number = DOGHOUSE_TILE.gy,
+    rotation?: DecorRotation
+  ): void {
+    const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const rot = normalizeDecorRotation(rotation);
     const glowStrength = Math.min(1, 0.28 + weatherWeights.twilight * 0.9 + weatherWeights.aurora * 0.92 + weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.75 + weatherWeights.snow * 0.38);
     const stateView = deps.getState();
     const lightsActive = Boolean(stateView.doghouseChristmasLightsUnlocked && stateView.doghouseChristmasLightsOn);
 
     const drawDoghouseLocal = (): void => {
-      const iso = createIsoProjector();
+      const iso = createIsoProjector(rot * (Math.PI / 4));
 
     // 1. Grounded soft isometric shadow following the rotated cabin footprint
     const shadowPts = [
@@ -998,7 +1022,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const glowStep = Math.round(glowStrength * 20);
       const angleStep = Math.round(((deps.getCameraAngle() % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * 180 / Math.PI);
       drawCachedLocalSprite(
-        `doghouse|a${angleStep}|sn${snowStep}|g${glowStep}`,
+        `doghouse|r${rot}|a${angleStep}|sn${snowStep}|g${glowStep}`,
         pos.x,
         pos.y,
         scale,
@@ -1015,12 +1039,16 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawGrandDoghouseManor(): void {
-    const pos = gridToScreen(1.0, 1.0);
+  function drawGrandDoghouseManor(
+    gx: number = GRAND_DOGHOUSE_ANCHOR.gx,
+    gy: number = GRAND_DOGHOUSE_ANCHOR.gy,
+    rotation?: DecorRotation
+  ): void {
+    const pos = gridToScreen(gx + 1.0, gy + 1.0);
     const scale = getScale();
     const glowStrength = Math.min(1, 0.34 + weatherWeights.twilight * 0.9 + weatherWeights.aurora * 0.92 + weatherWeights.rain * 0.45 + weatherWeights.heavyRain * 0.75 + weatherWeights.snow * 0.38);
     const palette = MANOR_COLOR_PALETTES[deps.getState().manorColor || 'classic'] || MANOR_COLOR_PALETTES.classic;
-    const iso = createIsoProjector();
+    const iso = createIsoProjector(normalizeDecorRotation(rotation) * (Math.PI / 4));
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
@@ -2083,12 +2111,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawDetailedTreeAt(gx: number, gy: number): void {
+  function drawDetailedTreeAt(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
     const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    const variant = resolveDecorColorVariant('tree', colorId);
     drawCachedLocalSprite(
-      `oak_tree|sn${snowStep}`,
+      `oak_tree|c${variant.id}|sn${snowStep}`,
       pos.x,
       pos.y,
       scale,
@@ -2141,16 +2170,16 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.quadraticCurveTo(2.0, -7, 1.4, -14.5);
     ctx.stroke();
 
-    // Deep forest shaded underside foliage puffs
-    ctx.fillStyle = '#1b7a43';
+    // Deep shaded underside foliage puffs
+    ctx.fillStyle = variant.id === 'oak' ? '#1b7a43' : variant.dark;
     ctx.beginPath();
     ctx.arc(-11.5, -25.5, 11.2, 0, Math.PI * 2);
     ctx.arc(11.8, -25.0, 10.8, 0, Math.PI * 2);
     ctx.arc(0, -23.5, 13.0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rich mid-emerald canopy body clusters
-    ctx.fillStyle = '#27ae60';
+    // Rich mid canopy body clusters
+    ctx.fillStyle = variant.id === 'oak' ? '#27ae60' : variant.primary;
     ctx.beginPath();
     ctx.arc(-10.5, -30.5, 11.5, 0, Math.PI * 2);
     ctx.arc(10.5, -30.0, 11.2, 0, Math.PI * 2);
@@ -2158,15 +2187,15 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
 
     // Vibrant upper leaf puffs
-    ctx.fillStyle = '#2ecc71';
+    ctx.fillStyle = variant.id === 'oak' ? '#2ecc71' : variant.accent;
     ctx.beginPath();
     ctx.arc(-7.5, -35.8, 9.6, 0, Math.PI * 2);
     ctx.arc(7.8, -35.0, 9.2, 0, Math.PI * 2);
     ctx.arc(0.5, -40.5, 10.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sunlit golden-lime crown highlights
-    ctx.fillStyle = '#7bed9f';
+    // Sunlit crown highlights
+    ctx.fillStyle = variant.id === 'oak' ? '#7bed9f' : variant.secondary;
     ctx.beginPath();
     ctx.arc(-5.2, -39.5, 5.4, 0, Math.PI * 2);
     ctx.arc(3.8, -42.5, 5.0, 0, Math.PI * 2);
@@ -2174,7 +2203,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
 
     // Tiny decorative leaf stipples for storybook texture
-    ctx.fillStyle = 'rgba(220, 255, 210, 0.55)';
+    ctx.fillStyle = variant.id === 'oak' ? 'rgba(220, 255, 210, 0.55)' : 'rgba(255, 255, 255, 0.45)';
     [
       { x: -11, y: -33, r: 1.5 },
       { x: -2, y: -45, r: 1.7 },
@@ -2237,9 +2266,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     return [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
   }
 
-  function drawParkSignpost(gx: number, gy: number): void {
+  function drawParkSignpost(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('parkSign', colorId);
+    const isClassic = variant.id === 'classic';
     const glowStrength = Math.min(
       1,
       0.22 +
@@ -2301,16 +2332,16 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.rotate(wobble);
     }
 
-    // 3. Twin hand-hewn cedar posts
+    // 3. Twin hand-hewn posts
     const postXs = [-14.5, 14.5];
     postXs.forEach(px => {
-      // Main cedar post body
+      // Main post body
       const postGrad = ctx.createLinearGradient(px - 2.6, 0, px + 2.6, 0);
-      postGrad.addColorStop(0, '#5a3217');
-      postGrad.addColorStop(0.45, '#8a5228');
-      postGrad.addColorStop(1, '#4b2711');
+      postGrad.addColorStop(0, isClassic ? '#5a3217' : variant.dark);
+      postGrad.addColorStop(0.45, isClassic ? '#8a5228' : variant.primary);
+      postGrad.addColorStop(1, isClassic ? '#4b2711' : variant.dark);
       ctx.fillStyle = postGrad;
-      ctx.strokeStyle = '#361b0b';
+      ctx.strokeStyle = isClassic ? '#361b0b' : variant.dark;
       ctx.lineWidth = 1.0;
       ctx.beginPath();
       ctx.roundRect(px - 2.6, -34.5, 5.2, 36.8, [2.2, 2.2, 1.2, 1.2]);
@@ -2326,8 +2357,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.stroke();
 
       // Post cap finial
-      ctx.fillStyle = '#6f3e1d';
-      ctx.strokeStyle = '#361b0b';
+      ctx.fillStyle = isClassic ? '#6f3e1d' : variant.primary;
+      ctx.strokeStyle = isClassic ? '#361b0b' : variant.dark;
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.roundRect(px - 3.3, -36.5, 6.6, 2.8, 1.2);
@@ -2356,19 +2387,19 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       }
     });
 
-    // 4. Main carved wooden signboard
+    // 4. Main carved signboard
     const boardW = 48;
     const boardH = 22.5;
     const boardX = -boardW / 2;
     const boardY = -32.2;
 
-    // Outer dark timber frame
+    // Outer frame
     const frameGrad = ctx.createLinearGradient(0, boardY, 0, boardY + boardH);
-    frameGrad.addColorStop(0, '#9b5e2e');
-    frameGrad.addColorStop(0.55, '#7c4820');
-    frameGrad.addColorStop(1, '#5d3315');
+    frameGrad.addColorStop(0, isClassic ? '#9b5e2e' : variant.secondary);
+    frameGrad.addColorStop(0.55, isClassic ? '#7c4820' : variant.primary);
+    frameGrad.addColorStop(1, isClassic ? '#5d3315' : variant.dark);
     ctx.fillStyle = frameGrad;
-    ctx.strokeStyle = '#361b0b';
+    ctx.strokeStyle = isClassic ? '#361b0b' : variant.dark;
     ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.roundRect(boardX, boardY, boardW, boardH, 4.2);
@@ -2500,7 +2531,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const snowStep = Math.round(snowAmount * 40);
       const glowStep = Math.round(glowStrength * 20);
       drawCachedLocalSprite(
-        `park_sign|n${parkLabel}|sn${snowStep}|g${glowStep}`,
+        `park_sign|c${variant.id}|n${parkLabel}|sn${snowStep}|g${glowStep}`,
         pos.x,
         pos.y,
         scale,
@@ -2517,13 +2548,15 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawCustomTree(gx: number, gy: number): void {
-    drawDetailedTreeAt(gx, gy);
+  function drawCustomTree(gx: number, gy: number, colorId?: string): void {
+    drawDetailedTreeAt(gx, gy, colorId);
   }
 
-  function drawPineTree(gx: number, gy: number): void {
+  function drawPineTree(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('pineTree', colorId);
+    const isClassicSpruce = variant.id === 'spruce';
     const snowCover = deps.getSnowGroundCover();
     const state = deps.getState();
     const lightsOn = Boolean(state.doghouseChristmasLightsUnlocked && state.pineTreeChristmasLightsOn);
@@ -2628,7 +2661,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.save();
       ctx.translate(0, 1.35);
       traceBoughTier(tier.yBase, tier.yTip + 1.0, tier.halfW * 0.99, tier.droop, sOff, tier.lobes);
-      ctx.fillStyle = '#0e4731';
+      ctx.fillStyle = isClassicSpruce ? '#0e4731' : variant.dark;
       ctx.fill();
       ctx.restore();
 
@@ -2639,9 +2672,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         sOff + tier.halfW,
         tier.yBase
       );
-      boughGrad.addColorStop(0, idx >= 2 ? '#2aa360' : '#228e52');
-      boughGrad.addColorStop(0.52, '#1a7546');
-      boughGrad.addColorStop(1, '#125336');
+      boughGrad.addColorStop(0, isClassicSpruce ? (idx >= 2 ? '#2aa360' : '#228e52') : (idx >= 2 ? variant.secondary : variant.accent));
+      boughGrad.addColorStop(0.52, isClassicSpruce ? '#1a7546' : variant.primary);
+      boughGrad.addColorStop(1, isClassicSpruce ? '#125336' : variant.dark);
       traceBoughTier(tier.yBase, tier.yTip, tier.halfW, tier.droop, sOff, tier.lobes);
       ctx.fillStyle = boughGrad;
       ctx.fill();
@@ -2650,7 +2683,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.stroke();
 
       // Sunlit alpine-green left-upper needle highlight facet
-      ctx.fillStyle = idx >= 2 ? 'rgba(106, 224, 148, 0.36)' : 'rgba(72, 198, 122, 0.28)';
+      ctx.fillStyle = isClassicSpruce
+        ? (idx >= 2 ? 'rgba(106, 224, 148, 0.36)' : 'rgba(72, 198, 122, 0.28)')
+        : 'rgba(255, 255, 255, 0.22)';
       ctx.beginPath();
       ctx.moveTo(sOff, tier.yTip + 0.6);
       ctx.quadraticCurveTo(
@@ -2831,9 +2866,10 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawFlowerPatch(gx: number, gy: number): void {
+  function drawFlowerPatch(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('flowers', colorId);
     const breezeAmp = 0.55 + weatherWeights.windy * 1.15;
     const tileSeed = gx * 2.13 + gy * 3.41;
 
@@ -2961,14 +2997,34 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
 
     // Multi-petal storybook blossoms arranged back-to-front with gentle breeze sway
+    const isMeadow = variant.id === 'meadow';
+    const flowerPalette = isMeadow
+      ? [
+          { c: '#a29bfe', shade: '#6c5ce7', hi: '#e3e0ff', center: '#fff3b0' },
+          { c: '#ff7675', shade: '#d63031', hi: '#ffc2c2', center: '#ffeaa7' },
+          { c: '#fd79a8', shade: '#d63384', hi: '#ffd0e3', center: '#ffeaa7' },
+          { c: '#ffeaa7', shade: '#f39c12', hi: '#fffbe6', center: '#e17055' },
+          { c: '#ffffff', shade: '#ced6e0', hi: '#ffffff', center: '#f9ca24' },
+          { c: '#74b9ff', shade: '#0984e3', hi: '#d0e8ff', center: '#ffeaa7' },
+          { c: '#fab1a0', shade: '#e17055', hi: '#ffe3dc', center: '#fff3b0' }
+        ]
+      : [
+          { c: variant.primary, shade: variant.dark, hi: variant.glow || '#ffffff', center: variant.accent },
+          { c: variant.secondary, shade: variant.dark, hi: '#ffffff', center: variant.accent },
+          { c: variant.primary, shade: variant.dark, hi: variant.secondary, center: '#fff3b0' },
+          { c: variant.accent, shade: variant.primary, hi: '#ffffff', center: variant.dark },
+          { c: variant.glow || '#ffffff', shade: variant.secondary, hi: '#ffffff', center: variant.accent },
+          { c: variant.secondary, shade: variant.dark, hi: variant.glow || '#ffffff', center: '#ffeaa7' },
+          { c: variant.primary, shade: variant.dark, hi: variant.secondary, center: variant.accent }
+        ];
     const flowerData = [
-      { bx: -3.2, by: -2.2, h: 11.2, lean: -1.6, r: 4.5, petals: 5, c: '#a29bfe', shade: '#6c5ce7', hi: '#e3e0ff', center: '#fff3b0', phase: 0.4 },
-      { bx: 4.6, by: -2.0, h: 10.8, lean: 1.8, r: 4.4, petals: 5, c: '#ff7675', shade: '#d63031', hi: '#ffc2c2', center: '#ffeaa7', phase: 1.5 },
-      { bx: -8.2, by: 0.4, h: 8.8, lean: -2.2, r: 4.1, petals: 5, c: '#fd79a8', shade: '#d63384', hi: '#ffd0e3', center: '#ffeaa7', phase: 2.3 },
-      { bx: 9.0, by: 0.6, h: 8.6, lean: 2.3, r: 4.0, petals: 5, c: '#ffeaa7', shade: '#f39c12', hi: '#fffbe6', center: '#e17055', phase: 3.1 },
-      { bx: 0.4, by: 0.8, h: 9.8, lean: -0.4, r: 4.7, petals: 6, c: '#ffffff', shade: '#ced6e0', hi: '#ffffff', center: '#f9ca24', phase: 0.9 },
-      { bx: -4.4, by: 2.6, h: 7.4, lean: -1.1, r: 3.9, petals: 5, c: '#74b9ff', shade: '#0984e3', hi: '#d0e8ff', center: '#ffeaa7', phase: 4.0 },
-      { bx: 5.0, by: 2.8, h: 7.2, lean: 1.2, r: 3.9, petals: 5, c: '#fab1a0', shade: '#e17055', hi: '#ffe3dc', center: '#fff3b0', phase: 5.1 }
+      { bx: -3.2, by: -2.2, h: 11.2, lean: -1.6, r: 4.5, petals: 5, ...flowerPalette[0], phase: 0.4 },
+      { bx: 4.6, by: -2.0, h: 10.8, lean: 1.8, r: 4.4, petals: 5, ...flowerPalette[1], phase: 1.5 },
+      { bx: -8.2, by: 0.4, h: 8.8, lean: -2.2, r: 4.1, petals: 5, ...flowerPalette[2], phase: 2.3 },
+      { bx: 9.0, by: 0.6, h: 8.6, lean: 2.3, r: 4.0, petals: 5, ...flowerPalette[3], phase: 3.1 },
+      { bx: 0.4, by: 0.8, h: 9.8, lean: -0.4, r: 4.7, petals: 6, ...flowerPalette[4], phase: 0.9 },
+      { bx: -4.4, by: 2.6, h: 7.4, lean: -1.1, r: 3.9, petals: 5, ...flowerPalette[5], phase: 4.0 },
+      { bx: 5.0, by: 2.8, h: 7.2, lean: 1.2, r: 3.9, petals: 5, ...flowerPalette[6], phase: 5.1 }
     ];
 
     flowerData.forEach(f => {
@@ -3114,9 +3170,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
   }
 
 
-  function drawWaterFountain(gx: number, gy: number): void {
+  function drawWaterFountain(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('fountain', colorId);
+    const isMarble = variant.id === 'marble';
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
@@ -3127,12 +3185,12 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(0, 5.5, 24, 11.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sculpted limestone base plinth
+    // Sculpted stone base plinth
     const baseGrad = ctx.createLinearGradient(-21, 0, 21, 0);
-    baseGrad.addColorStop(0, '#99a5b2');
-    baseGrad.addColorStop(0.32, '#dce3ea');
-    baseGrad.addColorStop(0.7, '#bfc8d2');
-    baseGrad.addColorStop(1, '#7f8c99');
+    baseGrad.addColorStop(0, isMarble ? '#99a5b2' : variant.dark);
+    baseGrad.addColorStop(0.32, isMarble ? '#dce3ea' : variant.secondary);
+    baseGrad.addColorStop(0.7, isMarble ? '#bfc8d2' : variant.primary);
+    baseGrad.addColorStop(1, isMarble ? '#7f8c99' : variant.dark);
     ctx.fillStyle = baseGrad;
     ctx.beginPath();
     ctx.ellipse(0, 3.2, 21, 10.2, 0, 0, Math.PI * 2);
@@ -3146,13 +3204,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(0, -2.5, 19.5, 9.2, 0, Math.PI, 0, true);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#6c7a89';
+    ctx.strokeStyle = isMarble ? '#6c7a89' : variant.dark;
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
-    // Beveled bright marble outer rim
-    ctx.fillStyle = '#eef3f7';
-    ctx.strokeStyle = '#9aa7b4';
+    // Beveled outer rim
+    ctx.fillStyle = isMarble ? '#eef3f7' : variant.secondary;
+    ctx.strokeStyle = isMarble ? '#9aa7b4' : variant.dark;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.ellipse(0, -2.5, 19.5, 9.2, 0, 0, Math.PI * 2);
@@ -3160,14 +3218,14 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Recessed inner basin wall
-    ctx.fillStyle = '#7f8fa6';
+    ctx.fillStyle = isMarble ? '#7f8fa6' : variant.dark;
     ctx.beginPath();
     ctx.ellipse(0, -2.2, 16.5, 7.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Layered turquoise-to-cerulean water pool
+    // Layered water pool
     const waterGrad = ctx.createRadialGradient(-3, -3.5, 2, 0, -2, 16);
-    waterGrad.addColorStop(0, '#48dbfb');
+    waterGrad.addColorStop(0, isMarble ? '#48dbfb' : variant.accent);
     waterGrad.addColorStop(0.55, '#0984e3');
     waterGrad.addColorStop(1, '#0652dd');
     ctx.fillStyle = waterGrad;
@@ -3194,12 +3252,12 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(-4.5, -2.5, 5.5, 2.1, -0.15, Math.PI * 1.05, Math.PI * 1.85);
     ctx.stroke();
 
-    // Fluted center marble column
+    // Fluted center stone column
     const colGrad = ctx.createLinearGradient(-4.5, 0, 4.5, 0);
-    colGrad.addColorStop(0, '#9aa7b4');
-    colGrad.addColorStop(0.35, '#f5f8fa');
-    colGrad.addColorStop(0.75, '#cfd8e0');
-    colGrad.addColorStop(1, '#83919e');
+    colGrad.addColorStop(0, isMarble ? '#9aa7b4' : variant.dark);
+    colGrad.addColorStop(0.35, isMarble ? '#f5f8fa' : variant.secondary);
+    colGrad.addColorStop(0.75, isMarble ? '#cfd8e0' : variant.primary);
+    colGrad.addColorStop(1, isMarble ? '#83919e' : variant.dark);
     ctx.fillStyle = colGrad;
     ctx.beginPath();
     ctx.moveTo(-4.8, -1.5);
@@ -3208,18 +3266,18 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.lineTo(4.8, -1.5);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#7e8c99';
+    ctx.strokeStyle = isMarble ? '#7e8c99' : variant.dark;
     ctx.lineWidth = 0.8;
     ctx.stroke();
 
     // Decorative carved pedestal base ring
-    ctx.fillStyle = '#e6edf2';
+    ctx.fillStyle = isMarble ? '#e6edf2' : variant.secondary;
     ctx.beginPath();
     ctx.ellipse(0, -2.2, 6.2, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Mid-tier sculpted saucer bowl underside
-    ctx.fillStyle = '#a5b2bf';
+    ctx.fillStyle = isMarble ? '#a5b2bf' : variant.primary;
     ctx.beginPath();
     ctx.ellipse(0, -16.8, 10.8, 4.8, 0, 0, Math.PI);
     ctx.quadraticCurveTo(-5, -12.5, 0, -12.2);
@@ -3228,8 +3286,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
 
     // Mid-tier saucer rim
-    ctx.fillStyle = '#f1f5f8';
-    ctx.strokeStyle = '#8b99a7';
+    ctx.fillStyle = isMarble ? '#f1f5f8' : variant.secondary;
+    ctx.strokeStyle = isMarble ? '#8b99a7' : variant.dark;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.ellipse(0, -17.4, 11.4, 5.0, 0, 0, Math.PI * 2);
@@ -3238,7 +3296,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Mid-tier water pool
     const midWaterGrad = ctx.createRadialGradient(-2, -18, 1, 0, -17.4, 9.5);
-    midWaterGrad.addColorStop(0, '#74f0ff');
+    midWaterGrad.addColorStop(0, isMarble ? '#74f0ff' : (variant.glow || variant.accent));
     midWaterGrad.addColorStop(1, '#0984e3');
     ctx.fillStyle = midWaterGrad;
     ctx.beginPath();
@@ -3256,8 +3314,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
 
     // Top small saucer & brass nozzle
-    ctx.fillStyle = '#eef3f7';
-    ctx.strokeStyle = '#8b99a7';
+    ctx.fillStyle = isMarble ? '#eef3f7' : variant.secondary;
+    ctx.strokeStyle = isMarble ? '#8b99a7' : variant.dark;
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.ellipse(0, -27.2, 5.2, 2.3, 0, 0, Math.PI * 2);
@@ -3369,17 +3427,24 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawHydrantBody(isGold: boolean): void {
+  function drawHydrantBody(isGold: boolean, variant?: DecorColorVariant): void {
+    const useCustom = Boolean(variant && ((isGold && variant.id !== 'gold') || (!isGold && variant.id !== 'classic')));
+    const vDark = useCustom && variant ? variant.dark : (isGold ? '#855806' : '#741616');
+    const vPrimary = useCustom && variant ? variant.primary : (isGold ? '#ffd32a' : '#e02f2f');
+    const vSecondary = useCustom && variant ? variant.secondary : (isGold ? '#fff4b8' : '#ff6b6b');
+    const vAccent = useCustom && variant ? variant.accent : (isGold ? '#ffe97f' : '#e6c25b');
+    const vStroke = useCustom && variant ? variant.dark : (isGold ? '#734d06' : '#5e1111');
+
     // Bolted cast-iron / gold octagonal anchor flange plate
-    ctx.fillStyle = isGold ? '#9e6f0c' : '#741616';
-    ctx.strokeStyle = isGold ? '#6d4a05' : '#4a0d0d';
+    ctx.fillStyle = vDark;
+    ctx.strokeStyle = vStroke;
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.ellipse(0, 2.2, 10.6, 4.9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = isGold ? '#d49d1b' : '#b22222';
+    ctx.fillStyle = useCustom ? vPrimary : (isGold ? '#d49d1b' : '#b22222');
     ctx.beginPath();
     ctx.ellipse(0, 0.9, 9.4, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -3394,7 +3459,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Tapered fluted cylinder barrel
     const bodyGrad = ctx.createLinearGradient(-7.2, 0, 7.2, 0);
-    if (isGold) {
+    if (useCustom) {
+      bodyGrad.addColorStop(0, vDark);
+      bodyGrad.addColorStop(0.28, vSecondary);
+      bodyGrad.addColorStop(0.56, vPrimary);
+      bodyGrad.addColorStop(0.84, vDark);
+      bodyGrad.addColorStop(1, vDark);
+    } else if (isGold) {
       bodyGrad.addColorStop(0, '#855806');
       bodyGrad.addColorStop(0.26, '#fff4b8');
       bodyGrad.addColorStop(0.54, '#ffd32a');
@@ -3408,7 +3479,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       bodyGrad.addColorStop(1, '#701010');
     }
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = isGold ? '#734d06' : '#5e1111';
+    ctx.strokeStyle = vStroke;
     ctx.lineWidth = 0.95;
     ctx.beginPath();
     ctx.moveTo(-7.2, 0.6);
@@ -3430,9 +3501,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     });
 
     // Lower collar ring + upper shoulder flange
-    const ringFill = isGold ? '#e8b62c' : '#c92323';
+    const ringFill = useCustom ? vPrimary : (isGold ? '#e8b62c' : '#c92323');
     ctx.fillStyle = ringFill;
-    ctx.strokeStyle = isGold ? '#734d06' : '#5e1111';
+    ctx.strokeStyle = vStroke;
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.ellipse(0, -4.4, 7.6, 2.6, 0, 0, Math.PI * 2);
@@ -3445,8 +3516,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Twin 3D angled side hose nozzles + hanging chains
-    const capMain = isGold ? '#ffe97f' : '#e6c25b';
-    const capEdge = isGold ? '#8d620b' : '#96761d';
+    const capMain = vAccent;
+    const capEdge = useCustom ? vDark : (isGold ? '#8d620b' : '#96761d');
     [-1, 1].forEach(side => {
       // Short hanging chain loop from neck to side nozzle
       ctx.strokeStyle = isGold ? '#cfa020' : '#bdc3c7';
@@ -3457,7 +3528,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.stroke();
 
       // Nozzle collar sleeve
-      ctx.fillStyle = isGold ? '#bd8a12' : '#ad1c1c';
+      ctx.fillStyle = useCustom ? vDark : (isGold ? '#bd8a12' : '#ad1c1c');
       ctx.fillRect(side < 0 ? -9.0 : 5.6, -16.8, 3.4, 5.4);
 
       // Brass/Gold threaded nozzle cap
@@ -3477,7 +3548,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     });
 
     // Central prominent steamer port cap with pentagonal nut
-    ctx.fillStyle = isGold ? '#bd8a12' : '#9c1919';
+    ctx.fillStyle = useCustom ? vDark : (isGold ? '#bd8a12' : '#9c1919');
     ctx.beginPath();
     ctx.arc(0, -12.6, 4.3, 0, Math.PI * 2);
     ctx.fill();
@@ -3497,7 +3568,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Scalloped ribbed domed bonnet cap
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = isGold ? '#734d06' : '#5e1111';
+    ctx.strokeStyle = vStroke;
     ctx.lineWidth = 0.95;
     ctx.beginPath();
     ctx.arc(0, -21.2, 6.8, Math.PI, 0);
@@ -3506,7 +3577,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Bonnet vertical ribs
-    ctx.strokeStyle = isGold ? 'rgba(255, 250, 210, 0.45)' : 'rgba(255, 210, 210, 0.32)';
+    ctx.strokeStyle = isGold ? 'rgba(255, 250, 210, 0.45)' : 'rgba(255, 255, 255, 0.32)';
     ctx.lineWidth = 0.85;
     ctx.beginPath();
     ctx.arc(0, -21.2, 5.2, Math.PI * 1.15, Math.PI * 1.45);
@@ -3563,12 +3634,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     }
   }
 
-  function drawFireHydrant(gx: number, gy: number): void {
+  function drawFireHydrant(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
     const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    const variant = resolveDecorColorVariant('hydrant', colorId);
     drawCachedLocalSprite(
-      `hydrant|sn${snowStep}`,
+      `hydrant|c${variant.id}|sn${snowStep}`,
       pos.x,
       pos.y,
       scale,
@@ -3580,18 +3652,19 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         ctx.ellipse(0, 4.0, 13.0, 6.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        drawHydrantBody(false);
+        drawHydrantBody(false, variant);
       }
     );
   }
 
-  function drawGoldenFireHydrant(gx: number, gy: number): void {
+  function drawGoldenFireHydrant(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
     const snowStep = Math.round(deps.getSnowGroundCover() * 40);
+    const variant = resolveDecorColorVariant('goldenHydrant', colorId);
 
     drawCachedLocalSprite(
-      `golden_hydrant|sn${snowStep}`,
+      `golden_hydrant|c${variant.id}|sn${snowStep}`,
       pos.x,
       pos.y,
       scale,
@@ -3627,7 +3700,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         ctx.ellipse(0, 1.4, 14.2, 6.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = '#e2b128';
+        ctx.strokeStyle = variant.id === 'gold' ? '#e2b128' : variant.primary;
         ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.ellipse(0, 0.4, 12.6, 5.4, 0, 0, Math.PI * 2);
@@ -3638,10 +3711,10 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         ctx.ellipse(0, -0.8, 11.8, 5.0, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Elevated sculpted 24k gold hydrant on plinth
+        // Elevated sculpted monument hydrant on plinth
         ctx.save();
         ctx.translate(0, -2.8);
-        drawHydrantBody(true);
+        drawHydrantBody(true, variant);
         ctx.restore();
       }
     );
@@ -3675,11 +3748,19 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawDogSlide(gx: number, gy: number): void {
-    const pStart = getCenteredTilePos(gx, gy);
-    const pEnd = getCenteredTilePos(gx + 1, gy);
-    const pSide = getCenteredTilePos(gx, gy + 1);
+  function drawDogSlide(gx: number, gy: number, colorId?: string, rotation?: DecorRotation): void {
+    const basis = getSlideBasis(gx, gy, rotation);
+    const pStart = gridToScreen(basis.startGx, basis.startGy);
+    const pEnd = gridToScreen(basis.startGx + basis.dirGx, basis.startGy + basis.dirGy);
+    const pSide = gridToScreen(basis.startGx + basis.sideGx, basis.startGy + basis.sideGy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('slide', colorId);
+    const frameMain = variant.accent;
+    const frameDark = variant.glow || '#1b4f72';
+    const frameLight = variant.id === 'classic' ? '#5dade2' : variant.accent;
+    const chuteLight = variant.secondary;
+    const chuteMid = variant.primary;
+    const chuteDark = variant.dark;
 
     const dirX = pEnd.x - pStart.x;
     const dirY = pEnd.y - pStart.y;
@@ -3724,9 +3805,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.closePath();
     ctx.fill();
 
-    // Royal-blue tubular A-frame support legs & cross-braces
-    const drawBluePipe = (x1: number, y1: number, x2: number, y2: number, width: number, color = '#2980b9'): void => {
-      ctx.strokeStyle = '#1b4f72';
+    // Tubular A-frame support legs & cross-braces
+    const drawFramePipe = (x1: number, y1: number, x2: number, y2: number, width: number, color = frameMain): void => {
+      ctx.strokeStyle = frameDark;
       ctx.lineWidth = width + 1.6 * scale;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -3743,53 +3824,53 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     };
 
     // Back & front vertical tower posts
-    drawBluePipe(towerCenter.x - latX, towerCenter.y - latY + 2 * scale, deckTop.x - latX, deckTop.y - latY, 3.2 * scale, '#2471a3');
-    drawBluePipe(towerCenter.x + latX, towerCenter.y + latY + 2 * scale, deckTop.x + latX, deckTop.y + latY, 3.2 * scale, '#3498db');
+    drawFramePipe(towerCenter.x - latX, towerCenter.y - latY + 2 * scale, deckTop.x - latX, deckTop.y - latY, 3.2 * scale, frameMain);
+    drawFramePipe(towerCenter.x + latX, towerCenter.y + latY + 2 * scale, deckTop.x + latX, deckTop.y + latY, 3.2 * scale, frameLight);
 
     // Horizontal stabilizer bar between tower legs
-    drawBluePipe(
+    drawFramePipe(
       towerCenter.x - latX,
       towerCenter.y - latY - deckH * 0.42,
       towerCenter.x + latX,
       towerCenter.y + latY - deckH * 0.42,
       2.4 * scale,
-      '#2e86c1'
+      frameMain
     );
 
     // Rear angled climbing ladder side rails
-    drawBluePipe(ladderFoot.x - latX, ladderFoot.y - latY + 2 * scale, deckTop.x - latX, deckTop.y - latY, 2.8 * scale, '#2471a3');
-    drawBluePipe(ladderFoot.x + latX, ladderFoot.y + latY + 2 * scale, deckTop.x + latX, deckTop.y + latY, 2.8 * scale, '#3498db');
+    drawFramePipe(ladderFoot.x - latX, ladderFoot.y - latY + 2 * scale, deckTop.x - latX, deckTop.y - latY, 2.8 * scale, frameMain);
+    drawFramePipe(ladderFoot.x + latX, ladderFoot.y + latY + 2 * scale, deckTop.x + latX, deckTop.y + latY, 2.8 * scale, frameLight);
 
-    // 4 crisp yellow-accented climbing rungs
+    // 4 crisp climbing rungs
     for (let i = 1; i <= 4; i++) {
       const t = i / 5;
       const rx = ladderFoot.x + (deckTop.x - ladderFoot.x) * t;
       const ry = ladderFoot.y + (deckTop.y - ladderFoot.y) * t;
-      drawBluePipe(rx - latX, ry - latY, rx + latX, ry + latY, 2.2 * scale, '#5dade2');
+      drawFramePipe(rx - latX, ry - latY, rx + latX, ry + latY, 2.2 * scale, frameLight);
     }
 
-    // Back blue safety handrail arch on top platform
-    drawBluePipe(
+    // Back safety handrail arch on top platform
+    drawFramePipe(
       deckTop.x - latX,
       deckTop.y - latY,
       deckTop.x - latX,
       deckTop.y - latY - 10 * scale,
       2.4 * scale,
-      '#2471a3'
+      frameMain
     );
-    drawBluePipe(
+    drawFramePipe(
       deckTop.x - latX,
       deckTop.y - latY - 10 * scale,
       deckTop.x - latX + dirX * 0.14,
       deckTop.y - latY + dirY * 0.14 - 7 * scale,
       2.4 * scale,
-      '#2471a3'
+      frameMain
     );
 
     // Top landing deck platform
     const deckFront = { x: deckTop.x + dirX * 0.14, y: deckTop.y + dirY * 0.14 };
-    ctx.fillStyle = '#2980b9';
-    ctx.strokeStyle = '#1b4f72';
+    ctx.fillStyle = frameMain;
+    ctx.strokeStyle = frameDark;
     ctx.lineWidth = 1.2 * scale;
     ctx.beginPath();
     ctx.moveTo(deckTop.x - latX, deckTop.y - latY);
@@ -3800,9 +3881,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.fill();
     ctx.stroke();
 
-    // Sweeping glossy sunny-yellow chute underside rim (gives real 3D thickness)
+    // Sweeping glossy chute underside rim (gives real 3D thickness)
     const rimDrop = 4.6 * scale;
-    ctx.fillStyle = '#c88b08';
+    ctx.fillStyle = chuteDark;
     ctx.beginPath();
     ctx.moveTo(deckFront.x - latX, deckFront.y - latY + rimDrop);
     ctx.quadraticCurveTo(chuteCtrl.x - latX, chuteCtrl.y - latY + rimDrop, chuteFoot.x - latX, chuteFoot.y - latY + rimDrop * 0.65);
@@ -3811,13 +3892,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.closePath();
     ctx.fill();
 
-    // Main glossy sunny-yellow chute bed
+    // Main glossy chute bed
     const chuteGrad = ctx.createLinearGradient(deckFront.x, deckFront.y, chuteFoot.x, chuteFoot.y);
-    chuteGrad.addColorStop(0, '#ffe169');
-    chuteGrad.addColorStop(0.5, '#f6c90e');
-    chuteGrad.addColorStop(1, '#f3b700');
+    chuteGrad.addColorStop(0, chuteLight);
+    chuteGrad.addColorStop(0.5, chuteMid);
+    chuteGrad.addColorStop(1, chuteMid);
     ctx.fillStyle = chuteGrad;
-    ctx.strokeStyle = '#b97e04';
+    ctx.strokeStyle = chuteDark;
     ctx.lineWidth = 1.2 * scale;
     ctx.beginPath();
     ctx.moveTo(deckFront.x - latX, deckFront.y - latY);
@@ -3829,7 +3910,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Specular sunny shine stripe down center of chute
-    ctx.strokeStyle = 'rgba(255, 253, 224, 0.62)';
+    ctx.strokeStyle = 'rgba(255, 253, 240, 0.56)';
     ctx.lineWidth = 3.2 * scale;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -3837,11 +3918,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.quadraticCurveTo(chuteCtrl.x, chuteCtrl.y, chuteFoot.x - dirX * 0.06, chuteFoot.y - dirY * 0.06);
     ctx.stroke();
 
-    // Raised bright yellow side guardrails along both chute edges
+    // Raised side guardrails along both chute edges
     [-1, 1].forEach(side => {
       const sx = side * latX;
       const sy = side * latY;
-      ctx.strokeStyle = '#b97e04';
+      ctx.strokeStyle = chuteDark;
       ctx.lineWidth = 3.4 * scale;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -3849,7 +3930,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.quadraticCurveTo(chuteCtrl.x + sx, chuteCtrl.y + sy - 2.6 * scale, chuteFoot.x + sx, chuteFoot.y + sy - 1.2 * scale);
       ctx.stroke();
 
-      ctx.strokeStyle = side > 0 ? '#fff099' : '#f7ca18';
+      ctx.strokeStyle = side > 0 ? chuteLight : chuteMid;
       ctx.lineWidth = 2.1 * scale;
       ctx.beginPath();
       ctx.moveTo(deckFront.x + sx, deckFront.y + sy - 2.8 * scale);
@@ -3888,35 +3969,37 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       ctx.restore();
     }
 
-    // Front royal-blue safety handrail on top platform
-    drawBluePipe(
+    // Front safety handrail on top platform
+    drawFramePipe(
       deckTop.x + latX,
       deckTop.y + latY,
       deckTop.x + latX,
       deckTop.y + latY - 10 * scale,
       2.6 * scale,
-      '#3498db'
+      frameLight
     );
-    drawBluePipe(
+    drawFramePipe(
       deckTop.x + latX,
       deckTop.y + latY - 10 * scale,
       deckFront.x + latX,
       deckFront.y + latY - 7 * scale,
       2.6 * scale,
-      '#5dade2'
+      frameLight
     );
 
     ctx.restore();
   }
 
-  function drawLampPost(gx: number, gy: number): void {
+  function drawLampPost(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('lamp', colorId);
+    const isIron = variant.id === 'iron';
     const glowStrength = Math.min(1, 0.24 + weatherWeights.twilight * 0.95 + weatherWeights.aurora * 0.96 + weatherWeights.rain * 0.52 + weatherWeights.heavyRain * 0.82 + weatherWeights.snow * 0.45);
     const snowStep = Math.round(deps.getSnowGroundCover() * 40);
     const glowStep = Math.round(glowStrength * 20);
     drawCachedLocalSprite(
-      `lamp_post|sn${snowStep}|g${glowStep}`,
+      `lamp_post|c${variant.id}|sn${snowStep}|g${glowStep}`,
       pos.x,
       pos.y,
       scale,
@@ -3939,16 +4022,16 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(0, 3.5, 9.5, 4.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Flared octagonal cast-iron pedestal base
-    ctx.fillStyle = '#2c343c';
-    ctx.strokeStyle = '#181d22';
+    // Flared octagonal pedestal base
+    ctx.fillStyle = isIron ? '#2c343c' : variant.primary;
+    ctx.strokeStyle = isIron ? '#181d22' : variant.dark;
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.ellipse(0, 1.6, 7.2, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#39434d';
+    ctx.fillStyle = isIron ? '#39434d' : variant.primary;
     ctx.beginPath();
     ctx.moveTo(-4.4, 1.0);
     ctx.lineTo(-2.3, -9.0);
@@ -3957,19 +4040,19 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.closePath();
     ctx.fill();
 
-    // Slender iron post + decorative mid collar
-    ctx.fillStyle = '#2d353e';
+    // Slender post + decorative mid collar
+    ctx.fillStyle = isIron ? '#2d353e' : variant.primary;
     ctx.fillRect(-1.8, -32.0, 3.6, 24.0);
-    ctx.fillStyle = '#4e5b68';
+    ctx.fillStyle = isIron ? '#4e5b68' : variant.secondary;
     ctx.fillRect(-0.8, -32.0, 1.0, 24.0);
 
-    ctx.fillStyle = '#3e4a56';
+    ctx.fillStyle = isIron ? '#3e4a56' : variant.secondary;
     ctx.beginPath();
     ctx.ellipse(0, -18.0, 3.2, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Ornamental scroll crossbar beneath lantern
-    ctx.strokeStyle = '#2c343c';
+    ctx.strokeStyle = isIron ? '#2c343c' : variant.dark;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-6.2, -31.5);
@@ -3989,10 +4072,10 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     // Lantern glass housing (trapezoid)
     const glassGrad = ctx.createRadialGradient(0, -37.5, 1, 0, -37.5, 7);
     glassGrad.addColorStop(0, '#fffef0');
-    glassGrad.addColorStop(0.55, '#ffe588');
-    glassGrad.addColorStop(1, '#f3b647');
+    glassGrad.addColorStop(0.55, isIron ? '#ffe588' : variant.accent);
+    glassGrad.addColorStop(1, isIron ? '#f3b647' : (variant.glow || '#f3b647'));
     ctx.fillStyle = glassGrad;
-    ctx.strokeStyle = '#252c33';
+    ctx.strokeStyle = isIron ? '#252c33' : variant.dark;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(-3.6, -32.2);
@@ -4004,7 +4087,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Center vertical lantern mullion
-    ctx.strokeStyle = 'rgba(37, 44, 51, 0.72)';
+    ctx.strokeStyle = isIron ? 'rgba(37, 44, 51, 0.72)' : variant.dark;
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.moveTo(0, -32.2);
@@ -4012,7 +4095,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Peaked Victorian lantern cap + finial spire
-    ctx.fillStyle = '#242b32';
+    ctx.fillStyle = isIron ? '#242b32' : variant.dark;
     ctx.beginPath();
     ctx.moveTo(-6.6, -41.4);
     ctx.lineTo(0, -46.8);
@@ -4046,9 +4129,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     );
   }
 
-  function drawCampfire(gx: number, gy: number): void {
+  function drawCampfire(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('campfire', colorId);
+    const isClassic = variant.id === 'classic';
     const t = deps.getFountainAnimPhase() * 1.55 + gx * 1.7 + gy * 2.3;
     const flicker = 0.88 + 0.12 * Math.sin(t * 2.8) + 0.06 * Math.cos(t * 5.3);
     const glowStrength = Math.min(
@@ -4062,13 +4147,25 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Warm flickering firelight pool on the park tile
     const haloGrad = ctx.createRadialGradient(0, 0, 3, 0, 0, 34);
-    haloGrad.addColorStop(0, `rgba(255, 174, 66, ${(0.44 * glowStrength).toFixed(3)})`);
-    haloGrad.addColorStop(0.55, `rgba(255, 118, 52, ${(0.20 * glowStrength).toFixed(3)})`);
-    haloGrad.addColorStop(1, 'rgba(255, 118, 52, 0)');
+    if (isClassic) {
+      haloGrad.addColorStop(0, `rgba(255, 174, 66, ${(0.44 * glowStrength).toFixed(3)})`);
+      haloGrad.addColorStop(0.55, `rgba(255, 118, 52, ${(0.20 * glowStrength).toFixed(3)})`);
+      haloGrad.addColorStop(1, 'rgba(255, 118, 52, 0)');
+    } else {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.42, 0.36 * glowStrength);
+      haloGrad.addColorStop(0, variant.secondary);
+      haloGrad.addColorStop(0.55, variant.primary);
+      haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.restore();
+    }
     ctx.fillStyle = haloGrad;
+    ctx.save();
+    if (!isClassic) ctx.globalAlpha = Math.min(0.52, 0.42 * glowStrength);
     ctx.beginPath();
     ctx.ellipse(0, 1.5, 34, 17, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
     // Soft ground shadow
     ctx.fillStyle = 'rgba(18, 12, 8, 0.32)';
@@ -4144,9 +4241,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Glowing hot coal heart
     const coalGrad = ctx.createRadialGradient(0, 0.2, 1, 0, 0.2, 8.5);
-    coalGrad.addColorStop(0, '#fff3b0');
-    coalGrad.addColorStop(0.5, '#ff7b29');
-    coalGrad.addColorStop(1, 'rgba(214, 48, 49, 0)');
+    coalGrad.addColorStop(0, isClassic ? '#fff3b0' : variant.accent);
+    coalGrad.addColorStop(0.5, isClassic ? '#ff7b29' : variant.primary);
+    coalGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = coalGrad;
     ctx.beginPath();
     ctx.ellipse(0, 0.2, 8.5, 4.5, 0, 0, Math.PI * 2);
@@ -4157,11 +4254,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     const sway2 = Math.cos(t * 3.4 + 0.9) * 1.9;
     const tall = 20.5 + Math.sin(t * 4.1) * 2.6;
 
-    // Outer crimson-orange flame
+    // Outer flame
     const outerFlame = ctx.createLinearGradient(0, 2, 0, -tall);
-    outerFlame.addColorStop(0, '#e84118');
-    outerFlame.addColorStop(0.55, '#ff7f24');
-    outerFlame.addColorStop(1, '#fbc531');
+    outerFlame.addColorStop(0, isClassic ? '#e84118' : variant.dark);
+    outerFlame.addColorStop(0.55, isClassic ? '#ff7f24' : variant.primary);
+    outerFlame.addColorStop(1, isClassic ? '#fbc531' : variant.secondary);
     ctx.fillStyle = outerFlame;
     ctx.beginPath();
     ctx.moveTo(-8.4, 0.5);
@@ -4173,8 +4270,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.closePath();
     ctx.fill();
 
-    // Mid bright amber tongue
-    ctx.fillStyle = '#ffbe3d';
+    // Mid tongue
+    ctx.fillStyle = isClassic ? '#ffbe3d' : variant.secondary;
     ctx.beginPath();
     ctx.moveTo(-5.4, 0.6);
     ctx.quadraticCurveTo(-6.2, -6.5, -0.5 + sway2 * 0.55, -(tall * 0.76));
@@ -4183,8 +4280,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.closePath();
     ctx.fill();
 
-    // Inner cream-white flame core
-    ctx.fillStyle = '#fff9d6';
+    // Inner bright flame core
+    ctx.fillStyle = isClassic ? '#fff9d6' : variant.accent;
     ctx.beginPath();
     ctx.moveTo(-2.7, 0.5);
     ctx.quadraticCurveTo(-2.8, -4.4, sway1 * 0.35, -(tall * 0.42));
@@ -4201,20 +4298,23 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const ex = Math.sin(t * 1.4 + i * 2.3) * (4.5 + cyc * 6.5);
       const ey = -10 - cyc * 24;
       const alpha = Math.sin(cyc * Math.PI) * 0.92;
-      ctx.fillStyle = i % 2 === 0
-        ? `rgba(255, 234, 140, ${alpha.toFixed(3)})`
-        : `rgba(255, 148, 64, ${alpha.toFixed(3)})`;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = i % 2 === 0 ? (isClassic ? '#ffea8c' : variant.secondary) : (isClassic ? '#ff9440' : variant.primary);
       ctx.beginPath();
       ctx.arc(ex, ey, 1.35 * (1 - cyc * 0.45), 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
     ctx.restore();
   }
 
-  function drawWindmill(gx: number, gy: number): void {
+  function drawWindmill(gx: number, gy: number, colorId?: string): void {
     const pos = getCenteredTilePos(gx, gy);
     const scale = getScale();
+    const variant = resolveDecorColorVariant('windmill', colorId);
+    const isRed = variant.id === 'red';
     const windyBoost = weatherWeights.windy;
 
     ctx.save();
@@ -4241,13 +4341,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(0, 0.6, 13.4, 6.1, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tapered cream-plaster tower body
+    // Tapered plaster tower body
     const bodyGrad = ctx.createLinearGradient(-11, -18, 11, -18);
-    bodyGrad.addColorStop(0, '#ded3bc');
-    bodyGrad.addColorStop(0.45, '#fff9eb');
-    bodyGrad.addColorStop(1, '#c9ba9e');
+    bodyGrad.addColorStop(0, isRed ? '#ded3bc' : variant.secondary);
+    bodyGrad.addColorStop(0.45, isRed ? '#fff9eb' : '#ffffff');
+    bodyGrad.addColorStop(1, isRed ? '#c9ba9e' : variant.secondary);
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#6f5a44';
+    ctx.strokeStyle = isRed ? '#6f5a44' : variant.dark;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(-11.4, 0.8);
@@ -4260,16 +4360,16 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.stroke();
 
     // Timber cross-banding trim
-    ctx.strokeStyle = '#7e5232';
+    ctx.strokeStyle = isRed ? '#7e5232' : variant.accent;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(-9.7, -14.8);
     ctx.quadraticCurveTo(0, -12.6, 9.7, -14.8);
     ctx.stroke();
 
-    // Arched oak cottage door
-    ctx.fillStyle = '#7c4a27';
-    ctx.strokeStyle = '#4a2b14';
+    // Arched cottage door
+    ctx.fillStyle = isRed ? '#7c4a27' : variant.accent;
+    ctx.strokeStyle = isRed ? '#4a2b14' : variant.dark;
     ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.moveTo(-3.4, 2.0);
@@ -4287,20 +4387,20 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Small warm loft window
     ctx.fillStyle = weatherWeights.twilight > 0.25 || weatherWeights.aurora > 0.25 ? '#ffeaa7' : '#d6eaf8';
-    ctx.strokeStyle = '#6d4425';
+    ctx.strokeStyle = isRed ? '#6d4425' : variant.dark;
     ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.arc(0, -21.2, 2.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Terracotta conical cap roof
+    // Conical cap roof
     const capGrad = ctx.createLinearGradient(-10, -45, 10, -34);
-    capGrad.addColorStop(0, '#e57350');
-    capGrad.addColorStop(0.55, '#c84b31');
-    capGrad.addColorStop(1, '#8d301d');
+    capGrad.addColorStop(0, isRed ? '#e57350' : variant.primary);
+    capGrad.addColorStop(0.55, isRed ? '#c84b31' : variant.primary);
+    capGrad.addColorStop(1, isRed ? '#8d301d' : variant.dark);
     ctx.fillStyle = capGrad;
-    ctx.strokeStyle = '#692214';
+    ctx.strokeStyle = isRed ? '#692214' : variant.dark;
     ctx.lineWidth = 1.05;
     ctx.beginPath();
     ctx.moveTo(-10.2, -33.2);
@@ -4405,11 +4505,19 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
-  function drawGazebo(gx: number, gy: number): void {
+  function drawGazebo(gx: number, gy: number, colorId?: string, rotation?: DecorRotation): void {
     // Centered across a full 2x2 (4-tile) footprint using the camera-rotated 3D isometric projector
     const pos = gridToScreen(gx + 1.0, gy + 1.0);
     const scale = getScale();
-    const iso = createIsoProjector();
+    const variant = resolveDecorColorVariant('gazebo', colorId);
+    const isCedar = variant.id === 'cedar';
+    const gPrimary = isCedar ? '#b26e32' : variant.primary;
+    const gLight = isCedar ? '#dda15e' : variant.secondary;
+    const gDark = isCedar ? '#4e2b11' : variant.dark;
+    const gRoofTop = isCedar ? '#c6652f' : variant.accent;
+    const gRoofMid = isCedar ? '#9d471d' : variant.accent;
+    const gRoofDark = isCedar ? '#753111' : variant.dark;
+    const iso = createIsoProjector(normalizeDecorRotation(rotation) * (Math.PI / 4));
     const lightGlow = Math.min(
       1,
       0.38 + weatherWeights.twilight * 0.85 + weatherWeights.aurora * 0.88 + weatherWeights.snow * 0.38 + weatherWeights.rain * 0.38
@@ -4480,21 +4588,21 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.ellipse(lawnGlowPos.x, lawnGlowPos.y, 70, 35, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Helper for the 2-tier grand carved cedar front entry steps (+v side)
+    // Helper for the 2-tier grand front entry steps (+v side)
     const drawEntrySteps = (): void => {
-      // Lower outer cedar step
+      // Lower outer step
       iso.drawBox(-0.30, 0.30, 0.72, 0.90, 0, 3.4, {
-        sideFill: '#8b5324',
-        topFill: '#cf9050',
-        stroke: '#4e2b11',
+        sideFill: isCedar ? '#8b5324' : gPrimary,
+        topFill: isCedar ? '#cf9050' : gLight,
+        stroke: gDark,
         lineWidth: 1.0,
         maxShade: 0.22
       });
-      // Upper inner cedar step
+      // Upper inner step
       iso.drawBox(-0.27, 0.27, 0.66, 0.81, 3.4, 6.8, {
-        sideFill: '#9a5d29',
-        topFill: '#dda15e',
-        stroke: '#4e2b11',
+        sideFill: isCedar ? '#9a5d29' : gPrimary,
+        topFill: gLight,
+        stroke: gDark,
         lineWidth: 1.0,
         maxShade: 0.20
       });
@@ -4504,13 +4612,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       drawEntrySteps();
     }
 
-    // 2. Warm sandstone octagonal curb foundation & raised honey-cedar timber deck
+    // 2. Warm sandstone octagonal curb foundation & raised timber deck
     drawOctagonPrism(0.80, 0.78, 0, 4.4, '#9a9083', '#b8ae9e', '#5a5248', 1.1, 0.24);
     const zDeck = 9.6;
-    drawOctagonPrism(0.75, 0.75, 4.4, zDeck, '#8c5222', '#cf8f4e', '#4d2a10', 1.05, 0.24);
+    drawOctagonPrism(0.75, 0.75, 4.4, zDeck, isCedar ? '#8c5222' : gPrimary, isCedar ? '#cf8f4e' : gLight, gDark, 1.05, 0.24);
 
-    // Rich honey-oak deck planks & inlaid octagonal trim border
-    ctx.strokeStyle = 'rgba(72, 36, 12, 0.28)';
+    // Rich deck planks & inlaid octagonal trim border
+    ctx.strokeStyle = 'rgba(72, 36, 12, 0.22)';
     ctx.lineWidth = 0.75;
     for (let pv = -0.56; pv <= 0.56; pv += 0.14) {
       const halfSpan = Math.min(0.67, Math.sqrt(Math.max(0.05, 0.69 * 0.69 - pv * pv)));
@@ -4534,7 +4642,7 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       drawEntrySteps();
     }
 
-    // 3. Depth-sorted octagonal cedar columns, carved balustrade railings & ornate brackets
+    // 3. Depth-sorted octagonal columns, carved balustrade railings & ornate brackets
     const postRing = octVerts(0.67);
     const zEave = 43.0;
     const zRailTop = 21.8;
@@ -4544,25 +4652,25 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const hw = 0.058;
       // Decorative timber plinth base
       iso.drawBox(u - hw * 1.35, u + hw * 1.35, v - hw * 1.35, v + hw * 1.35, zDeck, zDeck + 3.2, {
-        sideFill: '#7f481d',
-        topFill: '#b87639',
-        stroke: '#45240d',
+        sideFill: isCedar ? '#7f481d' : gDark,
+        topFill: gPrimary,
+        stroke: gDark,
         lineWidth: 0.85,
         maxShade: 0.22
       });
-      // Main turned cedar column shaft
+      // Main turned column shaft
       iso.drawBox(u - hw, u + hw, v - hw, v + hw, zDeck + 3.2, zEave - 2.4, {
-        sideFill: '#b26e32',
-        topFill: '#d89b5a',
-        stroke: '#4b280e',
+        sideFill: gPrimary,
+        topFill: gLight,
+        stroke: gDark,
         lineWidth: 0.9,
         maxShade: 0.24
       });
       // Ornate carved capital crown
       iso.drawBox(u - hw * 1.45, u + hw * 1.45, v - hw * 1.45, v + hw * 1.45, zEave - 2.4, zEave + 0.4, {
-        sideFill: '#d99c5a',
-        topFill: '#efc084',
-        stroke: '#4b280e',
+        sideFill: gLight,
+        topFill: isCedar ? '#efc084' : gLight,
+        stroke: gDark,
         lineWidth: 0.85,
         maxShade: 0.20
       });
@@ -4575,53 +4683,53 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const isEntryArch = i === 1;
 
       if (!isEntryArch) {
-        // Bottom wooden sill rail
+        // Bottom sill rail
         const b0 = iso.pt(a.u, a.v, zRailBot);
         const b1 = iso.pt(b.u, b.v, zRailBot);
-        ctx.strokeStyle = '#4b280e';
+        ctx.strokeStyle = gDark;
         ctx.lineWidth = 3.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(b0.x, b0.y);
         ctx.lineTo(b1.x, b1.y);
         ctx.stroke();
-        ctx.strokeStyle = '#9c5c26';
+        ctx.strokeStyle = isCedar ? '#9c5c26' : gPrimary;
         ctx.lineWidth = 2.0;
         ctx.stroke();
 
-        // Carved wooden spindles (5 evenly spaced balusters)
+        // Carved spindles (5 evenly spaced balusters)
         for (let s = 1; s <= 5; s++) {
           const f = s / 6;
           const su = a.u + (b.u - a.u) * f;
           const sv = a.v + (b.v - a.v) * f;
           const spBot = iso.pt(su, sv, zRailBot);
           const spTop = iso.pt(su, sv, zRailTop);
-          ctx.strokeStyle = '#5a3113';
+          ctx.strokeStyle = gDark;
           ctx.lineWidth = 2.1;
           ctx.beginPath();
           ctx.moveTo(spBot.x, spBot.y);
           ctx.lineTo(spTop.x, spTop.y);
           ctx.stroke();
-          ctx.strokeStyle = '#d39553';
+          ctx.strokeStyle = gLight;
           ctx.lineWidth = 1.1;
           ctx.stroke();
         }
 
-        // Smooth carved honey-oak top handrail
+        // Smooth top handrail
         const t0 = iso.pt(a.u, a.v, zRailTop);
         const t1 = iso.pt(b.u, b.v, zRailTop);
-        ctx.strokeStyle = '#4b280e';
+        ctx.strokeStyle = gDark;
         ctx.lineWidth = 4.0;
         ctx.beginPath();
         ctx.moveTo(t0.x, t0.y);
         ctx.lineTo(t1.x, t1.y);
         ctx.stroke();
-        ctx.strokeStyle = '#e2a968';
+        ctx.strokeStyle = gLight;
         ctx.lineWidth = 2.3;
         ctx.stroke();
       }
 
-      // Ornate carved wooden spandrel/valance arch beneath the eave beam
+      // Ornate spandrel/valance arch beneath the eave beam
       const eA = iso.pt(a.u, a.v, zEave - 1.2);
       const eB = iso.pt(b.u, b.v, zEave - 1.2);
       const midU = (a.u + b.u) * 0.5;
@@ -4631,18 +4739,18 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const dropA = iso.pt(a.u + (b.u - a.u) * 0.12, a.v + (b.v - a.v) * 0.12, zEave - 7.8);
       const dropB = iso.pt(b.u - (b.u - a.u) * 0.12, b.v - (b.v - a.v) * 0.12, zEave - 7.8);
 
-      ctx.strokeStyle = '#532d11';
+      ctx.strokeStyle = gDark;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.moveTo(eA.x, eA.y);
       ctx.lineTo(eB.x, eB.y);
       ctx.stroke();
-      ctx.strokeStyle = '#c98948';
+      ctx.strokeStyle = gPrimary;
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Decorative curved gingerbread valance trim
-      ctx.strokeStyle = '#d99d5c';
+      // Decorative curved valance trim
+      ctx.strokeStyle = gLight;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(dropA.x, dropA.y);
@@ -4737,9 +4845,9 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
 
     // Warm wooden soffit / fascia underside ring
     const eaveRingPts = octVerts(0.88).map(p => iso.pt(p.u, p.v, zLowerEave - 1.2));
-    iso.poly(eaveRingPts, '#5e3214', '#3f1f0a', 1.1);
+    iso.poly(eaveRingPts, gDark, gDark, 1.1);
 
-    // Lower sweeping redwood/cedar shingle facets (depth-sorted back-to-front)
+    // Lower sweeping shingle facets (depth-sorted back-to-front)
     const lowerRoofFaces = Array.from({ length: 8 }, (_, i) => {
       const j = (i + 1) % 8;
       const midU = (lowerOuter[i].u + lowerOuter[j].u) * 0.5;
@@ -4758,13 +4866,13 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         (p0.x + p1.x) * 0.5,
         (p0.y + p1.y) * 0.5
       );
-      facetGrad.addColorStop(0, '#c6652f');
-      facetGrad.addColorStop(0.55, '#9d471d');
-      facetGrad.addColorStop(1, '#753111');
-      iso.drawShadedPoly([p0, p1, p2, p3], facetGrad, f.midU, f.midV, '#4a1f0b', 1.05, 0.28);
+      facetGrad.addColorStop(0, gRoofTop);
+      facetGrad.addColorStop(0.55, gRoofMid);
+      facetGrad.addColorStop(1, gRoofDark);
+      iso.drawShadedPoly([p0, p1, p2, p3], facetGrad, f.midU, f.midV, gDark, 1.05, 0.28);
 
       // Subtle shingle course accent lines
-      ctx.strokeStyle = 'rgba(255, 214, 166, 0.22)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
       ctx.lineWidth = 0.8;
       for (const frac of [0.33, 0.66]) {
         const lx = p0.x + (p3.x - p0.x) * frac;
@@ -4777,8 +4885,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
         ctx.stroke();
       }
 
-      // Warm honey-oak eave trim lip
-      ctx.strokeStyle = '#ecc082';
+      // Eave trim lip
+      ctx.strokeStyle = gLight;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
@@ -4886,11 +4994,11 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
       const p0 = iso.pt(upperEave[f.i].u, upperEave[f.i].v, zCupolaTop - 0.8);
       const p1 = iso.pt(upperEave[f.j].u, upperEave[f.j].v, zCupolaTop - 0.8);
       const capGrad = ctx.createLinearGradient(apex.x, apex.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
-      capGrad.addColorStop(0, '#d8763b');
-      capGrad.addColorStop(1, '#7c3415');
-      iso.drawShadedPoly([p0, p1, apex], capGrad, f.midU, f.midV, '#4a1f0b', 1.0, 0.26);
+      capGrad.addColorStop(0, isCedar ? '#d8763b' : gRoofTop);
+      capGrad.addColorStop(1, gRoofDark);
+      iso.drawShadedPoly([p0, p1, apex], capGrad, f.midU, f.midV, gDark, 1.0, 0.26);
 
-      ctx.strokeStyle = '#f0c487';
+      ctx.strokeStyle = gLight;
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
@@ -5656,6 +5764,1089 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     ctx.restore();
   }
 
+  function drawSteppingPath(
+    gx: number,
+    gy: number,
+    colorId?: string,
+    rotation?: DecorRotation,
+    neighbors?: NeighborMask,
+    overWater = false
+  ): void {
+    const pos = getCenteredTilePos(gx, gy);
+    const scale = getScale();
+    const variant = resolveDecorColorVariant('steppingPath', colorId);
+    const rot = normalizeDecorRotation(rotation);
+    const isDiagonal = rot % 2 === 1;
+    // Even steps (0°, 90°, 180°, 270°) lock strictly to tile centerlines (u = Δgx, v = Δgy);
+    // odd steps (45°, 135°, 225°, 315°) rotate 45° centered cleanly through the tile.
+    const iso = createIsoProjector(isDiagonal ? Math.PI / 4 + rot * (Math.PI / 4) : Math.PI / 4);
+    const nb: NeighborMask = neighbors || { n: false, s: false, e: false, w: false };
+    let connectW = false;
+    let connectE = false;
+    let connectN = false;
+    let connectS = false;
+    let armLimit = 0.5;
+    if (isDiagonal) {
+      const posU = rot === 1 ? Boolean(nb.se) : rot === 3 ? Boolean(nb.sw) : rot === 5 ? Boolean(nb.nw) : Boolean(nb.ne);
+      const negU = rot === 1 ? Boolean(nb.nw) : rot === 3 ? Boolean(nb.ne) : rot === 5 ? Boolean(nb.se) : Boolean(nb.sw);
+      const hasDiagNeighbor = posU || negU;
+      connectW = hasDiagNeighbor ? negU : true;
+      connectE = hasDiagNeighbor ? posU : true;
+      armLimit = hasDiagNeighbor ? Math.SQRT1_2 : 0.5;
+    } else {
+      const hasAnyNeighbor = nb.n || nb.s || nb.e || nb.w;
+      const standAlongX = rot % 4 === 0;
+      connectW = hasAnyNeighbor ? nb.w : standAlongX;
+      connectE = hasAnyNeighbor ? nb.e : standAlongX;
+      connectN = hasAnyNeighbor ? nb.n : !standAlongX;
+      connectS = hasAnyNeighbor ? nb.s : !standAlongX;
+    }
+    const snowCover = deps.getSnowGroundCover();
+
+    const tileSeed = ((gx + 3) * 73856093) ^ ((gy + 5) * 19349663);
+    const rand = (idx: number): number => {
+      const x = Math.sin(tileSeed * 0.00013 + idx * 12.9898) * 43758.5453;
+      return x - Math.floor(x);
+    };
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // Helper: draw an isometric elliptical patch on the ground plane
+    const drawGroundEllipse = (
+      cu: number,
+      cv: number,
+      ru: number,
+      rv: number,
+      z: number,
+      fill: string
+    ): void => {
+      const pts: IsoVec2[] = [];
+      const segs = 12;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push(iso.pt(cu + Math.cos(a) * ru, cv + Math.sin(a) * rv, z));
+      }
+      iso.poly(pts, fill);
+    };
+
+    // Soft feathered earthen gravel bed underneath the path so it nestles naturally into the park grass
+    const drawUnderlayStrip = (u0: number, u1: number, v0: number, v1: number): void => {
+      iso.poly(
+        [iso.pt(u0, v0, -0.35), iso.pt(u1, v0, -0.35), iso.pt(u1, v1, -0.35), iso.pt(u0, v1, -0.35)],
+        'rgba(58, 48, 32, 0.22)'
+      );
+      const inset = 0.045;
+      iso.poly(
+        [
+          iso.pt(u0 + inset, v0 + inset, -0.25),
+          iso.pt(u1 - inset, v0 + inset, -0.25),
+          iso.pt(u1 - inset, v1 - inset, -0.25),
+          iso.pt(u0 + inset, v1 - inset, -0.25)
+        ],
+        'rgba(186, 170, 140, 0.16)'
+      );
+    };
+
+    if (variant.id === 'cedar') {
+      const isBridge = Boolean(overWater);
+
+      // Bridges over water always span completely edge-to-edge across their tile (never dead-end mid-water)
+      if (isBridge && !isDiagonal) {
+        if ((connectW || connectE) && !connectN && !connectS) {
+          connectW = true;
+          connectE = true;
+        } else if ((connectN || connectS) && !connectW && !connectE) {
+          connectN = true;
+          connectS = true;
+        }
+      }
+
+      const halfW = isBridge ? 0.46 : 0.275;
+      const isJunction = (connectW || connectE) && (connectN || connectS);
+      const deckBaseZ = isBridge ? 1.15 : 0.45;
+      const deckTopZ = isBridge ? 2.35 : 1.85;
+
+      if (isBridge) {
+        // Simple clean shadow beneath the bridge deck on the water surface
+        const drawWaterShadow = (u0: number, u1: number, v0: number, v1: number): void => {
+          iso.poly(
+            [
+              iso.pt(u0, v0, -0.3),
+              iso.pt(u1, v0, -0.3),
+              iso.pt(u1, v1, -0.3),
+              iso.pt(u0, v1, -0.3)
+            ],
+            'rgba(8, 30, 48, 0.34)'
+          );
+        };
+        if (isJunction) {
+          drawWaterShadow(-armLimit, armLimit, -armLimit, armLimit);
+        } else if (connectW || connectE) {
+          drawWaterShadow(-armLimit, armLimit, -0.49, 0.49);
+        } else if (connectN || connectS) {
+          drawWaterShadow(-0.49, 0.49, -armLimit, armLimit);
+        }
+      } else {
+        // Cozy handcrafted cedar garden boardwalk on dry ground
+        if (connectW || connectE) {
+          drawUnderlayStrip(connectW ? -armLimit : -0.3, connectE ? armLimit : 0.3, -halfW - 0.04, halfW + 0.04);
+        }
+        if (connectN || connectS) {
+          drawUnderlayStrip(-halfW - 0.04, halfW + 0.04, connectN ? -armLimit : -0.3, connectS ? armLimit : 0.3);
+        }
+      }
+
+      // Dark recessed timber stringer beams underneath the planks
+      const drawStringer = (u0: number, u1: number, v0: number, v1: number): void => {
+        iso.drawBox(u0, u1, v0, v1, isBridge ? 0.15 : 0, isBridge ? deckBaseZ + 0.1 : 0.9, {
+          sideFill: '#3b210e',
+          topFill: '#4e2c14',
+          stroke: '#2a1608',
+          lineWidth: 0.55,
+          maxShade: 0.2
+        });
+      };
+      const beamOff = isBridge ? 0.34 : 0.16;
+      const beamHalf = isBridge ? 0.05 : 0.03;
+      if (connectW || connectE) {
+        const s0 = connectW || isBridge ? -armLimit : -0.26;
+        const s1 = connectE || isBridge ? armLimit : 0.26;
+        drawStringer(s0, s1, -beamOff - beamHalf, -beamOff + beamHalf);
+        drawStringer(s0, s1, beamOff - beamHalf, beamOff + beamHalf);
+      }
+      if (connectN || connectS) {
+        const s0 = connectN || isBridge ? -armLimit : -0.26;
+        const s1 = connectS || isBridge ? armLimit : 0.26;
+        drawStringer(-beamOff - beamHalf, -beamOff + beamHalf, s0, s1);
+        drawStringer(beamOff - beamHalf, beamOff + beamHalf, s0, s1);
+      }
+
+      const drawPlank = (
+        u0: number,
+        u1: number,
+        v0: number,
+        v1: number,
+        alongX: boolean,
+        idx: number
+      ): void => {
+        const midU = (u0 + u1) * 0.5;
+        const midV = (v0 + v1) * 0.5;
+        const h = deckTopZ + (rand(idx + 3) - 0.5) * (isBridge ? 0.12 : 0.25);
+        if (!isBridge) {
+          iso.poly(
+            [
+              iso.pt(u0 - 0.015, v0 - 0.015, 0.1),
+              iso.pt(u1 + 0.015, v0 - 0.015, 0.1),
+              iso.pt(u1 + 0.015, v1 + 0.015, 0.1),
+              iso.pt(u0 - 0.015, v1 + 0.015, 0.1)
+            ],
+            'rgba(24, 14, 6, 0.26)'
+          );
+        }
+        const topTone = idx % 3 === 0 ? variant.secondary : idx % 3 === 1 ? variant.primary : variant.accent;
+        iso.drawBox(u0, u1, v0, v1, deckBaseZ, h, {
+          sideFill: variant.dark,
+          topFill: topTone,
+          stroke: variant.dark,
+          lineWidth: 0.7,
+          maxShade: 0.16
+        });
+
+        // Subtle sunlit bevel highlight + wood grain + tiny nail heads
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 240, 210, 0.28)';
+        ctx.lineWidth = 0.72;
+        ctx.beginPath();
+        if (alongX) {
+          const pA = iso.pt(u0 + 0.02, v0 + 0.04, h + 0.05);
+          const pB = iso.pt(u0 + 0.02, v1 - 0.04, h + 0.05);
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(pB.x, pB.y);
+        } else {
+          const pA = iso.pt(u0 + 0.04, v0 + 0.02, h + 0.05);
+          const pB = iso.pt(u1 - 0.04, v0 + 0.02, h + 0.05);
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(pB.x, pB.y);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(72, 36, 12, 0.20)';
+        ctx.lineWidth = 0.58;
+        ctx.beginPath();
+        if (alongX) {
+          const gA = iso.pt(midU, v0 + 0.07, h + 0.05);
+          const gB = iso.pt(midU, v1 - 0.07, h + 0.05);
+          ctx.moveTo(gA.x, gA.y);
+          ctx.lineTo(gB.x, gB.y);
+        } else {
+          const gA = iso.pt(u0 + 0.07, midV, h + 0.05);
+          const gB = iso.pt(u1 - 0.07, midV, h + 0.05);
+          ctx.moveTo(gA.x, gA.y);
+          ctx.lineTo(gB.x, gB.y);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#472812';
+        const nailInset = isBridge ? 0.1 : 0.085;
+        const nailPts = alongX
+          ? [iso.pt(midU, v0 + nailInset, h + 0.08), iso.pt(midU, v1 - nailInset, h + 0.08)]
+          : [iso.pt(u0 + nailInset, midV, h + 0.08), iso.pt(u1 - nailInset, midV, h + 0.08)];
+        nailPts.forEach(np => {
+          ctx.beginPath();
+          ctx.arc(np.x, np.y, 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      };
+
+      type PlankItem = { u0: number; u1: number; v0: number; v1: number; alongX: boolean; idx: number };
+      const plankItems: PlankItem[] = [];
+      const queuePlankArm = (alongX: boolean, start: number, end: number, seedBase: number, spanW: number): void => {
+        const count = Math.max(2, Math.round((end - start) / (isBridge ? 0.19 : 0.165)));
+        const step = (end - start) / count;
+        const seam = isBridge ? 0.008 : 0.012;
+        for (let i = 0; i < count; i++) {
+          // Keep outermost edges completely flush with tile borders when bridging water
+          const a = start + i * step + (isBridge && i === 0 ? 0 : seam);
+          const b = start + (i + 1) * step - (isBridge && i === count - 1 ? 0 : seam);
+          if (alongX) plankItems.push({ u0: a, u1: b, v0: -spanW, v1: spanW, alongX: true, idx: seedBase + i });
+          else plankItems.push({ u0: -spanW, u1: spanW, v0: a, v1: b, alongX: false, idx: seedBase + i });
+        }
+      };
+
+      if (isBridge && isJunction) {
+        // Simple full edge-to-edge plank deck across water junction tiles
+        queuePlankArm(true, -armLimit, armLimit, 10, armLimit);
+      } else if (isJunction) {
+        if (connectW) queuePlankArm(true, -armLimit, -0.24, 10, 0.255);
+        if (connectE) queuePlankArm(true, 0.24, armLimit, 20, 0.255);
+        if (connectN) queuePlankArm(false, -armLimit, -0.24, 30, 0.255);
+        if (connectS) queuePlankArm(false, 0.24, armLimit, 40, 0.255);
+      } else if (connectW || connectE) {
+        const uStart = connectW || isBridge ? -armLimit : -0.28;
+        const uEnd = connectE || isBridge ? armLimit : 0.28;
+        queuePlankArm(true, uStart, uEnd, 10, isBridge ? 0.47 : 0.255);
+      } else if (connectN || connectS) {
+        const vStart = connectN || isBridge ? -armLimit : -0.28;
+        const vEnd = connectS || isBridge ? armLimit : 0.28;
+        queuePlankArm(false, vStart, vEnd, 30, isBridge ? 0.47 : 0.255);
+      }
+
+      plankItems.sort(
+        (a, b) =>
+          iso.depth((a.u0 + a.u1) * 0.5, (a.v0 + a.v1) * 0.5) -
+          iso.depth((b.u0 + b.u1) * 0.5, (b.v0 + b.v1) * 0.5)
+      );
+      plankItems.forEach(pl => drawPlank(pl.u0, pl.u1, pl.v0, pl.v1, pl.alongX, pl.idx));
+
+      if (!isBridge && isJunction) {
+        // Clean framed landing pad at corner/T/cross intersections on dry land
+        iso.drawBox(-0.245, 0.245, -0.245, 0.245, 0.45, 2.05, {
+          sideFill: variant.dark,
+          topFill: variant.primary,
+          stroke: variant.dark,
+          lineWidth: 0.8,
+          maxShade: 0.16
+        });
+        iso.poly(
+          [
+            iso.pt(-0.19, -0.19, 2.1),
+            iso.pt(0.19, -0.19, 2.1),
+            iso.pt(0.19, 0.19, 2.1),
+            iso.pt(-0.19, 0.19, 2.1)
+          ],
+          variant.secondary,
+          'rgba(92, 48, 16, 0.25)',
+          0.6
+        );
+      }
+
+      // Simple low timber side edge curbs along open sides of a bridge over water
+      if (isBridge) {
+        type BridgeCurb = { u0: number; u1: number; v0: number; v1: number };
+        const curbs: BridgeCurb[] = [];
+        const edgeOut = 0.495;
+        const edgeIn = 0.43;
+        if (!connectN) curbs.push({ u0: -armLimit, u1: armLimit, v0: -edgeOut, v1: -edgeIn });
+        if (!connectS) curbs.push({ u0: -armLimit, u1: armLimit, v0: edgeIn, v1: edgeOut });
+        if (!connectW) curbs.push({ u0: -edgeOut, u1: -edgeIn, v0: -armLimit, v1: armLimit });
+        if (!connectE) curbs.push({ u0: edgeIn, u1: edgeOut, v0: -armLimit, v1: armLimit });
+
+        curbs.sort(
+          (a, b) =>
+            iso.depth((a.u0 + a.u1) * 0.5, (a.v0 + a.v1) * 0.5) -
+            iso.depth((b.u0 + b.u1) * 0.5, (b.v0 + b.v1) * 0.5)
+        );
+        curbs.forEach(c => {
+          iso.drawBox(c.u0, c.u1, c.v0, c.v1, deckBaseZ + 0.1, deckTopZ + 1.1, {
+            sideFill: variant.dark,
+            topFill: variant.secondary,
+            stroke: '#3a1f0b',
+            lineWidth: 0.7,
+            maxShade: 0.18
+          });
+        });
+      }
+
+      if (snowCover > 0.08) {
+        ctx.save();
+        ctx.globalAlpha = 0.55 * snowCover;
+        drawGroundEllipse(-0.04, -0.02, isBridge ? 0.24 : 0.18, isBridge ? 0.2 : 0.15, deckTopZ + 0.25, '#ffffff');
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Hand-laid cobblestone & river-pebble garden path (Flagstone / Sandstone / Blue Slate / Rose Quartz)
+    // Soft organic earthen bed tucked tightly under the rock clusters (no harsh rectangular border)
+    const drawSoftBed = (cu: number, cv: number, ru: number, rv: number): void => {
+      drawGroundEllipse(cu, cv, ru, rv, -0.35, 'rgba(46, 40, 28, 0.22)');
+      drawGroundEllipse(cu, cv, ru * 0.78, rv * 0.78, -0.25, 'rgba(168, 156, 134, 0.14)');
+    };
+    drawSoftBed(0, 0, 0.23, 0.23);
+    if (connectW) {
+      drawSoftBed(-0.27, 0, 0.19, 0.2);
+      drawSoftBed(-0.42, 0, 0.12, 0.18);
+      if (isDiagonal) drawSoftBed(-0.58, 0, 0.16, 0.18);
+    }
+    if (connectE) {
+      drawSoftBed(0.27, 0, 0.19, 0.2);
+      drawSoftBed(0.42, 0, 0.12, 0.18);
+      if (isDiagonal) drawSoftBed(0.58, 0, 0.16, 0.18);
+    }
+    if (connectN) {
+      drawSoftBed(0, -0.27, 0.2, 0.19);
+      drawSoftBed(0, -0.42, 0.18, 0.12);
+      if (isDiagonal) drawSoftBed(0, -0.58, 0.18, 0.16);
+    }
+    if (connectS) {
+      drawSoftBed(0, 0.27, 0.2, 0.19);
+      drawSoftBed(0, 0.42, 0.18, 0.12);
+      if (isDiagonal) drawSoftBed(0, 0.58, 0.18, 0.16);
+    }
+
+    const buildCobbleRing = (
+      cu: number,
+      cv: number,
+      ru: number,
+      rv: number,
+      z: number,
+      angle: number,
+      stoneSeed: number
+    ): IsoVec2[] => {
+      const pts: IsoVec2[] = [];
+      const steps = 8;
+      const cosR = Math.cos(angle);
+      const sinR = Math.sin(angle);
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2 + 0.18;
+        // Organic hand-cut / river-tumbled cobble silhouette with gentle flat facets
+        const wobble =
+          0.96 +
+          0.08 * Math.cos(4 * a + stoneSeed * 0.7) +
+          0.07 * Math.sin(3 * a + stoneSeed * 2.3) +
+          0.045 * Math.cos(2 * a - stoneSeed * 1.5);
+        const lu = Math.cos(a) * ru * wobble;
+        const lv = Math.sin(a) * rv * wobble;
+        const u = cu + lu * cosR - lv * sinR;
+        const v = cv + lu * sinR + lv * cosR;
+        pts.push(iso.pt(u, v, z));
+      }
+      return pts;
+    };
+
+    type StoneSpec = {
+      cu: number;
+      cv: number;
+      ru: number;
+      rv: number;
+      h: number;
+      angle: number;
+      tone: number;
+      idx: number;
+    };
+
+    const drawCobbleStone = (st: StoneSpec): void => {
+      const { cu, cv, ru, rv, h, angle, tone, idx } = st;
+      const sSeed = rand(idx * 11 + 3) * 12;
+
+      // 1. Soft grounded shadow tucked under each small rock
+      const shadowRing = buildCobbleRing(cu + 0.013, cv + 0.015, ru * 1.09, rv * 1.09, -0.25, angle, sSeed);
+      iso.poly(shadowRing, 'rgba(16, 26, 14, 0.34)');
+
+      // 2. 3D beveled rock sides (shaded darker on bottom-right, slightly softer on top-left)
+      const baseRing = buildCobbleRing(cu, cv, ru, rv, 0, angle, sSeed);
+      const topRing = buildCobbleRing(cu, cv, ru * 0.88, rv * 0.88, h, angle, sSeed);
+      iso.poly(baseRing, variant.dark, variant.dark, 0.72);
+      for (let i = 0; i < baseRing.length; i++) {
+        const n = (i + 1) % baseRing.length;
+        const quad = [baseRing[i], baseRing[n], topRing[n], topRing[i]];
+        const midX = (baseRing[i].x + baseRing[n].x) * 0.5;
+        const midY = (baseRing[i].y + baseRing[n].y) * 0.5;
+        const cPtBase = iso.pt(cu, cv, 0);
+        const isLitSide = midX - cPtBase.x + (midY - cPtBase.y) < 0;
+        iso.poly(quad, isLitSide ? variant.accent : variant.dark);
+      }
+
+      // 3. Natural mottled stone top face with subtle per-rock tone variation
+      const cPt = iso.pt(cu, cv, h);
+      const topGrad = ctx.createRadialGradient(
+        cPt.x - ru * 14,
+        cPt.y - rv * 10,
+        0.4,
+        cPt.x + ru * 4,
+        cPt.y + rv * 4,
+        Math.max(ru, rv) * 44
+      );
+      if (tone === 0) {
+        topGrad.addColorStop(0, variant.secondary);
+        topGrad.addColorStop(0.55, variant.primary);
+        topGrad.addColorStop(1, variant.accent);
+      } else if (tone === 1) {
+        topGrad.addColorStop(0, variant.secondary);
+        topGrad.addColorStop(0.68, variant.secondary);
+        topGrad.addColorStop(1, variant.primary);
+      } else if (tone === 2) {
+        topGrad.addColorStop(0, variant.primary);
+        topGrad.addColorStop(0.6, variant.accent);
+        topGrad.addColorStop(1, variant.dark);
+      } else {
+        topGrad.addColorStop(0, variant.primary);
+        topGrad.addColorStop(0.58, variant.primary);
+        topGrad.addColorStop(1, variant.accent);
+      }
+      iso.poly(topRing, topGrad, variant.dark, 0.62);
+
+      // 4. Crisp upper-left sunlit stone rim highlight (tactile, matte-stone look)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = ru > 0.06 ? 0.78 : 0.58;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      // Pick the upper-left vertices in screen space
+      let bestStart = 0;
+      let bestScore = Infinity;
+      for (let i = 0; i < topRing.length; i++) {
+        const sc = topRing[i].x + topRing[i].y;
+        if (sc < bestScore) {
+          bestScore = sc;
+          bestStart = i;
+        }
+      }
+      const prevIdx = (bestStart - 1 + topRing.length) % topRing.length;
+      const nextIdx = (bestStart + 1) % topRing.length;
+      ctx.moveTo(
+        (topRing[prevIdx].x + topRing[bestStart].x) * 0.5,
+        (topRing[prevIdx].y + topRing[bestStart].y) * 0.5
+      );
+      ctx.lineTo(topRing[bestStart].x, topRing[bestStart].y);
+      ctx.lineTo(
+        (topRing[bestStart].x + topRing[nextIdx].x) * 0.5,
+        (topRing[bestStart].y + topRing[nextIdx].y) * 0.5
+      );
+      ctx.stroke();
+
+      // Tiny mineral speckle on larger cobbles
+      if (ru >= 0.068) {
+        ctx.fillStyle = 'rgba(32, 36, 42, 0.18)';
+        const sp = iso.pt(cu + ru * 0.24, cv + rv * 0.16, h + 0.08);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 0.58, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Gentle winter snow dusting perched on top of the cobbles
+      if (snowCover > 0.08 && ru >= 0.05) {
+        ctx.save();
+        ctx.globalAlpha = 0.62 * snowCover;
+        const snowRing = buildCobbleRing(
+          cu - ru * 0.05,
+          cv - rv * 0.06,
+          ru * 0.62,
+          rv * 0.58,
+          h + 0.12,
+          angle,
+          sSeed + 0.8
+        );
+        iso.poly(snowRing, '#ffffff');
+        ctx.restore();
+      }
+    };
+
+    const stones: StoneSpec[] = [];
+    let nextIdx = 1;
+
+    // Collision-aware stone placer so cobbles fit snugly like real masonry without awkward stacking
+    const tryAddStone = (
+      cu: number,
+      cv: number,
+      ru: number,
+      rv: number,
+      h: number,
+      angle?: number,
+      toneOverride?: number,
+      minGapFactor = 0.86
+    ): boolean => {
+      const idx = nextIdx++;
+      for (let i = 0; i < stones.length; i++) {
+        const o = stones[i];
+        const du = cu - o.cu;
+        const dv = cv - o.cv;
+        const rx = (ru + o.ru) * minGapFactor;
+        const ry = (rv + o.rv) * minGapFactor;
+        if ((du * du) / (rx * rx) + (dv * dv) / (ry * ry) < 1) {
+          return false;
+        }
+      }
+      stones.push({
+        cu,
+        cv,
+        ru,
+        rv,
+        h,
+        angle: angle !== undefined ? angle : (rand(idx * 5 + 1) - 0.5) * 0.65,
+        tone: toneOverride !== undefined ? toneOverride : Math.floor(rand(idx * 9 + 2) * 4),
+        idx
+      });
+      return true;
+    };
+
+    // 1. Center hub cluster: 4–5 small varied fitted cobbles (no giant pancake slab)
+    const straightHorizontal = (connectW || connectE) && !connectN && !connectS;
+    const straightVertical = (connectN || connectS) && !connectW && !connectE;
+
+    if (straightHorizontal) {
+      // Staggered 2-row small cobble center aligned along U
+      tryAddStone(-0.075 + (rand(1) - 0.5) * 0.02, -0.08 + (rand(2) - 0.5) * 0.02, 0.082, 0.068, 1.55, 0.12, 0);
+      tryAddStone(0.08 + (rand(3) - 0.5) * 0.02, -0.07 + (rand(4) - 0.5) * 0.02, 0.074, 0.064, 1.4, -0.15, 1);
+      tryAddStone(-0.06 + (rand(5) - 0.5) * 0.02, 0.08 + (rand(6) - 0.5) * 0.02, 0.076, 0.066, 1.45, -0.1, 3);
+      tryAddStone(0.085 + (rand(7) - 0.5) * 0.02, 0.075 + (rand(8) - 0.5) * 0.02, 0.08, 0.064, 1.5, 0.16, 2);
+      tryAddStone(0.005, 0.005, 0.044, 0.04, 1.15, 0.25, 1, 0.78);
+    } else if (straightVertical) {
+      // Staggered 2-row small cobble center aligned along V
+      tryAddStone(-0.08 + (rand(1) - 0.5) * 0.02, -0.075 + (rand(2) - 0.5) * 0.02, 0.068, 0.082, 1.55, -0.12, 0);
+      tryAddStone(-0.07 + (rand(3) - 0.5) * 0.02, 0.08 + (rand(4) - 0.5) * 0.02, 0.064, 0.074, 1.4, 0.15, 1);
+      tryAddStone(0.08 + (rand(5) - 0.5) * 0.02, -0.06 + (rand(6) - 0.5) * 0.02, 0.066, 0.076, 1.45, 0.1, 3);
+      tryAddStone(0.075 + (rand(7) - 0.5) * 0.02, 0.085 + (rand(8) - 0.5) * 0.02, 0.064, 0.08, 1.5, -0.16, 2);
+      tryAddStone(0.005, 0.005, 0.04, 0.044, 1.15, -0.25, 1, 0.78);
+    } else {
+      // Cozy circular cobble rosette for corners, T-junctions, crossroads, or standalone pads
+      tryAddStone((rand(1) - 0.5) * 0.025, (rand(2) - 0.5) * 0.025, 0.082, 0.078, 1.6, 0.1, 0);
+      tryAddStone(-0.125, -0.11, 0.068, 0.062, 1.42, -0.22, 1);
+      tryAddStone(0.125, -0.115, 0.066, 0.064, 1.38, 0.24, 2);
+      tryAddStone(-0.12, 0.12, 0.064, 0.066, 1.45, 0.18, 3);
+      tryAddStone(0.125, 0.115, 0.07, 0.062, 1.4, -0.2, 1);
+    }
+
+    // 2. Multi-row small cobbles extending smoothly along each connected arm
+    const populateArm = (dirU: number, dirV: number, seedBase: number): void => {
+      const alongX = dirU !== 0;
+      const perpU = alongX ? 0 : 1;
+      const perpV = alongX ? 1 : 0;
+      const maxDist = armLimit - 0.048;
+      // Staggered rows of smaller stones from center hub out to tile edge
+      const rowSpecs = isDiagonal
+        ? [
+            { d: 0.255, mode: 'triple' as const },
+            { d: 0.395, mode: 'pair' as const },
+            { d: 0.525, mode: 'triple' as const },
+            { d: 0.645, mode: 'pair' as const }
+          ]
+        : [
+            { d: 0.255, mode: 'triple' as const },
+            { d: 0.41, mode: 'pair' as const }
+          ];
+
+      rowSpecs.forEach((row, rIdx) => {
+        if (row.d > maxDist + 0.02) return;
+        const sBase = seedBase + rIdx * 17;
+        if (row.mode === 'triple') {
+          // Center small cobble + 2 cozy flank rocks
+          const cJitAlong = (rand(sBase + 1) - 0.5) * 0.025;
+          const cJitAcross = (rand(sBase + 2) - 0.5) * 0.03;
+          const dC = row.d + cJitAlong;
+          const rAlongC = 0.064 + rand(sBase + 3) * 0.014;
+          const rAcrossC = 0.072 + rand(sBase + 4) * 0.014;
+          tryAddStone(
+            dirU * dC + perpU * cJitAcross,
+            dirV * dC + perpV * cJitAcross,
+            alongX ? rAlongC : rAcrossC,
+            alongX ? rAcrossC : rAlongC,
+            1.45 + rand(sBase + 5) * 0.2,
+            undefined,
+            (rIdx + seedBase) % 4
+          );
+
+          // Left and right flanking smaller stones
+          [-1, 1].forEach((side, sIdx) => {
+            const lat = side * (0.145 + (rand(sBase + 6 + sIdx) - 0.5) * 0.02);
+            const dS = row.d + (rand(sBase + 8 + sIdx) - 0.5) * 0.032;
+            const rA = 0.056 + rand(sBase + 10 + sIdx) * 0.012;
+            const rB = 0.052 + rand(sBase + 12 + sIdx) * 0.012;
+            tryAddStone(
+              dirU * dS + perpU * lat,
+              dirV * dS + perpV * lat,
+              alongX ? rA : rB,
+              alongX ? rB : rA,
+              1.22 + rand(sBase + 14 + sIdx) * 0.18
+            );
+          });
+        } else {
+          // Pair of side-by-side medium-small cobbles reaching cleanly toward the tile border
+          [-1, 1].forEach((side, sIdx) => {
+            const lat = side * (0.092 + (rand(sBase + 1 + sIdx) - 0.5) * 0.022);
+            const dS = Math.min(maxDist, row.d + (rand(sBase + 3 + sIdx) - 0.5) * 0.024);
+            const rAlong = 0.068 + rand(sBase + 5 + sIdx) * 0.012;
+            const rAcross = 0.074 + rand(sBase + 7 + sIdx) * 0.014;
+            tryAddStone(
+              dirU * dS + perpU * lat,
+              dirV * dS + perpV * lat,
+              alongX ? rAlong : rAcross,
+              alongX ? rAcross : rAlong,
+              1.38 + rand(sBase + 9 + sIdx) * 0.22
+            );
+          });
+          // Small outer border pebbles tucked at the edges of the pair row
+          [-1, 1].forEach((side, sIdx) => {
+            if (rand(sBase + 11 + sIdx) < 0.35) return;
+            const lat = side * (0.195 + (rand(sBase + 13 + sIdx) - 0.5) * 0.015);
+            const dP = Math.min(maxDist, row.d + (rand(sBase + 15 + sIdx) - 0.5) * 0.04);
+            tryAddStone(
+              dirU * dP + perpU * lat,
+              dirV * dP + perpV * lat,
+              0.038 + rand(sBase + 16) * 0.008,
+              0.036 + rand(sBase + 17) * 0.008,
+              1.02
+            );
+          });
+        }
+      });
+    };
+
+    if (connectW) populateArm(-1, 0, 40);
+    if (connectE) populateArm(1, 0, 120);
+    if (connectN) populateArm(0, -1, 200);
+    if (connectS) populateArm(0, 1, 280);
+
+    // 3. Charming scattered river pebbles tucked organically along the path edges
+    const edgePebbles = [
+      { cu: -0.21, cv: -0.19, r: 0.04 },
+      { cu: 0.21, cv: 0.19, r: 0.038 },
+      { cu: -0.19, cv: 0.21, r: 0.036 },
+      { cu: 0.2, cv: -0.2, r: 0.038 },
+      { cu: -0.02, cv: -0.21, r: 0.035 },
+      { cu: 0.02, cv: 0.21, r: 0.035 },
+      { cu: -0.21, cv: 0.02, r: 0.035 },
+      { cu: 0.21, cv: -0.02, r: 0.035 }
+    ];
+    edgePebbles.forEach((pb, i) => {
+      if (rand(360 + i) > 0.38) {
+        const jU = (rand(380 + i) - 0.5) * 0.035;
+        const jV = (rand(400 + i) - 0.5) * 0.035;
+        tryAddStone(pb.cu + jU, pb.cv + jV, pb.r, pb.r * 0.88, 1.0 + rand(420 + i) * 0.18, undefined, undefined, 0.9);
+      }
+    });
+
+    // Sort small rocks back-to-front so 3D bevels overlap cleanly
+    stones.sort((a, b) => iso.depth(a.cu, a.cv) - iso.depth(b.cu, b.cv));
+    stones.forEach(st => drawCobbleStone(st));
+
+    // Delicate mossy grass tufts peeking between the smaller rocks
+    if (snowCover < 0.7) {
+      ctx.save();
+      ctx.globalAlpha = 1 - snowCover * 0.65;
+      const tuftSpots = [
+        { u: -0.19, v: 0.16 },
+        { u: 0.18, v: -0.17 },
+        { u: -0.16, v: -0.17 }
+      ];
+      tuftSpots.forEach((ts, i) => {
+        if (rand(450 + i) < 0.35) return;
+        const p = iso.pt(ts.u, ts.v, 0.2);
+        ctx.strokeStyle = '#3d8f44';
+        ctx.lineWidth = 1.05;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - 1.6, p.y - 2.4);
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + 1.4, p.y - 2.6);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawParkFence(
+    gx: number,
+    gy: number,
+    colorId?: string,
+    rotation?: DecorRotation,
+    neighbors?: NeighborMask
+  ): void {
+    const pos = getCenteredTilePos(gx, gy);
+    const scale = getScale();
+    const variant = resolveDecorColorVariant('fence', colorId);
+    const rot = normalizeDecorRotation(rotation);
+    const isDiagonal = rot % 2 === 1;
+    // Even steps (0°, 90°, 180°, 270°) lock strictly to tile centerlines (u = Δgx, v = Δgy) for seamless N/S/E/W fences;
+    // odd steps (45°, 135°, 225°, 315°) angle 45° centered cleanly through the tile and connect across diagonal corners.
+    const iso = createIsoProjector(isDiagonal ? Math.PI / 4 + rot * (Math.PI / 4) : Math.PI / 4);
+    const nb: NeighborMask = neighbors || { n: false, s: false, e: false, w: false };
+    const gridSize = getGridSize();
+    const onWestEdge = gx === 0;
+    const onEastEdge = gx === gridSize - 1;
+    const onNorthEdge = gy === 0;
+    const onSouthEdge = gy === gridSize - 1;
+    const onVerticalOnlyEdge = (onWestEdge || onEastEdge) && !onNorthEdge && !onSouthEdge;
+    const anchor = getFenceAnchorOffset(gx, gy, gridSize, rot);
+    const anchorU = anchor.u;
+    const anchorV = anchor.v;
+
+    let hasAnyNeighbor = false;
+    // Standalone fences on West/East outer borders default along the vertical island edge (and rotate 90° with rot % 4 === 2)
+    let standAlongX = onVerticalOnlyEdge ? rot % 4 === 2 : rot % 4 === 0;
+    let connectW = false;
+    let connectE = false;
+    let connectN = false;
+    let connectS = false;
+    let armLimit = 0.5;
+    if (isDiagonal) {
+      const posU = rot === 1 ? Boolean(nb.se) : rot === 3 ? Boolean(nb.sw) : rot === 5 ? Boolean(nb.nw) : Boolean(nb.ne);
+      const negU = rot === 1 ? Boolean(nb.nw) : rot === 3 ? Boolean(nb.ne) : rot === 5 ? Boolean(nb.se) : Boolean(nb.sw);
+      hasAnyNeighbor = posU || negU;
+      standAlongX = true;
+      connectW = hasAnyNeighbor ? negU : true;
+      connectE = hasAnyNeighbor ? posU : true;
+      armLimit = Math.SQRT1_2;
+    } else {
+      hasAnyNeighbor = nb.n || nb.s || nb.e || nb.w;
+      connectW = hasAnyNeighbor ? nb.w : standAlongX;
+      connectE = hasAnyNeighbor ? nb.e : standAlongX;
+      connectN = hasAnyNeighbor ? nb.n : !standAlongX;
+      connectS = hasAnyNeighbor ? nb.s : !standAlongX;
+    }
+    const isIron = variant.id === 'iron';
+    const snowCover = deps.getSnowGroundCover();
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+
+    // Soft grounded shadow along the fence line (respecting outer-edge alignment)
+    const drawShadowBar = (u0: number, u1: number, v0: number, v1: number): void => {
+      iso.poly(
+        [iso.pt(u0, v0, -0.35), iso.pt(u1, v0, -0.35), iso.pt(u1, v1, -0.35), iso.pt(u0, v1, -0.35)],
+        'rgba(18, 24, 20, 0.25)'
+      );
+    };
+    if (hasAnyNeighbor) {
+      drawShadowBar(anchorU - 0.11, anchorU + 0.11, anchorV - 0.11, anchorV + 0.11);
+      if (connectW) drawShadowBar(-armLimit, anchorU, anchorV - 0.075, anchorV + 0.075);
+      if (connectE) drawShadowBar(anchorU, armLimit, anchorV - 0.075, anchorV + 0.075);
+      if (connectN) drawShadowBar(anchorU - 0.075, anchorU + 0.075, -armLimit, anchorV);
+      if (connectS) drawShadowBar(anchorU - 0.075, anchorU + 0.075, anchorV, armLimit);
+    } else if (standAlongX) {
+      drawShadowBar(-0.46, 0.46, anchorV - 0.08, anchorV + 0.08);
+    } else {
+      drawShadowBar(anchorU - 0.08, anchorU + 0.08, -0.46, 0.46);
+    }
+
+    type FencePart = { d: number; draw: () => void };
+    const parts: FencePart[] = [];
+
+    const pushPost = (u: number, v: number, tall = 20.0, half = 0.068): void => {
+      parts.push({
+        d: iso.depth(u, v) + 0.004,
+        draw: () => {
+          // Grounded base plinth collar
+          const plinthHalf = half * 1.26;
+          iso.drawBox(u - plinthHalf, u + plinthHalf, v - plinthHalf, v + plinthHalf, 0, 2.2, {
+            sideFill: variant.accent,
+            topFill: variant.primary,
+            stroke: variant.dark,
+            lineWidth: 0.72,
+            maxShade: 0.22
+          });
+
+          // Main fence post shaft
+          iso.drawBox(u - half, u + half, v - half, v + half, 2.0, tall, {
+            sideFill: variant.primary,
+            topFill: variant.secondary,
+            stroke: variant.dark,
+            lineWidth: 0.82,
+            maxShade: 0.22
+          });
+
+          // Molding collar under finial
+          const collarHalf = half * 1.24;
+          iso.drawBox(u - collarHalf, u + collarHalf, v - collarHalf, v + collarHalf, tall - 0.4, tall + 1.5, {
+            sideFill: isIron ? variant.primary : variant.secondary,
+            topFill: isIron ? variant.secondary : '#ffffff',
+            stroke: variant.dark,
+            lineWidth: 0.75,
+            maxShade: 0.16
+          });
+
+          if (isIron) {
+            // Gilded Victorian brass ball finial
+            const ballPt = iso.pt(u, v, tall + 3.6);
+            const ballGrad = ctx.createRadialGradient(
+              ballPt.x - 1.1,
+              ballPt.y - 1.2,
+              0.4,
+              ballPt.x,
+              ballPt.y,
+              3.2
+            );
+            ballGrad.addColorStop(0, '#fff7cc');
+            ballGrad.addColorStop(0.55, variant.accent);
+            ballGrad.addColorStop(1, '#9e7424');
+            ctx.fillStyle = ballGrad;
+            ctx.strokeStyle = variant.dark;
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.arc(ballPt.x, ballPt.y, 2.75, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            // Sculpted pyramidal wood cap finial
+            const capH = half * 1.08;
+            const zBase = tall + 1.5;
+            const zTip = tall + 4.0;
+            const p00 = iso.pt(u - capH, v - capH, zBase);
+            const p10 = iso.pt(u + capH, v - capH, zBase);
+            const p11 = iso.pt(u + capH, v + capH, zBase);
+            const p01 = iso.pt(u - capH, v + capH, zBase);
+            const apex = iso.pt(u, v, zTip);
+            const faces: Array<{ pts: IsoVec2[]; nu: number; nv: number }> = [
+              { pts: [p01, p11, apex], nu: 0, nv: 1 },
+              { pts: [p11, p10, apex], nu: 1, nv: 0 },
+              { pts: [p10, p00, apex], nu: 0, nv: -1 },
+              { pts: [p00, p01, apex], nu: -1, nv: 0 }
+            ];
+            faces.forEach(f => {
+              if (iso.isVisible(f.pts)) {
+                iso.drawShadedPoly(f.pts, variant.secondary, f.nu, f.nv, variant.dark, 0.72, 0.22);
+              }
+            });
+          }
+
+          // Cozy winter snow pillow on finial
+          if (snowCover > 0.06) {
+            const capPt = iso.pt(u, v, tall + 3.8);
+            ctx.save();
+            ctx.globalAlpha = 0.9 * snowCover;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(capPt.x, capPt.y, 3.8, 1.9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      });
+    };
+
+    const pushPointedPicket = (u: number, v: number, alongX: boolean): void => {
+      parts.push({
+        d: iso.depth(u, v) + 0.002,
+        draw: () => {
+          if (isIron) {
+            // Slender wrought-iron baluster + gilded spearhead tip
+            const r = 0.022;
+            iso.drawBox(u - r, u + r, v - r, v + r, 2.0, 17.0, {
+              sideFill: variant.primary,
+              topFill: variant.secondary,
+              stroke: variant.dark,
+              lineWidth: 0.6,
+              maxShade: 0.2
+            });
+            const tipBase = iso.pt(u, v, 16.8);
+            const tipTop = iso.pt(u, v, 20.1);
+            const tipMid = iso.pt(u, v, 18.2);
+            ctx.fillStyle = variant.accent;
+            ctx.strokeStyle = variant.dark;
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.moveTo(tipTop.x, tipTop.y);
+            ctx.lineTo(tipMid.x + 1.8, tipMid.y);
+            ctx.lineTo(tipBase.x, tipBase.y);
+            ctx.lineTo(tipMid.x - 1.8, tipMid.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            // Crisp cottage wood picket slat with true pointed top
+            const pwU = alongX ? 0.042 : 0.028;
+            const pwV = alongX ? 0.028 : 0.042;
+            const zBodyTop = 15.2;
+            const zPointTop = 18.4;
+
+            iso.drawBox(u - pwU, u + pwU, v - pwV, v + pwV, 1.4, zBodyTop, {
+              sideFill: variant.primary,
+              topFill: variant.secondary,
+              stroke: variant.dark,
+              lineWidth: 0.68,
+              maxShade: 0.18
+            });
+
+            // Pointed triangular gable tip along the picket's broad face
+            const ridgeA = alongX ? iso.pt(u, v - pwV, zPointTop) : iso.pt(u - pwU, v, zPointTop);
+            const ridgeB = alongX ? iso.pt(u, v + pwV, zPointTop) : iso.pt(u + pwU, v, zPointTop);
+            const c00 = iso.pt(u - pwU, v - pwV, zBodyTop);
+            const c10 = iso.pt(u + pwU, v - pwV, zBodyTop);
+            const c11 = iso.pt(u + pwU, v + pwV, zBodyTop);
+            const c01 = iso.pt(u - pwU, v + pwV, zBodyTop);
+
+            const tipFaces = alongX
+              ? [
+                  { pts: [c01, c11, ridgeB], nu: 0, nv: 1, fill: variant.primary },
+                  { pts: [c10, c00, ridgeA], nu: 0, nv: -1, fill: variant.primary },
+                  { pts: [c11, c10, ridgeA, ridgeB], nu: 1, nv: 0, fill: variant.secondary },
+                  { pts: [c00, c01, ridgeB, ridgeA], nu: -1, nv: 0, fill: variant.secondary }
+                ]
+              : [
+                  { pts: [c11, c10, ridgeB], nu: 1, nv: 0, fill: variant.primary },
+                  { pts: [c00, c01, ridgeA], nu: -1, nv: 0, fill: variant.primary },
+                  { pts: [c01, c11, ridgeB, ridgeA], nu: 0, nv: 1, fill: variant.secondary },
+                  { pts: [c10, c00, ridgeA, ridgeB], nu: 0, nv: -1, fill: variant.secondary }
+                ];
+
+            tipFaces.forEach(f => {
+              if (iso.isVisible(f.pts)) {
+                iso.drawShadedPoly(f.pts, f.fill, f.nu, f.nv, variant.dark, 0.65, 0.18);
+              }
+            });
+          }
+        }
+      });
+    };
+
+    const pushSpanRailsAndPickets = (
+      alongX: boolean,
+      fixedCoord: number,
+      start: number,
+      end: number,
+      hasPostAtStart: boolean,
+      hasPostAtEnd: boolean
+    ): void => {
+      const minC = Math.min(start, end);
+      const maxC = Math.max(start, end);
+      const spanLen = maxC - minC;
+      if (spanLen < 0.03) return;
+
+      const postPadMin = (start <= end ? hasPostAtStart : hasPostAtEnd) ? 0.062 : 0;
+      const postPadMax = (start <= end ? hasPostAtEnd : hasPostAtStart) ? 0.062 : 0;
+      const innerMin = minC + postPadMin;
+      const innerMax = maxC - postPadMax;
+      const innerLen = innerMax - innerMin;
+      if (innerLen <= 0.01) return;
+
+      // Dynamically space pickets cleanly across any arm length (including longer outer-edge arms!)
+      const picketCoords: number[] = [];
+      if (innerLen >= 0.11) {
+        const picketCount = Math.max(1, Math.round(innerLen / 0.21));
+        for (let i = 0; i < picketCount; i++) {
+          const t = (i + 0.5) / picketCount;
+          picketCoords.push(innerMin + t * innerLen);
+        }
+      }
+
+      // Split each horizontal rail into sub-segments strictly between adjacent posts and pickets
+      // so every post, picket, and rail sub-segment sorts identically regardless of island rotation!
+      const railHalf = isIron ? 0.022 : 0.028;
+      const railLevels = isIron ? [3.4, 14.6] : [4.8, 12.6];
+      const railThick = isIron ? 1.5 : 2.1;
+      const picketHalf = isIron ? 0.022 : 0.042;
+
+      const railBreaks: number[] = [innerMin];
+      picketCoords.forEach(c => {
+        railBreaks.push(Math.max(innerMin, c - picketHalf * 0.85));
+        railBreaks.push(Math.min(innerMax, c + picketHalf * 0.85));
+      });
+      railBreaks.push(innerMax);
+
+      for (let s = 0; s < railBreaks.length; s += 2) {
+        const segA = railBreaks[s];
+        const segB = railBreaks[s + 1];
+        if (segB - segA < 0.008) continue;
+        const u0 = alongX ? segA : fixedCoord - railHalf;
+        const u1 = alongX ? segB : fixedCoord + railHalf;
+        const v0 = alongX ? fixedCoord - railHalf : segA;
+        const v1 = alongX ? fixedCoord + railHalf : segB;
+        const midU = (u0 + u1) * 0.5;
+        const midV = (v0 + v1) * 0.5;
+        for (const zBase of railLevels) {
+          parts.push({
+            d: iso.depth(midU, midV),
+            draw: () => {
+              iso.drawBox(u0, u1, v0, v1, zBase, zBase + railThick, {
+                sideFill: isIron ? variant.primary : variant.accent,
+                topFill: variant.secondary,
+                stroke: variant.dark,
+                lineWidth: 0.72,
+                maxShade: 0.18
+              });
+            }
+          });
+        }
+      }
+
+      // Wrought-iron decorative upper ring filigree between rails + pointed pickets
+      for (const coord of picketCoords) {
+        const pu = alongX ? coord : fixedCoord;
+        const pv = alongX ? fixedCoord : coord;
+        if (isIron) {
+          parts.push({
+            d: iso.depth(pu, pv) + 0.001,
+            draw: () => {
+              const p = iso.pt(pu, pv, 13.0);
+              ctx.strokeStyle = variant.dark;
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          });
+        }
+        pushPointedPicket(pu, pv, alongX);
+      }
+    };
+
+    if (hasAnyNeighbor) {
+      // Connected mode: main post at (anchorU, anchorV) + rails reaching flush to ±armLimit on each connected edge!
+      pushPost(anchorU, anchorV);
+      if (connectW) pushSpanRailsAndPickets(true, anchorV, -armLimit, anchorU, false, true);
+      if (connectE) pushSpanRailsAndPickets(true, anchorV, anchorU, armLimit, true, false);
+      if (connectN) pushSpanRailsAndPickets(false, anchorU, -armLimit, anchorV, false, true);
+      if (connectS) pushSpanRailsAndPickets(false, anchorU, anchorV, armLimit, true, false);
+    } else {
+      // Standalone single-tile fence segment: two neat end posts along the aligned outer edge or centerline
+      const alongX = standAlongX;
+      if (alongX) {
+        pushPost(-0.42, anchorV, 19.6, 0.064);
+        pushPost(0.42, anchorV, 19.6, 0.064);
+        pushSpanRailsAndPickets(true, anchorV, -0.42, 0.42, true, true);
+      } else {
+        pushPost(anchorU, -0.42, 19.6, 0.064);
+        pushPost(anchorU, 0.42, 19.6, 0.064);
+        pushSpanRailsAndPickets(false, anchorU, -0.42, 0.42, true, true);
+      }
+    }
+
+    parts.sort((a, b) => a.d - b.d);
+    parts.forEach(p => p.draw());
+
+    ctx.restore();
+  }
+
   return {
     drawDoghouse,
     drawGrandDoghouseManor,
@@ -5674,6 +6865,8 @@ export function createParkDecorRenderer(deps: ParkDecorRendererDeps) {
     drawWindmill,
     drawGazebo,
     drawMushroomCluster,
+    drawSteppingPath,
+    drawParkFence,
     drawBoneSprite,
     drawWorldTreat,
     drawTennisBall,

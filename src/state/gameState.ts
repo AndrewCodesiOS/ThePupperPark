@@ -119,6 +119,8 @@ export interface PerkItem {
 
 export type DecorType =
   | 'parkSign'
+  | 'steppingPath'
+  | 'fence'
   | 'tree'
   | 'pineTree'
   | 'flowers'
@@ -133,11 +135,13 @@ export type DecorType =
   | 'goldenHydrant'
   | 'doghouseManor';
 
+export type DecorRotation = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export type CustomTileStyle = 'cobble' | 'sand' | 'clover' | 'moss' | 'water';
 export type TileStyle = 'grass' | CustomTileStyle;
 export type ManorColorUpgradeId = 'ivory' | 'sage' | 'rose' | 'midnight';
 export type ManorColorId = 'classic' | ManorColorUpgradeId;
-export type MushroomColorId = 'lavender' | 'rose' | 'mint' | 'gold' | 'crimson' | 'sky';
+export type MushroomColorId = 'lavender' | 'rose' | 'mint' | 'gold' | 'crimson';
 
 export interface StarterPropsState {
   showTree: boolean;
@@ -151,7 +155,8 @@ export interface PlacedDecor {
   type: DecorType;
   gx: number;
   gy: number;
-  color?: MushroomColorId;
+  color?: string;
+  rotation?: DecorRotation;
 }
 
 export type WorldTreatKind = 'free' | 'cup' | 'xp' | 'kong' | 'feast' | 'bacon';
@@ -323,7 +328,7 @@ export function createDefaultStarterProps(): StarterPropsState {
 }
 
 export const DOGHOUSE_LIGHTS_COST = 50;
-export const MANOR_COLOR_COST = 200;
+export const MANOR_COLOR_COST = 0;
 export const MANOR_COLOR_UPGRADES: ManorColorUpgradeId[] = ['ivory', 'sage', 'rose', 'midnight'];
 
 export interface ManorColorPalette {
@@ -527,6 +532,8 @@ export const CUSTOM_TILE_STYLES: CustomTileStyle[] = ['cobble', 'sand', 'clover'
 export function createEmptyDecorInventory(): Record<DecorType, number> {
   return {
     parkSign: 0,
+    steppingPath: 0,
+    fence: 0,
     tree: 0,
     pineTree: 0,
     flowers: 0,
@@ -543,13 +550,55 @@ export function createEmptyDecorInventory(): Record<DecorType, number> {
   };
 }
 
+export const STARTER_FREE_DECOR_COUNTS: Partial<Record<DecorType, number>> = {
+  parkSign: 1,
+  tree: 1,
+  mushrooms: 1
+};
+
 export function createStarterDecorInventory(): Record<DecorType, number> {
   return {
     ...createEmptyDecorInventory(),
-    parkSign: 1,
-    tree: 1,
-    mushrooms: 1
+    parkSign: STARTER_FREE_DECOR_COUNTS.parkSign ?? 1,
+    tree: STARTER_FREE_DECOR_COUNTS.tree ?? 1,
+    mushrooms: STARTER_FREE_DECOR_COUNTS.mushrooms ?? 1
   };
+}
+
+/** Count placed decor items excluding the 3 free starter pieces (1 Park Sign, 1 Shade Tree, 1 Mushroom Cluster). */
+export function countPurchasedPlacedDecor(placedDecorations: ReadonlyArray<PlacedDecor> | null | undefined): number {
+  if (!Array.isArray(placedDecorations) || placedDecorations.length === 0) return 0;
+  const counts: Record<string, number> = {};
+  for (const item of placedDecorations) {
+    if (!item || typeof item.type !== 'string') continue;
+    counts[item.type] = (counts[item.type] || 0) + 1;
+  }
+  let purchased = 0;
+  for (const [type, count] of Object.entries(counts)) {
+    const freeAllowance = STARTER_FREE_DECOR_COUNTS[type as DecorType] ?? 0;
+    purchased += Math.max(0, count - freeAllowance);
+  }
+  return purchased;
+}
+
+/** Count distinct decor types that include at least one purchased & placed piece (excluding free starter pieces). */
+export function countPurchasedUniqueDecorTypes(
+  placedDecorations: ReadonlyArray<PlacedDecor> | null | undefined
+): number {
+  if (!Array.isArray(placedDecorations) || placedDecorations.length === 0) return 0;
+  const counts: Record<string, number> = {};
+  for (const item of placedDecorations) {
+    if (!item || typeof item.type !== 'string') continue;
+    counts[item.type] = (counts[item.type] || 0) + 1;
+  }
+  let uniquePurchased = 0;
+  for (const [type, count] of Object.entries(counts)) {
+    const freeAllowance = STARTER_FREE_DECOR_COUNTS[type as DecorType] ?? 0;
+    if (count > freeAllowance) {
+      uniquePurchased += 1;
+    }
+  }
+  return uniquePurchased;
 }
 
 export function createRandomStarterPlacedDecorations(
@@ -595,10 +644,10 @@ export function createDefaultUnlockedTiles(): Record<CustomTileStyle, boolean> {
 
 export function createDefaultUnlockedManorColors(): Record<ManorColorUpgradeId, boolean> {
   return {
-    ivory: false,
-    sage: false,
-    rose: false,
-    midnight: false
+    ivory: true,
+    sage: true,
+    rose: true,
+    midnight: true
   };
 }
 
@@ -617,6 +666,8 @@ export interface GameState {
   placedDecorations: PlacedDecor[];
   starterProps?: StarterPropsState;
   selectedMushroomColor: MushroomColorId;
+  selectedDecorColors?: Partial<Record<DecorType, string>>;
+  placementRotation?: DecorRotation;
   isPlacingDecor: boolean;
   activeDecorType: DecorType | null;
   isMovingDecor: boolean;
@@ -626,6 +677,8 @@ export interface GameState {
   parkExpanded: boolean;
   unlockedManorColors: Record<ManorColorUpgradeId, boolean>;
   manorColor: ManorColorId;
+  doghousePos?: { gx: number; gy: number };
+  doghouseRotation?: DecorRotation;
   doghouseChristmasLightsUnlocked: boolean;
   doghouseChristmasLightsOn: boolean;
   pineTreeChristmasLightsOn: boolean;

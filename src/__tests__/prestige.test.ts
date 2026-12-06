@@ -50,7 +50,13 @@ function makeEndgameState(roster: PrestigeRosterDog[], overrides: Record<string,
     unlockedManorColors: { ivory: true, sage: false, rose: true, midnight: false },
     manorColor: 'rose',
     selectedMushroomColor: 'mint',
-    perks: [{ id: 'diamond_bowl', name: 'Diamond Bowl', rank: 3 }],
+    perks: [
+      { id: 'diamond_bowl', name: 'Diamond Bowl' },
+      { id: 'diamond_bowl', name: 'Diamond Bowl' },
+      { id: 'diamond_bowl', name: 'Diamond Bowl' },
+      { id: 'gold_collar', name: 'Golden Collar' },
+      { id: 'gold_collar', name: 'Golden Collar' }
+    ],
     claimedAchievements: { ach_manor: true, ach_expand_park: true },
     dailyGoals: { dateKey: '2026-11-28', progress: { digs: 40 }, claimed: {}, bonusClaimed: false },
     checkInStreak: 7,
@@ -308,11 +314,15 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(canRecruitNewDog(true, 7)).toBe(true);
   });
 
-  it('retains Treasures, Achievements, Ground Tiles, Manor Colors, and Lifetime Stats while resetting run items', () => {
+  it('retains Treasures reset to Rank I, Achievements, Ground Tiles, and Lifetime Stats while resetting all bones and run items', () => {
     const prev = makeEndgameState([makeDog({ isShiny: true, name: 'Nova' })]);
     const next = runPrestige(prev);
 
-    expect(next.perks).toEqual(prev.perks);
+    expect(next.perks).toHaveLength(2);
+    expect(next.perks.map((p: { id?: string; name?: string }) => p.name)).toEqual([
+      'Diamond Bowl',
+      'Golden Collar'
+    ]);
     expect(next.claimedAchievements).toEqual(prev.claimedAchievements);
     expect(next.unlockedTiles).toEqual(prev.unlockedTiles);
     expect(next.unlockedManorColors).toEqual(prev.unlockedManorColors);
@@ -324,8 +334,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(next.bestCheckInStreak).toBe(12);
 
     expect(next.bones).toBe(0);
-    // 25% of 9,200 Magic Bones carried over cleanly on Prestige
-    expect(next.magicBones).toBe(2_300);
+    expect(next.magicBones).toBe(0);
     expect(next.runBonesEarned).toBe(0);
     expect(next.runBoneCapReached).toBe(false);
     expect(next.parkExpanded).toBe(false);
@@ -367,8 +376,8 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(preview.eligibility.canPrestige).toBe(true);
     expect(preview.shinyDogsToKeep).toHaveLength(1);
     expect(preview.willReceiveStarterPup).toBe(false);
-    expect(preview.magicBonesToKeep).toBe(2_300);
-    expect(preview.magicBonesToReset).toBe(6_900);
+    expect(preview.magicBonesToKeep).toBe(0);
+    expect(preview.magicBonesToReset).toBe(9_200);
     expect(preview.currentBonuses.boneCap).toBe(100_000_000);
     expect(preview.nextBonuses.boneCap).toBe(125_000_000);
     expect(preview.currentBonuses.boneMult).toBeCloseTo(1.24, 6);

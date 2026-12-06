@@ -33,6 +33,7 @@ import { DogEntityLike, FloatingTextIcon } from "../sim/simTypes";
 import {
   BASE_MAX_DOGS,
   BASE_PET_HAPPINESS_GAIN,
+  countPurchasedPlacedDecor,
   DrawerSnapState,
   EXPANDED_MAX_DOGS,
   GameState,
@@ -254,7 +255,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       everJoyful: Boolean(deps.getState().everJoyful) || (Number(deps.getState().packHappiness) || 0) >= 70,
       everEcstatic: Boolean(deps.getState().everEcstatic) || ((Number(deps.getState().packHappiness) || 0) >= 90 && isEcstaticUnlocked()),
       hasCustomParkName,
-      placedDecorCount: deps.getState().placedDecorations.length,
+      placedDecorCount: countPurchasedPlacedDecor(deps.getState().placedDecorations),
       decorFloorBonus: getDecorFloorBonus(),
       maxHappinessCap: getPackHappinessCap(),
       hasManor: deps.getState().placedDecorations.some(d => d.type === 'doghouseManor') || (deps.getState().decorInventory?.doghouseManor || 0) > 0,

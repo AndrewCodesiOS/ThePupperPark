@@ -13,6 +13,7 @@ export type CoreLessonId =
   | 'auto_dogs'
   | 'happiness_basics'
   | 'upgrades'
+  | 'decor_move'
   | 'dog_management'
   | 'pack_management'
   | 'weather'
@@ -46,6 +47,7 @@ export type OnboardingEventType =
   | 'visit_tab_goals'
   | 'buy_toy'
   | 'buy_decor'
+  | 'move_decor'
   | 'recruit_dog'
   | 'open_dog_manage'
   | 'open_dog_box'
@@ -78,6 +80,12 @@ export interface OnboardingLessonDef {
   openActionPrompt?: string;
   /** Optional prompt shown when the Menu drawer is open and already on the target tab. */
   inTabActionPrompt?: string;
+  /** Optional prompt shown during Move/Remove decor mode before an item is picked up. */
+  moveModePickPrompt?: string;
+  /** Optional prompt shown during Move/Remove decor mode after an item is picked up. */
+  moveModePlacePrompt?: string;
+  /** If true, keep the coachmark visible during Move/Remove decor mode instead of suppressing it. */
+  allowDuringMoveDecor?: boolean;
   /** Events that advance/complete this lesson. */
   acceptedEvents: readonly OnboardingEventType[];
   /** Number of matching events needed to complete (defaults to 1). */
@@ -132,6 +140,7 @@ export const CORE_LESSON_IDS: readonly CoreLessonId[] = [
   'auto_dogs',
   'happiness_basics',
   'upgrades',
+  'decor_move',
   'dog_management',
   'pack_management',
   'weather',
@@ -154,7 +163,7 @@ export const ALL_LESSON_IDS: readonly OnboardingLessonId[] = [
 const VALID_LESSON_ID_SET: ReadonlySet<string> = new Set(ALL_LESSON_IDS);
 
 export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
-  // ── Core Guided Experience (1–8) ──
+  // ── Core Guided Experience (1–10) ──
   {
     id: 'digging',
     track: 'core',
@@ -205,25 +214,46 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
     id: 'upgrades',
     track: 'core',
     order: 4,
-    title: 'Toys, Treats & Decor',
-    summary: 'Toys permanently boost Dig Power, Pace, and Away Yield. Treats give timed bursts, and Decor raises your Cozy Floor.',
-    actionPrompt: 'Open Menu to explore Toys, Treats & Decor',
-    openActionPrompt: 'Tap the highlighted Toys tab',
-    inTabActionPrompt: 'Check out Toys or tap one to buy',
-    acceptedEvents: ['visit_tab_toys', 'buy_toy', 'give_treat', 'buy_decor'],
+    title: 'Toys & Treats',
+    summary: 'Toys permanently boost Dig Power, Pace, and Away Yield. Treats give timed bursts—and Happy Snaps are free every 10 minutes!',
+    actionPrompt: 'Open Menu → Treats to give free Happy Snaps',
+    openActionPrompt: 'Tap the highlighted Treats tab',
+    inTabActionPrompt: 'Tap Give Snaps to treat your starter pup!',
+    acceptedEvents: ['give_treat'],
     targetCount: 1,
     target: {
       closedSelector: '#btnOpenMenu',
-      openSelector: '.tab-btn[data-tab="tab-toys"]',
-      requiredTabId: 'tab-toys',
-      inTabSelector: '#btnToyBones'
+      openSelector: '.tab-btn[data-tab="tab-treats"]',
+      requiredTabId: 'tab-treats',
+      inTabSelector: '#btnTreatFree'
+    }
+  },
+  {
+    id: 'decor_move',
+    track: 'core',
+    order: 5,
+    title: 'Decor & Moving Items',
+    summary: 'Decorate your park with items that raise your Cozy Floor and grant bonuses. You can move, recolor, or store placed decor anytime.',
+    actionPrompt: 'Open Menu → Decor to arrange your park',
+    openActionPrompt: 'Tap the highlighted Decor tab',
+    inTabActionPrompt: 'Tap Move / Remove to rearrange your park',
+    moveModePickPrompt: 'Tap your Park Sign to pick it up',
+    moveModePlacePrompt: 'Tap an open square to place your Park Sign',
+    allowDuringMoveDecor: true,
+    acceptedEvents: ['move_decor'],
+    targetCount: 1,
+    target: {
+      closedSelector: '#btnOpenMenu',
+      openSelector: '.tab-btn[data-tab="tab-decor"]',
+      requiredTabId: 'tab-decor',
+      inTabSelector: '#btnMoveDecorTop'
     }
   },
   {
     id: 'dog_management',
     track: 'core',
-    order: 5,
-    title: 'Meet Your Puppers',
+    order: 6,
+    title: 'Meet Your Pupper',
     summary: 'My Puppers shows each pup’s Level, Roll Grade, Breed Trait, and stats. Rename, favorite, or reroll pups right from their card.',
     actionPrompt: 'Open Menu → My Puppers to inspect your pup',
     openActionPrompt: 'Tap the highlighted My Puppers tab',
@@ -241,7 +271,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'pack_management',
     track: 'core',
-    order: 6,
+    order: 7,
     title: 'Active Pack & 50-Dog Storage',
     summary: 'Active pups dig in your park, while up to 50 extra pups can rest in your Dog Box. Swap pups between your pack and box anytime.',
     actionPrompt: 'Open Menu → My Puppers → Dog Box',
@@ -259,7 +289,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'weather',
     track: 'core',
-    order: 7,
+    order: 8,
     title: 'Hourly Weather & Sky Events',
     summary: 'Weather shifts every hour—Sunny boosts pace, Rain boosts Magic & XP, and rare nighttime Auroras boost Shiny odds.',
     actionPrompt: 'Tap the highlighted Weather badge',
@@ -274,7 +304,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'progression',
     track: 'core',
-    order: 8,
+    order: 9,
     title: 'Daily Goals & Park Score',
     summary: 'Complete Daily Goals for steady rewards, and build your Weekly Park Score each week for bonus Magic Bones.',
     actionPrompt: 'Tap Score, or open Menu → Goals',
@@ -292,7 +322,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'treasures',
     track: 'core',
-    order: 9,
+    order: 10,
     title: 'Treasures',
     summary: 'As your pups dig, they unearth rare Treasures that grant permanent park bonuses—and complete sets for even bigger perks.',
     actionPrompt: 'Open Menu → Treasures to view your collection',
@@ -313,7 +343,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'milestone_storage_swap',
     track: 'discovery',
-    order: 10,
+    order: 11,
     title: 'Managing a Growing Pack',
     summary: 'Extra adopted pups head to your 50-dog Storage Box. Swap pups between your active park and Dog Box anytime.',
     actionPrompt: 'Open Menu → My Puppers → Dog Box',
@@ -332,7 +362,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'milestone_weather_synergy',
     track: 'discovery',
-    order: 11,
+    order: 12,
     title: 'Weather Synergy Unlocked',
     summary: 'The weather just shifted! Certain dog breeds and Decor items like Slides, Lampposts, and Campfires gain extra perks in matching skies.',
     actionPrompt: 'Tap the Weather badge to check bonuses',
@@ -348,7 +378,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'milestone_advanced_happiness',
     track: 'discovery',
-    order: 12,
+    order: 13,
     title: 'Cozy Floor & Ecstatic Mood',
     summary: 'Decor raises your Cozy Floor and pushes Max Happiness toward 100% (unlocking Ecstatic). Overnight Rest (10 PM–7 AM) pauses decay while you sleep.',
     actionPrompt: 'Tap Happiness to view your Cozy Floor',
@@ -364,7 +394,7 @@ export const ONBOARDING_LESSONS: readonly OnboardingLessonDef[] = [
   {
     id: 'milestone_prestige',
     track: 'discovery',
-    order: 13,
+    order: 14,
     title: 'Approaching Park Prestige',
     summary: 'Finish Grand Doghouse Manor, 8×8 Park Expansion, and 100% Happiness to ascend to a Star Park with permanent multipliers—keeping all Shinies & Treasures.',
     actionPrompt: 'Open Menu → Decor to preview Prestige',

@@ -356,7 +356,7 @@
     aria-hidden="true"
   >
     <div class="onboarding-coach-head">
-      <span id="onboardingCoachKicker" class="onboarding-coach-kicker">Lesson 1 of 9</span>
+      <span id="onboardingCoachKicker" class="onboarding-coach-kicker">Lesson 1 of 10</span>
       <div id="onboardingCoachProgress" class="onboarding-coach-progress" aria-hidden="true"></div>
       <button type="button" id="btnOnboardingPause" class="onboarding-coach-close" aria-label="Pause guide" title="Pause guide (resume anytime in ?)">✕</button>
     </div>
@@ -378,42 +378,34 @@
   <div id="placementBanner" class="placement-banner" style="display: none;">
     <div class="placement-banner-main">
       <span id="placementBannerText">Tap any park tile to place your decoration!</span>
-      <button type="button" id="btnCancelPlacement" class="placement-cancel-btn">Cancel</button>
-    </div>
-    <div id="mushroomPlacementColors" class="placement-mushroom-colors" style="display: none;" role="radiogroup" aria-label="Mushroom color">
-      <span class="mushroom-color-label">Color:</span>
-      <div class="mushroom-color-swatches">
-        <button type="button" class="mushroom-color-btn is-active" data-mushroom-color="lavender" title="Lavender" aria-label="Lavender mushrooms">
-          <span class="mushroom-dot mushroom-dot-lavender"></span>
-        </button>
-        <button type="button" class="mushroom-color-btn" data-mushroom-color="rose" title="Rose" aria-label="Rose mushrooms">
-          <span class="mushroom-dot mushroom-dot-rose"></span>
-        </button>
-        <button type="button" class="mushroom-color-btn" data-mushroom-color="mint" title="Mint" aria-label="Mint mushrooms">
-          <span class="mushroom-dot mushroom-dot-mint"></span>
-        </button>
-        <button type="button" class="mushroom-color-btn" data-mushroom-color="gold" title="Gold" aria-label="Gold mushrooms">
-          <span class="mushroom-dot mushroom-dot-gold"></span>
-        </button>
-        <button type="button" class="mushroom-color-btn" data-mushroom-color="crimson" title="Crimson" aria-label="Crimson mushrooms">
-          <span class="mushroom-dot mushroom-dot-crimson"></span>
-        </button>
-        <button type="button" class="mushroom-color-btn" data-mushroom-color="sky" title="Sky Blue" aria-label="Sky Blue mushrooms">
-          <span class="mushroom-dot mushroom-dot-sky"></span>
-        </button>
+      <div class="placement-banner-actions">
+        <button type="button" id="btnRotatePlacement" class="decor-rotate-btn" style="display: none;" aria-label="Rotate decoration 90 degrees">↻ Rotate 90°</button>
+        <button type="button" id="btnCancelPlacement" class="placement-cancel-btn">Cancel</button>
       </div>
+    </div>
+    <div id="decorPlacementColors" class="placement-mushroom-colors" style="display: none;" role="radiogroup" aria-label="Decoration color">
+      <span class="mushroom-color-label">Color: <strong id="placementColorName">Classic</strong></span>
+      <div id="decorPlacementSwatches" class="mushroom-color-swatches"></div>
     </div>
   </div>
 
   <!-- Decor Move / Remove Helper Banner -->
   <div id="moveDecorBanner" class="placement-banner move-decor-banner" style="display: none;" role="region" aria-label="Move or remove decor mode">
     <div class="placement-banner-main">
-      <span id="moveDecorBannerText">Tap a highlighted decoration to move or remove it</span>
-      <button type="button" id="btnDoneMoveDecor" class="move-decor-done-btn">Done</button>
+      <span id="moveDecorBannerText">Tap a highlighted decoration to edit</span>
+      <button type="button" id="btnDoneMoveDecor" class="move-decor-done-btn">Exit Edit</button>
     </div>
-    <div id="moveDecorSelectionRow" class="move-decor-selection-row" style="display: none;">
-      <button type="button" id="btnRemovePickedDecor" class="move-decor-remove-btn">Remove to Inventory</button>
-      <button type="button" id="btnCancelMovePick" class="move-decor-cancel-pick-btn">Cancel</button>
+    <div id="moveDecorToolsBar" class="move-decor-tools-bar" style="display: none;">
+      <div id="moveDecorColorRow" class="placement-mushroom-colors" style="display: none;" role="radiogroup" aria-label="Picked decoration color">
+        <span class="mushroom-color-label"><strong id="moveDecorColorName">Classic</strong></span>
+        <div id="moveDecorSwatches" class="mushroom-color-swatches"></div>
+      </div>
+      <div id="moveDecorSelectionRow" class="move-decor-selection-row" style="display: none;">
+        <button type="button" id="btnRotatePickedDecor" class="decor-rotate-btn" style="display: none;" aria-label="Rotate picked decoration 90 degrees">↻ Rotate 90°</button>
+        <button type="button" id="btnRemovePickedDecor" class="move-decor-remove-btn" title="Return decoration to inventory" aria-label="Remove to inventory">Remove</button>
+        <button type="button" id="btnCancelMovePick" class="move-decor-cancel-pick-btn">Cancel</button>
+        <button type="button" id="btnConfirmMovePick" class="move-decor-confirm-btn">Done</button>
+      </div>
     </div>
   </div>
 
@@ -801,20 +793,23 @@
           </div>
 
           <div class="decor-subtab-panel active" id="decor-sub-items">
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorParkSign" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Park Sign</h3>
-                  <p>Hand-carved welcome signpost displaying your park name. Included free at game start — move or remove it anytime with Move / Remove. (Max 1)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorParkSign">1</span> | Placed: <span id="countDecorParkSign">1</span> / 1</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorParkSign" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Park Sign</h3>
+                    <p>Hand-carved welcome signpost displaying your park name. Included free at game start — move, recolor, or remove anytime. (Max 1)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorParkSign">1</span> | Placed: <span id="countDecorParkSign">1</span> / 1</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorParkSign">
+                    <span class="btn-name">Placed</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorParkSign">
-                  <span class="btn-name">Placed</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="parkSign" role="radiogroup" aria-label="Choose Park Sign color"></div>
             </div>
 
             <div class="shop-card">
@@ -832,24 +827,73 @@
               </button>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorFlowers" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Flower Patch</h3>
-                  <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +1% pup XP | +1 Cozy Floor. (Max 5)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorFlowers">0</span> | Placed: <span id="countDecorFlowers">0</span> / 5</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorSteppingPath" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Stepping Path</h3>
+                    <p>Walkable stone &amp; cedar plank walkway tiles that auto-connect to neighboring paths — Cedar Planks also work as a bridge on water! (Max 20)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorSteppingPath">0</span> | Placed: <span id="countDecorSteppingPath">0</span> / 20</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorSteppingPath">
+                    <span class="btn-name">Buy Path</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>15</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorSteppingPath">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorFlowers">
-                  <span class="btn-name">Buy Flowers</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>100</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorFlowers">
-                  <span class="btn-name">Place</span>
-                </button>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="steppingPath" role="radiogroup" aria-label="Choose Stepping Path color"></div>
+            </div>
+
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorFence" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Park Fence</h3>
+                    <p>Charming picket, cedar, sage, or wrought-iron fencing that auto-connects into borders and enclosures. (Max 16)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorFence">0</span> | Placed: <span id="countDecorFence">0</span> / 16</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorFence">
+                    <span class="btn-name">Buy Fence</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>20</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorFence">
+                    <span class="btn-name">Place</span>
+                  </button>
+                </div>
               </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="fence" role="radiogroup" aria-label="Choose Park Fence color"></div>
+            </div>
+
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorFlowers" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Flower Patch</h3>
+                    <p>Vibrant wildflowers. Each placed patch gives +1% Magic Bone chance | +1% pup XP | +1 Cozy Floor. (Max 5)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorFlowers">0</span> | Placed: <span id="countDecorFlowers">0</span> / 5</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorFlowers">
+                    <span class="btn-name">Buy Flowers</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>100</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorFlowers">
+                    <span class="btn-name">Place</span>
+                  </button>
+                </div>
+              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="flowers" role="radiogroup" aria-label="Choose Flower Patch color"></div>
             </div>
 
             <div class="shop-card mushroom-card">
@@ -872,69 +916,53 @@
                   </button>
                 </div>
               </div>
-              <div class="mushroom-color-row" role="radiogroup" aria-label="Choose mushroom color to place">
-                <span class="mushroom-color-label">Place Color: <strong id="selectedMushroomColorName">Lavender</strong></span>
-                <div class="mushroom-color-swatches">
-                  <button type="button" class="mushroom-color-btn is-active" data-mushroom-color="lavender" title="Lavender" aria-label="Lavender mushrooms">
-                    <span class="mushroom-dot mushroom-dot-lavender"></span>
-                  </button>
-                  <button type="button" class="mushroom-color-btn" data-mushroom-color="rose" title="Rose" aria-label="Rose mushrooms">
-                    <span class="mushroom-dot mushroom-dot-rose"></span>
-                  </button>
-                  <button type="button" class="mushroom-color-btn" data-mushroom-color="mint" title="Mint" aria-label="Mint mushrooms">
-                    <span class="mushroom-dot mushroom-dot-mint"></span>
-                  </button>
-                  <button type="button" class="mushroom-color-btn" data-mushroom-color="gold" title="Gold" aria-label="Gold mushrooms">
-                    <span class="mushroom-dot mushroom-dot-gold"></span>
-                  </button>
-                  <button type="button" class="mushroom-color-btn" data-mushroom-color="crimson" title="Crimson" aria-label="Crimson mushrooms">
-                    <span class="mushroom-dot mushroom-dot-crimson"></span>
-                  </button>
-                  <button type="button" class="mushroom-color-btn" data-mushroom-color="sky" title="Sky Blue" aria-label="Sky Blue mushrooms">
-                    <span class="mushroom-dot mushroom-dot-sky"></span>
-                  </button>
-                </div>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="mushrooms" role="radiogroup" aria-label="Choose Glowing Mushrooms color"></div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorHydrant" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Fire Hydrant</h3>
-                  <p>Classic neighborhood hydrant. Each placed hydrant gives +3% pack walk &amp; dig pace | +2% pup XP | +1 Cozy Floor. (Max 3)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorHydrant">0</span> | Placed: <span id="countDecorHydrant">0</span> / 3</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorHydrant" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Fire Hydrant</h3>
+                    <p>Classic neighborhood hydrant. Each placed hydrant gives +3% pack walk &amp; dig pace | +2% pup XP | +1 Cozy Floor. (Max 3)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorHydrant">0</span> | Placed: <span id="countDecorHydrant">0</span> / 3</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorHydrant">
+                    <span class="btn-name">Buy Hydrant</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>150</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorHydrant">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorHydrant">
-                  <span class="btn-name">Buy Hydrant</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>150</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorHydrant">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="hydrant" role="radiogroup" aria-label="Choose Fire Hydrant color"></div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorTree" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Park Tree</h3>
-                  <p>Shady park tree. Each placed tree gives +3% pup XP | +2 Cozy Floor. (Max 5)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorTree">0</span> | Placed: <span id="countDecorTree">0</span> / 5</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorTree" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Park Tree</h3>
+                    <p>Shady park tree. Each placed tree gives +3% pup XP | +2 Cozy Floor. (Max 5)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorTree">0</span> | Placed: <span id="countDecorTree">0</span> / 5</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorTree">
+                    <span class="btn-name">Buy Tree</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorTree">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorTree">
-                  <span class="btn-name">Buy Tree</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorTree">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="tree" role="radiogroup" aria-label="Choose Park Tree color"></div>
             </div>
 
             <div class="shop-card mushroom-card">
@@ -957,6 +985,7 @@
                   </button>
                 </div>
               </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="pineTree" role="radiogroup" aria-label="Choose Pine Tree color"></div>
               <div class="mushroom-color-row pine-lights-row" id="pineTreeLightsRow" style="display: none;">
                 <span class="mushroom-color-label">Pine Christmas Lights</span>
                 <button type="button" class="action-btn decor-lights-btn pine-lights-toggle-btn is-lights-off" id="btnPineTreeLights" aria-pressed="false">
@@ -965,144 +994,165 @@
               </div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorLamp" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Warm Lamp Post</h3>
-                  <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +3 Cozy Floor, plus +0.5% Magic &amp; +2% bone yield in Twilight &amp; Rain. (Max 4)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorLamp">0</span> | Placed: <span id="countDecorLamp">0</span> / 4</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorLamp" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Warm Lamp Post</h3>
+                    <p>Victorian lantern that glows warmly in Twilight &amp; Rain. +1% Magic chance | +2% bone payout | +3 Cozy Floor, plus +0.5% Magic &amp; +2% bone yield in Twilight &amp; Rain. (Max 4)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorLamp">0</span> | Placed: <span id="countDecorLamp">0</span> / 4</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorLamp">
+                    <span class="btn-name">Buy Lamp</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>300</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorLamp">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorLamp">
-                  <span class="btn-name">Buy Lamp</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>300</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorLamp">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="lamp" role="radiogroup" aria-label="Choose Warm Lamp Post color"></div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorCampfire" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Cozy Campfire</h3>
-                  <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12%, adds +10% Snowfall bone yield &amp; +15% Snowfall pup XP | +4 Cozy Floor. (Max 2)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorCampfire">0</span> | Placed: <span id="countDecorCampfire">0</span> / 2</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorCampfire" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Cozy Campfire</h3>
+                    <p>Crackling stone-ring campfire with warm dancing embers. Each placed campfire slows time-away Pack Happiness decay by 12%, adds +10% Snowfall bone yield &amp; +15% Snowfall pup XP | +4 Cozy Floor. (Max 2)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorCampfire">0</span> | Placed: <span id="countDecorCampfire">0</span> / 2</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorCampfire">
+                    <span class="btn-name">Buy Campfire</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>300</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorCampfire">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorCampfire">
-                  <span class="btn-name">Buy Campfire</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>300</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorCampfire">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="campfire" role="radiogroup" aria-label="Choose Cozy Campfire flame color"></div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorWindmill" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Park Windmill</h3>
-                  <p>Storybook garden windmill that spins briskly in Windy weather. Each placed windmill adds +15% Windy Treasure odds &amp; +10% Windy bone yield | +4 Cozy Floor. (Max 2)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorWindmill">0</span> | Placed: <span id="countDecorWindmill">0</span> / 2</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorWindmill" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Park Windmill</h3>
+                    <p>Storybook garden windmill that spins briskly in Windy weather. Each placed windmill adds +15% Windy Treasure odds &amp; +10% Windy bone yield | +4 Cozy Floor. (Max 2)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorWindmill">0</span> | Placed: <span id="countDecorWindmill">0</span> / 2</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorWindmill">
+                    <span class="btn-name">Buy Windmill</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>500</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorWindmill">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorWindmill">
-                  <span class="btn-name">Buy Windmill</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>500</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorWindmill">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="windmill" role="radiogroup" aria-label="Choose Park Windmill color"></div>
             </div>
 
-            <div class="shop-card">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorFountain" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Water Fountain</h3>
-                  <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +5 Cozy Floor, plus +8% Sunny bone yield &amp; +10% Sunny Treasure odds. (Max 2)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorFountain">0</span> | Placed: <span id="countDecorFountain">0</span> / 2</div>
+            <div class="shop-card mushroom-card">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorFountain" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Water Fountain</h3>
+                    <p>Sculpted 3-tier marble centerpiece. Each placed fountain gives +5% bone payout | +5 Cozy Floor, plus +8% Sunny bone yield &amp; +10% Sunny Treasure odds. (Max 2)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorFountain">0</span> | Placed: <span id="countDecorFountain">0</span> / 2</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorFountain">
+                    <span class="btn-name">Buy Fountain</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>750</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorFountain">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorFountain">
-                  <span class="btn-name">Buy Fountain</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>750</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorFountain">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="fountain" role="radiogroup" aria-label="Choose Water Fountain color"></div>
             </div>
 
-            <div class="shop-card shop-card-slide">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorSlide" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Dog Slide</h3>
-                  <p>Grand 2-tile playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +7 Cozy Floor, plus +12% Sunny pup XP &amp; +8% Sunny pace. (Max 1)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorSlide">0</span> | Placed: <span id="countDecorSlide">0</span> / 1</div>
+            <div class="shop-card mushroom-card shop-card-slide">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorSlide" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Dog Slide</h3>
+                    <p>Grand 2-tile rotatable playground slide! Pups zoom down for bonus XP, mood &amp; a 20s Slide Rush (+30% pace &amp; +25% bone yield). +8% pup XP | +7 Cozy Floor, plus +12% Sunny pup XP &amp; +8% Sunny pace. (Max 1)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorSlide">0</span> | Placed: <span id="countDecorSlide">0</span> / 1</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorSlide">
+                    <span class="btn-name">Buy Slide</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>1,000</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorSlide">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorSlide">
-                  <span class="btn-name">Buy Slide</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>1,000</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorSlide">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="slide" role="radiogroup" aria-label="Choose Dog Slide color"></div>
             </div>
 
-            <div class="shop-card shop-card-gold">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorGazebo" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Park Gazebo</h3>
-                  <p>Grand 4-tile cedar pavilion with carved railings, tiered wooden roof &amp; warm fairy lights. Gives +7% bone yield | +8 Cozy Floor, plus +12% bone yield &amp; +12% pup XP in Twilight &amp; Rain. (Max 1)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorGazebo">0</span> | Placed: <span id="countDecorGazebo">0</span> / 1</div>
+            <div class="shop-card mushroom-card shop-card-gold">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorGazebo" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Park Gazebo</h3>
+                    <p>Grand 4-tile rotatable pavilion with carved railings, tiered roof &amp; warm fairy lights. Gives +7% bone yield | +8 Cozy Floor, plus +12% bone yield &amp; +12% pup XP in Twilight &amp; Rain. (Max 1)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorGazebo">0</span> | Placed: <span id="countDecorGazebo">0</span> / 1</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorGazebo">
+                    <span class="btn-name">Buy Gazebo</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>1,250</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorGazebo">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorGazebo">
-                  <span class="btn-name">Buy Gazebo</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>1,250</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorGazebo">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="gazebo" role="radiogroup" aria-label="Choose Park Gazebo color"></div>
             </div>
 
-            <div class="shop-card shop-card-gold">
-              <div class="shop-card-lead">
-                <div class="shop-art-thumb" data-pp-shop-art="decorGoldenHydrant" aria-hidden="true"></div>
-                <div class="shop-info">
-                  <h3>Golden Fire Hydrant</h3>
-                  <p>Prestige 24k gold park monument. Gives +10% bone payout | +6% pup XP | +5% pack pace | +2.5% Magic chance | +8 Cozy Floor. (Max 1)</p>
-                  <div class="shop-owned">Owned: <span id="ownedDecorGoldenHydrant">0</span> | Placed: <span id="countDecorGoldenHydrant">0</span> / 1</div>
+            <div class="shop-card mushroom-card shop-card-gold">
+              <div class="mushroom-card-top">
+                <div class="shop-card-lead">
+                  <div class="shop-art-thumb" data-pp-shop-art="decorGoldenHydrant" aria-hidden="true"></div>
+                  <div class="shop-info">
+                    <h3>Golden Fire Hydrant</h3>
+                    <p>Prestige park monument in 5 precious finishes. Gives +10% bone payout | +6% pup XP | +5% pack pace | +2.5% Magic chance | +8 Cozy Floor. (Max 1)</p>
+                    <div class="shop-owned">Owned: <span id="ownedDecorGoldenHydrant">0</span> | Placed: <span id="countDecorGoldenHydrant">0</span> / 1</div>
+                  </div>
+                </div>
+                <div class="decor-btn-group">
+                  <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorGoldenHydrant">
+                    <span class="btn-name">Buy Golden</span>
+                    <span class="btn-cost"><span class="pp-inline-pair"><span>1,250</span><span data-pp-icon="magicBone"></span></span></span>
+                  </button>
+                  <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorGoldenHydrant">
+                    <span class="btn-name">Place</span>
+                  </button>
                 </div>
               </div>
-              <div class="decor-btn-group">
-                <button type="button" class="action-btn decor-action-btn" id="btnBuyDecorGoldenHydrant">
-                  <span class="btn-name">Buy Golden</span>
-                  <span class="btn-cost"><span class="pp-inline-pair"><span>1,250</span><span data-pp-icon="magicBone"></span></span></span>
-                </button>
-                <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorGoldenHydrant">
-                  <span class="btn-name">Place</span>
-                </button>
-              </div>
+              <div class="mushroom-color-row decor-color-row" data-decor-color-picker="goldenHydrant" role="radiogroup" aria-label="Choose Golden Fire Hydrant finish"></div>
             </div>
 
             <div class="shop-card shop-card-gold shop-card-manor">
@@ -1111,7 +1161,7 @@
                   <div class="shop-art-thumb" data-pp-shop-art="decorDoghouseManor" aria-hidden="true"></div>
                   <div class="shop-info">
                     <h3>Grand Doghouse Manor</h3>
-                    <p>4-tile (2×2) storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Unlocks Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +12 Cozy Floor. (Max 1)</p>
+                    <p>4-tile (2×2) rotatable storybook estate upgrading your doghouse &amp; the 3 tiles behind it. Includes free Manor Colors, Daily Bone Offerings (tap Manor or Decor tab), &amp; 48h Offline Cap (up from 24h). +15% bone payout | +10% pup XP | +8% pack pace | +3.5% Magic chance | +12 Cozy Floor. (Max 1)</p>
                     <div class="shop-owned">Owned: <span id="ownedDecorDoghouseManor">0</span> | Placed: <span id="countDecorDoghouseManor">0</span> / 1</div>
                   </div>
                 </div>
@@ -1123,48 +1173,51 @@
                   <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorDoghouseManor">
                     <span class="btn-name">Place</span>
                   </button>
+                  <button type="button" class="action-btn decor-action-btn decor-rotate-card-btn" id="btnRotateManorCard" style="display: none;">
+                    <span class="btn-name">↻ Rotate 90°</span>
+                  </button>
                 </div>
               </div>
 
               <div id="manorColorSection" class="manor-color-section" style="display: none;">
                 <div class="manor-color-head">
                   <span class="manor-color-title">Manor Colors</span>
-                  <span class="manor-color-sub"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span> to unlock | Switch freely anytime</span>
+                  <span class="manor-color-sub">Free · Switch anytime</span>
                 </div>
                 <div class="manor-color-grid">
-                  <button type="button" class="manor-color-btn is-active" id="btnManorColorClassic" data-manor-color="classic">
+                  <button type="button" class="manor-color-btn is-active is-unlocked" id="btnManorColorClassic" data-manor-color="classic">
                     <span class="manor-swatch manor-swatch-classic" aria-hidden="true"></span>
                     <span class="manor-color-meta">
                       <span class="manor-color-name">Classic</span>
                       <span class="manor-color-tag">Active</span>
                     </span>
                   </button>
-                  <button type="button" class="manor-color-btn" id="btnManorColorIvory" data-manor-color="ivory">
+                  <button type="button" class="manor-color-btn is-unlocked" id="btnManorColorIvory" data-manor-color="ivory">
                     <span class="manor-swatch manor-swatch-ivory" aria-hidden="true"></span>
                     <span class="manor-color-meta">
                       <span class="manor-color-name">Royal Ivory</span>
-                      <span class="manor-color-tag"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                      <span class="manor-color-tag">Use</span>
                     </span>
                   </button>
-                  <button type="button" class="manor-color-btn" id="btnManorColorSage" data-manor-color="sage">
+                  <button type="button" class="manor-color-btn is-unlocked" id="btnManorColorSage" data-manor-color="sage">
                     <span class="manor-swatch manor-swatch-sage" aria-hidden="true"></span>
                     <span class="manor-color-meta">
                       <span class="manor-color-name">Forest Sage</span>
-                      <span class="manor-color-tag"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                      <span class="manor-color-tag">Use</span>
                     </span>
                   </button>
-                  <button type="button" class="manor-color-btn" id="btnManorColorRose" data-manor-color="rose">
+                  <button type="button" class="manor-color-btn is-unlocked" id="btnManorColorRose" data-manor-color="rose">
                     <span class="manor-swatch manor-swatch-rose" aria-hidden="true"></span>
                     <span class="manor-color-meta">
                       <span class="manor-color-name">Rose Cottage</span>
-                      <span class="manor-color-tag"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                      <span class="manor-color-tag">Use</span>
                     </span>
                   </button>
-                  <button type="button" class="manor-color-btn" id="btnManorColorMidnight" data-manor-color="midnight">
+                  <button type="button" class="manor-color-btn is-unlocked" id="btnManorColorMidnight" data-manor-color="midnight">
                     <span class="manor-swatch manor-swatch-midnight" aria-hidden="true"></span>
                     <span class="manor-color-meta">
                       <span class="manor-color-name">Midnight Gold</span>
-                      <span class="manor-color-tag"><span class="pp-inline-pair"><span>200</span><span data-pp-icon="magicBone"></span></span></span>
+                      <span class="manor-color-tag">Use</span>
                     </span>
                   </button>
                 </div>
@@ -1211,7 +1264,7 @@
                       <h3>Park Prestige</h3>
                       <span id="prestigeCurrentRank" class="prestige-rank-label">Rank ★ 0</span>
                     </div>
-                    <p>Start a fresh park with permanent Star Park multipliers (+10% base, up to +25% with Park Legacy milestones), Pup XP boost, and +25M Bone Cap. All Shiny Dogs auto-carry over at Level 1 along with 25% of your Magic Bones, Treasures, Achievements, Ground Tiles, and Manor Colors.</p>
+                    <p>Start a fresh park with permanent Star Park multipliers (+10% base, up to +25% with Park Legacy milestones), Pup XP boost, and +25M Bone Cap. Carries over Shiny Dogs (Level 1), discovered Treasures (reset to Rank I), Achievements, and Unlocked Ground Tiles — Bones &amp; Magic Bones reset to 0.</p>
                   </div>
                 </div>
                 <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
@@ -1911,7 +1964,7 @@
           </div>
 
           <div id="prestigeMagicCarryoverNote" class="prestige-next-preview">
-            Magic Bone Carryover: You keep 25% of unspent Magic Bones on Prestige.
+            All Bones &amp; Magic Bones reset to 0 on Prestige. Discovered Treasures carry over at Rank I.
           </div>
 
           <div class="prestige-summary-grid">
@@ -1919,21 +1972,20 @@
               <div class="prestige-summary-title">Kept Permanently</div>
               <ul>
                 <li>All Shiny Dogs (Level 1)</li>
-                <li>25% of Unspent Magic Bones</li>
-                <li>Treasures &amp; Ranks</li>
+                <li>Discovered Treasures (Reset to Rank I)</li>
                 <li>Achievements &amp; Daily Streak</li>
-                <li>Ground Tiles &amp; Manor Colors</li>
+                <li>Unlocked Ground Tiles</li>
                 <li>Lifetime Stats &amp; Star Rank</li>
               </ul>
             </div>
             <div class="prestige-summary-col is-reset">
               <div class="prestige-summary-title">Resets for New Run</div>
               <ul>
-                <li>Regular Bones &amp; 75% of Magic Bones</li>
+                <li>All Bones &amp; Magic Bones (Reset to 0)</li>
+                <li>Treasure Ranks II–V</li>
                 <li>Active Treats &amp; Timers</li>
                 <li>Non-Shiny Pups &amp; Shop Prices</li>
-                <li>Park Toys &amp; Fresh Timers</li>
-                <li>Decor, Painted Tiles &amp; Park Size (7×7)</li>
+                <li>Park Toys, Decor &amp; Park Size (7×7)</li>
               </ul>
             </div>
           </div>

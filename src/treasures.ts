@@ -341,6 +341,44 @@ export function getTreasureCounts(perks: SavedPerkLike[]): Map<string, number> {
   return counts;
 }
 
+export type SavedPerkRecord = ReturnType<typeof createSavedPerkRecord>;
+
+/**
+ * Carry over every discovered Treasure on Park Prestige, resetting each relic to Rank I
+ * (a single Rank I copy per discovered Treasure so Ranks II-V can be re-earned).
+ */
+export function resetTreasuresToRankOne<T extends SavedPerkLike>(perks: readonly T[] | undefined | null): Array<SavedPerkRecord | T> {
+  if (!Array.isArray(perks) || perks.length === 0) return [];
+  const seenCanonicalIds = new Set<string>();
+  const seenUnknownKeys = new Set<string>();
+  const result: Array<SavedPerkRecord | T> = [];
+  for (const p of perks) {
+    if (!p) continue;
+    let canonicalId = p.id;
+    if (!canonicalId || !TREASURE_BY_ID.has(canonicalId)) {
+      const matched = TREASURE_CATALOG.find(t => t.name === p.name);
+      canonicalId = matched?.id;
+    }
+    if (canonicalId && TREASURE_BY_ID.has(canonicalId)) {
+      if (seenCanonicalIds.has(canonicalId)) continue;
+      seenCanonicalIds.add(canonicalId);
+      const def = TREASURE_BY_ID.get(canonicalId)!;
+      result.push(createSavedPerkRecord(def, 1));
+      continue;
+    }
+    const fallbackKey = String(p.id || p.name || '');
+    if (!fallbackKey || seenUnknownKeys.has(fallbackKey)) continue;
+    seenUnknownKeys.add(fallbackKey);
+    const recordObj = p as Record<string, unknown>;
+    if ('rank' in recordObj) {
+      result.push({ ...p, rank: 1 });
+    } else {
+      result.push({ ...p });
+    }
+  }
+  return result;
+}
+
 export function getRelicRank(counts: Map<string, number>, id: string): number {
   return Math.max(0, Math.min(MAX_RELIC_RANK, counts.get(id) || 0));
 }

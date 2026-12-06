@@ -5,6 +5,7 @@ import {
   BREED_LIST,
   getMatchingWeatherAffinity
 } from '../breeds';
+import { getSlideBasis, normalizeDecorRotation, slideAlongToWorld } from '../decorPalettes';
 import { scaleMagicDrop } from '../economy';
 import { DailyGoalMetric } from '../goals';
 import { drawIllustratedDog } from '../dogArt';
@@ -26,6 +27,7 @@ import {
   DAY_SLEEP_MIN_SEC,
   DOG_BARK_MAX_COOLDOWN,
   DOG_BARK_MIN_COOLDOWN,
+  DecorRotation,
   MAX_DOG_LEVEL,
   MAX_MAGIC_CHANCE,
   NIGHT_SLEEP_CHANCE,
@@ -292,7 +294,7 @@ export function createDogClass(deps: DogEntityDeps) {
     shinyColor: string;
     isMagicDig: boolean;
     onReachToy: (() => void) | null;
-    slideTarget: { gx: number; gy: number } | null;
+    slideTarget: { gx: number; gy: number; rotation?: DecorRotation } | null;
     slideProgress: number;
     slideElevation: number;
     slideTilt: number;
@@ -772,8 +774,12 @@ export function createDogClass(deps: DogEntityDeps) {
 
     finishSlide(): void {
       const target = this.slideTarget;
-      const landGx = target ? Math.min(getGridSize() - 0.25, target.gx + 1.66) : this.gx;
-      const landGy = target ? target.gy + 0.5 : this.gy;
+      const gridSize = getGridSize();
+      const rawLand = target
+        ? slideAlongToWorld(target.gx, target.gy, target.rotation, 1.66)
+        : { gx: this.gx, gy: this.gy };
+      const landGx = Math.max(0.25, Math.min(gridSize - 0.25, rawLand.gx));
+      const landGy = Math.max(0.25, Math.min(gridSize - 0.25, rawLand.gy));
       const safeLand = pushOutsideAllObstacles(landGx, landGy, 0.04);
       this.gx = safeLand.gx;
       this.gy = safeLand.gy;
@@ -1254,14 +1260,17 @@ export function createDogClass(deps: DogEntityDeps) {
       if (this.slideCooldown <= 0 && !this.onReachToy) {
         const openSlide = getAvailableSlide(this);
         if (openSlide && Math.random() < 0.32) {
-          const ladderGx = Math.max(0.24, openSlide.gx + 0.26);
-          const ladderGy = openSlide.gy + 0.5;
+          const slideRot = normalizeDecorRotation(openSlide.rotation);
+          const rawLadder = slideAlongToWorld(openSlide.gx, openSlide.gy, slideRot, 0.26);
+          const gridSize = getGridSize();
+          const ladderGx = Math.max(0.24, Math.min(gridSize - 0.24, rawLadder.gx));
+          const ladderGy = Math.max(0.24, Math.min(gridSize - 0.24, rawLadder.gy));
           if (findNavPath(this.gx, this.gy, ladderGx, ladderGy) !== null) {
             this.drinkTarget = null;
             this.onReachWater = null;
             this.swimTarget = null;
             this.onReachSwim = null;
-            this.slideTarget = { gx: openSlide.gx, gy: openSlide.gy };
+            this.slideTarget = { gx: openSlide.gx, gy: openSlide.gy, rotation: slideRot };
             this.setWalkTarget(ladderGx, ladderGy);
             this.onReachSlide = () => this.startSlideClimb();
             this.state = 'WALK';
@@ -1697,24 +1706,28 @@ export function createDogClass(deps: DogEntityDeps) {
           this.cancelSlide();
           return;
         }
-        const pStart = getCenteredTilePos(this.slideTarget.gx, this.slideTarget.gy);
-        const pEnd = getCenteredTilePos(this.slideTarget.gx + 1, this.slideTarget.gy);
+        const basis = getSlideBasis(this.slideTarget.gx, this.slideTarget.gy, this.slideTarget.rotation);
+        const pStart = gridToScreen(basis.startGx, basis.startGy);
+        const pEnd = gridToScreen(basis.startGx + basis.dirGx, basis.startGy + basis.dirGy);
         this.facingRight = pEnd.x >= pStart.x;
 
         this.slideProgress = Math.min(1, this.slideProgress + dt / 0.68);
         const t = this.slideProgress;
+        let sAlong: number;
         if (t <= 0.8) {
           const climbT = t / 0.8;
-          this.gx = this.slideTarget.gx + 0.26 + climbT * 0.38;
+          sAlong = 0.26 + climbT * 0.38;
           this.slideElevation = climbT * 38 + Math.abs(Math.sin(climbT * Math.PI * 4)) * 2.2;
           this.slideTilt = -0.22 * (1 - climbT * 0.65);
         } else {
           const hopT = (t - 0.8) / 0.2;
-          this.gx = this.slideTarget.gx + 0.64 + hopT * 0.14;
+          sAlong = 0.64 + hopT * 0.14;
           this.slideElevation = 38 + Math.sin(hopT * Math.PI) * 3;
           this.slideTilt = -0.07 * (1 - hopT) + 0.12 * hopT;
         }
-        this.gy = this.slideTarget.gy + 0.5;
+        const worldPos = slideAlongToWorld(this.slideTarget.gx, this.slideTarget.gy, this.slideTarget.rotation, sAlong);
+        this.gx = worldPos.gx;
+        this.gy = worldPos.gy;
 
         if (this.slideProgress >= 1) {
           this.state = 'SLIDE_DOWN';
@@ -1729,8 +1742,9 @@ export function createDogClass(deps: DogEntityDeps) {
           this.cancelSlide();
           return;
         }
-        const pStart = getCenteredTilePos(this.slideTarget.gx, this.slideTarget.gy);
-        const pEnd = getCenteredTilePos(this.slideTarget.gx + 1, this.slideTarget.gy);
+        const basis = getSlideBasis(this.slideTarget.gx, this.slideTarget.gy, this.slideTarget.rotation);
+        const pStart = gridToScreen(basis.startGx, basis.startGy);
+        const pEnd = gridToScreen(basis.startGx + basis.dirGx, basis.startGy + basis.dirGy);
         this.facingRight = pEnd.x >= pStart.x;
 
         this.slideProgress = Math.min(1, this.slideProgress + dt / 0.72);
@@ -1739,11 +1753,10 @@ export function createDogClass(deps: DogEntityDeps) {
         const omu = 1 - u;
 
         // Exact Quadratic Bezier matching drawDogSlide chute curve (deckFront -> chuteCtrl -> chuteFoot)
-        const gx0 = this.slideTarget.gx + 0.78;
-        const gx1 = this.slideTarget.gx + 1.12;
-        const gx2 = this.slideTarget.gx + 1.66;
-        this.gx = omu * omu * gx0 + 2 * omu * u * gx1 + u * u * gx2;
-        this.gy = this.slideTarget.gy + 0.5;
+        const sAlong = omu * omu * 0.78 + 2 * omu * u * 1.12 + u * u * 1.66;
+        const worldPos = slideAlongToWorld(this.slideTarget.gx, this.slideTarget.gy, this.slideTarget.rotation, sAlong);
+        this.gx = worldPos.gx;
+        this.gy = worldPos.gy;
         this.slideElevation = omu * omu * 38 + 2 * omu * u * 9.12 + u * u * 0;
         this.slideTilt = 0.34 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.85);
 
@@ -2034,7 +2047,8 @@ export function createDogClass(deps: DogEntityDeps) {
             return;
           }
 
-          if (!this.digOnArrival || isWaterTile(this.gx, this.gy) || isNearParkToy(this.gx, this.gy, 0.56)) {
+          const onUnderlyingWater = deps.getState().tileMap[`${Math.floor(this.gx)},${Math.floor(this.gy)}`] === 'water';
+          if (!this.digOnArrival || isWaterTile(this.gx, this.gy) || onUnderlyingWater || isNearParkToy(this.gx, this.gy, 0.56)) {
             this.digOnArrival = false;
             const clearSpot = !isNearSlideZone(this.gx, this.gy) && !isNearWaterBowl(this.gx, this.gy) && !isNearParkToy(this.gx, this.gy) && !isPointBlockedByObstacle(this.gx, this.gy, 0.04) && !isNearAnyWaterTile(this.gx, this.gy) && !isSpotCrowdedByDog(this.gx, this.gy, this);
             const postWalkRoll = Math.random();
@@ -2409,8 +2423,11 @@ export function createDogClass(deps: DogEntityDeps) {
           const tryGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGx + steerX * step));
           const tryGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, prevGy + steerY * step));
 
+          const alreadyTouchingObstacle = isPointBlockedByObstacle(prevGx, prevGy, 0.02, ignoreObsKey);
           const stepBlocked = (gx: number, gy: number): boolean =>
-            isPointBlockedByObstacle(gx, gy, 0.02, ignoreObsKey) || (avoidWaterStep && isLiquidWaterTile(gx, gy));
+            isPointBlockedByObstacle(gx, gy, 0.02, ignoreObsKey) ||
+            (!alreadyTouchingObstacle && segmentBlockedByObstacles(prevGx, prevGy, gx, gy, 0.02, ignoreObsKey)) ||
+            (avoidWaterStep && isLiquidWaterTile(gx, gy));
 
           const stepCrowdsDog = (gx: number, gy: number): boolean => {
             if (approachingReserved || this.squeezeTimer > 0) return false;
@@ -2534,7 +2551,12 @@ export function createDogClass(deps: DogEntityDeps) {
               const push = Math.min(0.075, (effectiveMinSep - d) * sepBlend);
               const candGx = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gx + ux * push));
               const candGy = Math.max(edgeMargin, Math.min(gridSize - edgeMargin, this.gy + uy * push));
-              if (!stepBlocked(candGx, candGy)) {
+              const pushCrossesObs =
+                isPointBlockedByObstacle(candGx, candGy, 0.02, ignoreObsKey) ||
+                (!isPointBlockedByObstacle(this.gx, this.gy, 0.02, ignoreObsKey) &&
+                  segmentBlockedByObstacles(this.gx, this.gy, candGx, candGy, 0.02, ignoreObsKey)) ||
+                (avoidWaterStep && isLiquidWaterTile(candGx, candGy));
+              if (!pushCrossesObs) {
                 this.gx = candGx;
                 this.gy = candGy;
               }

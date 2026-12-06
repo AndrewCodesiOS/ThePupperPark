@@ -12,12 +12,12 @@
  *     3. Reach 250+ Combined Pack Levels
  *     4. Earn 15M+ Bones in this park
  *     5. Hit your current Bone Cap
- * - Magic Bone carryover: Retain 25% of unspent Magic Bones on Prestige (remaining 75% resets).
+ * - Currencies: Both Bones and Magic Bones reset to 0 on Prestige (spend extra Magic Bones on permanent Ground Tiles beforehand).
  * - Shiny Dog carryover: Auto-keep all Shiny Dogs in active pack at Level 1.
  *   (0-Shiny fallback creates a fresh Level 1 starter Aussie "Biscuit";
  *    7-8 Shiny Dogs are ALL preserved safely without truncation.)
- * - Kept across Prestige: Shiny Dogs, 25% Magic Bones, Treasures/Relics, Achievements, Ground Tiles,
- *   Manor Colors, Daily Goals / Check-in streak, lifetime stats & user preferences.
+ * - Kept across Prestige: Shiny Dogs (Lv 1), Discovered Treasures (reset to Rank I), Achievements,
+ *   Unlocked Ground Tiles, Daily Goals / Check-in streak, lifetime stats & user preferences.
  */
 
 import {
@@ -34,6 +34,7 @@ import {
   normalizePrestigeBonus,
   normalizePrestigeLevel
 } from './economy';
+import { SavedPerkLike, resetTreasuresToRankOne } from './treasures';
 
 export const PRESTIGE_LEGACY_DECOR_TARGET = 20;
 export const PRESTIGE_MAX_HAPPINESS_TARGET = 100;
@@ -491,13 +492,18 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     bestPrestigeLegacyMilestones: nextBestPrestigeLegacyMilestones,
     maxShiniesCarriedPrestige: nextMaxShiniesCarriedPrestige,
 
-    // Fresh run currencies (25% Magic Bones carried over), run legacy trackers & cap flags
+    // Fresh run currencies (all Bones & Magic Bones reset to 0), run legacy trackers & cap flags
     bones: 0,
     magicBones: getPrestigeMagicCarryover(prevState.magicBones),
     runBonesEarned: 0,
     runBoneCapReached: false,
     runMaxHappinessReached: false,
     boneCapReachedNotified: false,
+
+    // Carry over all discovered Treasures reset to Rank I
+    ...(Array.isArray(prevState.perks)
+      ? { perks: resetTreasuresToRankOne(prevState.perks as SavedPerkLike[]) }
+      : {}),
 
     // Active pack & Dog Box (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)
     roster: nextRoster,
@@ -508,9 +514,11 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     nextNameIndex: nextRoster.length,
     uniqueBreedsOwned: Array.from(uniqueBreedsSet),
 
-    // Reset Park layout & decor (keep unlockedTiles, unlockedManorColors, manorColor, selectedMushroomColor, doghouseChristmasLights)
+    // Reset Park layout & decor (keep unlockedTiles, decor color selections, manorColor, doghouseChristmasLights)
     decorInventory: deps.createEmptyDecorInventory(),
     placedDecorations: deps.createStarterPlacedDecorations ? deps.createStarterPlacedDecorations() : [],
+    doghousePos: { gx: 1, gy: 1 },
+    doghouseRotation: 0,
     ...(deps.createDefaultStarterProps ? { starterProps: deps.createDefaultStarterProps() } : {}),
     isPlacingDecor: false,
     activeDecorType: null,
