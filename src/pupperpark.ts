@@ -146,6 +146,8 @@ import {
 } from './prestige';
 import { clampPastTimestamp, resolveMonotonicDateKey, sanitizePrestigeFields } from './saveSanitizer';
 import { createDefaultPackPresets } from './packPresets';
+import { createDefaultParkPresets } from './parkPresets';
+import { createParkPresetsUI } from './ui/parkPresetsUI';
 import {
   HUD_BONE_PRESETS,
   UiIconId,
@@ -1220,6 +1222,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     roster: [],
     dogBox: [],
     packPresets: createDefaultPackPresets(),
+    parkPresets: createDefaultParkPresets(),
     perks: [],
     decorInventory: createStarterDecorInventory(),
     placedDecorations: createRandomStarterPlacedDecorations(),
@@ -3746,6 +3749,46 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     };
   }
 
+  function getWaterBowlTileForLayout(
+    doghousePos: { gx: number; gy: number },
+    doghouseRotation: DecorRotation,
+    manor: PlacedDecor | undefined,
+    gridSize: number
+  ): { gx: number; gy: number } {
+    const minCoord = 0.25;
+    const maxCoord = gridSize - 0.25;
+    const isManor = Boolean(manor);
+    const cx = manor ? manor.gx + 1.0 : doghousePos.gx + 0.5;
+    const cy = manor ? manor.gy + 1.0 : doghousePos.gy + 0.5;
+    const rot = normalizeDecorRotation(manor ? manor.rotation : doghouseRotation);
+    const frontRight = isManor ? { dx: 1.1, dy: 0.44 } : { dx: 0.6, dy: -0.04 };
+    const frontLeft = isManor ? { dx: 0.44, dy: 1.1 } : { dx: -0.04, dy: 0.6 };
+    const minClear = isManor ? 1.12 : 0.62;
+    const projectOutsideBox = (raw: { dx: number; dy: number }): { dx: number; dy: number } => {
+      const chebyshev = Math.max(Math.abs(raw.dx), Math.abs(raw.dy));
+      if (chebyshev >= minClear || chebyshev < 1e-4) return raw;
+      const scale = minClear / chebyshev;
+      return { dx: raw.dx * scale, dy: raw.dy * scale };
+    };
+    const offsets = [
+      projectOutsideBox(rotateGridOffset(frontRight.dx, frontRight.dy, rot)),
+      projectOutsideBox(rotateGridOffset(frontLeft.dx, frontLeft.dy, rot)),
+      projectOutsideBox(rotateGridOffset(frontRight.dx, frontRight.dy, ((rot + 2) % 8) as DecorRotation)),
+      projectOutsideBox(rotateGridOffset(frontLeft.dx, frontLeft.dy, ((rot + 6) % 8) as DecorRotation))
+    ];
+    for (const off of offsets) {
+      const gx = cx + off.dx;
+      const gy = cy + off.dy;
+      if (gx >= minCoord && gx <= maxCoord && gy >= minCoord && gy <= maxCoord) {
+        return { gx, gy };
+      }
+    }
+    return {
+      gx: Math.max(minCoord, Math.min(maxCoord, cx + offsets[0].dx)),
+      gy: Math.max(minCoord, Math.min(maxCoord, cy + offsets[0].dy))
+    };
+  }
+
   function getDecorFootprint(
     type: DecorType,
     gx: number,
@@ -4905,12 +4948,15 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     manorColor?: ManorColorId;
   } | null = null;
 
+  let parkPresetsUI: ReturnType<typeof createParkPresetsUI> | null = null;
+
   function stopDecorMoveMode(): void {
     state.isMovingDecor = false;
     state.movingDecorIndex = null;
     pickedDecorSnapshot = null;
     isStarterDoghouseSelected = false;
     starterDoghouseSnapshot = null;
+    parkPresetsUI?.close();
     const banner = document.getElementById('moveDecorBanner');
     if (banner) {
       banner.style.display = 'none';
@@ -5059,6 +5105,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (banner) banner.style.display = 'flex';
     canvas.classList.add('is-moving-decor');
     syncParkEditModeUI();
+    parkPresetsUI?.syncTopButtonState();
     syncOnboardingUI();
     sfx.gather();
   }
@@ -5573,11 +5620,6 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     rotatePickedDecor();
   });
 
-  document.getElementById('btnRotateManorCard')?.addEventListener('click', () => {
-    initAudio();
-    rotateGrandDoghouseManorInPlace();
-  });
-
   document.getElementById('btnConfirmMovePick')?.addEventListener('click', () => {
     initAudio();
     confirmPickedDecorChanges();
@@ -5594,9 +5636,52 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     sfx.collect();
   });
 
+  parkPresetsUI = createParkPresetsUI({
+    getState: () => state,
+    sfx,
+    initAudio,
+    getGridSize,
+    getCurrentWeather,
+    getStarterDoghouseTile,
+    getDecorFootprint,
+    getWaterBowlTileForLayout,
+    isOuterEdgeTile: (gx, gy, gridSize) => nav.isOuterEdgeTile(gx, gy, gridSize),
+    onBeforeLayoutMutate: () => {
+      if (state.movingDecorIndex !== null || isStarterDoghouseSelected) {
+        deselectMovingDecor();
+      }
+    },
+    onAfterLayoutApplied: () => {
+      invalidateNavCache();
+      rebuildTileDetails();
+      dogs.forEach(d => {
+        d.cancelSlide();
+        if (d.drinkTarget?.kind === 'bowl') d.cancelDrink();
+        d.clearNavPath();
+      });
+      nudgeEntitiesOutsideObstacles();
+      if (state.isMovingDecor) {
+        syncMoveDecorBanner();
+      }
+      refreshParkScoreHUD(Date.now(), false);
+      refreshGoalBadges();
+    },
+    resetPhantomScroll,
+    resize,
+    scheduleResize,
+    saveGame,
+    updateUI
+  });
+
   document.getElementById('btnMoveDecorTop')?.addEventListener('click', () => {
     initAudio();
     startDecorMoveMode();
+  });
+
+  document.getElementById('btnDecorPresetsTop')?.addEventListener('click', () => {
+    initAudio();
+    startDecorMoveMode();
+    parkPresetsUI?.open();
   });
 
   document.getElementById('btnDoneTilePaint')?.addEventListener('click', () => {
@@ -6785,6 +6870,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     clearPendingDialogs();
     closeDogManageModal();
     closePresetEditModal();
+    parkPresetsUI?.close();
+    parkPresetsUI?.resetSessionUndo();
     cameraAngle = 0;
     cameraVelocity = 0;
     userZoom = 1;
@@ -6810,6 +6897,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         : [createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit')],
       dogBox: [],
       packPresets: createDefaultPackPresets(),
+      parkPresets: createDefaultParkPresets(),
       perks: [],
       decorInventory: createStarterDecorInventory(),
       placedDecorations: createRandomStarterPlacedDecorations(),
@@ -9849,20 +9937,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     }
     syncDecorShopThumb('pineTree');
 
-    // Grand Doghouse Manor color selector & rotate button (free colors, shown once Manor is owned/placed)
+    // Grand Doghouse Manor color selector (free colors, shown once Manor is owned/placed)
     const manorColorSection = document.getElementById('manorColorSection');
     const manorPlaced = hasGrandDoghousePlaced();
     const manorUpgraded = manorPlaced || (state.decorInventory.doghouseManor || 0) > 0;
-    const btnRotateManorCard = document.getElementById('btnRotateManorCard') as HTMLButtonElement | null;
-    if (btnRotateManorCard) {
-      btnRotateManorCard.style.display = manorPlaced ? '' : 'none';
-      if (manorPlaced) {
-        const manorDec = state.placedDecorations.find(d => d.type === 'doghouseManor');
-        const manorDeg = normalizeDecorRotation(manorDec?.rotation) * 45;
-        const nameSpan = btnRotateManorCard.querySelector('.btn-name');
-        if (nameSpan) nameSpan.textContent = `↻ Rotate (${manorDeg}°)`;
-      }
-    }
     if (manorColorSection) {
       manorColorSection.style.display = manorUpgraded ? 'flex' : 'none';
     }
@@ -10413,7 +10491,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       return true;
     }
     if (state.isMovingDecor) {
-      if (state.movingDecorIndex !== null) {
+      if (parkPresetsUI?.isOpen()) {
+        parkPresetsUI.close();
+        sfx.collect();
+      } else if (state.movingDecorIndex !== null) {
         deselectMovingDecor();
         sfx.collect();
       } else {

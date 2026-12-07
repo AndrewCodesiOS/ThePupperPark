@@ -1011,6 +1011,12 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
   const btnPresetClear = document.getElementById('btnPresetClear') as HTMLButtonElement | null;
   const presetAutoFillStatus = document.getElementById('presetAutoFillStatus');
   const presetSelectionSummary = document.getElementById('presetSelectionSummary');
+  const presetLineupSlotsGrid = document.getElementById('presetLineupSlotsGrid');
+  const presetAvailablePoolWrap = document.getElementById('presetAvailablePoolWrap');
+  const presetPoolTitle = document.getElementById('presetPoolTitle');
+  const presetPoolCount = document.getElementById('presetPoolCount');
+  const btnPresetClearSlot = document.getElementById('btnPresetClearSlot') as HTMLButtonElement | null;
+  const btnPresetClosePool = document.getElementById('btnPresetClosePool') as HTMLButtonElement | null;
   const presetDogPickerGrid = document.getElementById('presetDogPickerGrid');
   const btnPresetSaveOnly = document.getElementById('btnPresetSaveOnly') as HTMLButtonElement | null;
   const btnPresetSaveAndSwap = document.getElementById('btnPresetSaveAndSwap') as HTMLButtonElement | null;
@@ -1020,11 +1026,34 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     slotIndex: number;
     name: string;
     theme: PackPresetThemeId;
-    selectedIds: string[];
+    slotDogIds: Array<string | null>;
+    activeSlotIndex: number | null;
     statusMessage: string | null;
   }
 
   let activePresetDraft: PresetEditorDraft | null = null;
+
+  function buildFixedSlotArray(ids: readonly string[], maxDogs: number): Array<string | null> {
+    const out: Array<string | null> = Array.from({ length: maxDogs }, () => null);
+    const seen = new Set<string>();
+    let writeIdx = 0;
+    for (const id of ids) {
+      if (!id || seen.has(id) || writeIdx >= maxDogs) continue;
+      seen.add(id);
+      out[writeIdx++] = id;
+    }
+    return out;
+  }
+
+  function findNextEmptySlotIndex(slots: ReadonlyArray<string | null>, afterIndex: number): number | null {
+    for (let i = afterIndex + 1; i < slots.length; i++) {
+      if (!slots[i]) return i;
+    }
+    for (let i = 0; i < afterIndex; i++) {
+      if (!slots[i]) return i;
+    }
+    return null;
+  }
 
   function setPresetEditorStatus(msg: string | null): void {
     if (activePresetDraft) {
@@ -1054,10 +1083,25 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const activeWeather = getCurrentWeather();
     const themeMeta = PACK_PRESET_THEME_BY_ID[draft.theme] || PACK_PRESET_THEME_BY_ID.custom;
     const allDogs = getAllOwnedDogs();
-    const validIdSet = new Set(allDogs.map(d => d.id));
-    draft.selectedIds = draft.selectedIds.filter(id => validIdSet.has(id)).slice(0, maxDogs);
-    const selectedOrder = new Map<string, number>();
-    draft.selectedIds.forEach((id, idx) => selectedOrder.set(id, idx + 1));
+    const dogById = new Map<string, RosterEntry>();
+    for (const d of allDogs) dogById.set(d.id, d);
+
+    // Normalize fixed-length slots (6 or 8), pruning retired/duplicate IDs cleanly
+    const normalizedSlots: Array<string | null> = Array.from({ length: maxDogs }, () => null);
+    const seenInLineup = new Set<string>();
+    for (let i = 0; i < maxDogs; i++) {
+      const id = draft.slotDogIds[i] ?? null;
+      if (id && dogById.has(id) && !seenInLineup.has(id)) {
+        normalizedSlots[i] = id;
+        seenInLineup.add(id);
+      }
+    }
+    draft.slotDogIds = normalizedSlots;
+    if (draft.activeSlotIndex !== null && (draft.activeSlotIndex < 0 || draft.activeSlotIndex >= maxDogs)) {
+      draft.activeSlotIndex = null;
+    }
+
+    const filledIds = draft.slotDogIds.filter((id): id is string => Boolean(id));
     const activeRosterIds = new Set(deps.getState().roster.map(d => d.id));
 
     if (presetEditTitle) {
@@ -1097,8 +1141,8 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       });
     }
 
-    const matchedSelectedCount = draft.selectedIds.reduce((count, id) => {
-      const dog = allDogs.find(d => d.id === id);
+    const matchedSelectedCount = filledIds.reduce((count, id) => {
+      const dog = dogById.get(id);
       if (!dog) return count;
       return count + (doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id) ? 1 : 0);
     }, 0);
@@ -1107,127 +1151,254 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       const matchLabel = draft.theme === 'custom' ? activeWeather.name : themeMeta.shortLabel;
       presetSelectionSummary.textContent =
         matchedSelectedCount > 0
-          ? `${draft.selectedIds.length} / ${maxDogs} selected · ${matchedSelectedCount} ${matchLabel} ${matchedSelectedCount === 1 ? 'match' : 'matches'}`
-          : `${draft.selectedIds.length} / ${maxDogs} selected`;
+          ? `${filledIds.length} / ${maxDogs} filled · ${matchedSelectedCount} ${matchLabel} ${matchedSelectedCount === 1 ? 'match' : 'matches'}`
+          : `${filledIds.length} / ${maxDogs} filled`;
     }
 
     if (btnPresetSaveAndSwap) {
-      btnPresetSaveAndSwap.disabled = draft.selectedIds.length === 0;
+      btnPresetSaveAndSwap.disabled = filledIds.length === 0;
     }
     if (btnPresetClear) {
-      btnPresetClear.disabled = draft.selectedIds.length === 0;
+      btnPresetClear.disabled = filledIds.length === 0;
     }
 
     setPresetEditorStatus(draft.statusMessage);
 
-    if (presetDogPickerGrid) {
-      presetDogPickerGrid.innerHTML = '';
-      const sortedDogs = allDogs.slice().sort((a, b) => {
-        const matchA = doesDogMatchPresetGoal(a.breed, draft.theme, activeWeather.id) ? 1 : 0;
-        const matchB = doesDogMatchPresetGoal(b.breed, draft.theme, activeWeather.id) ? 1 : 0;
-        if (matchA !== matchB) return matchB - matchA;
-        const specA = BREED_BY_KEY[normalizeBreedKey(a.breed)];
-        const specB = BREED_BY_KEY[normalizeBreedKey(b.breed)];
-        const tierA = DOG_BOX_TIER_ORDER[specA?.tier || 'small'];
-        const tierB = DOG_BOX_TIER_ORDER[specB?.tier || 'small'];
-        if (tierA !== tierB) return tierB - tierA;
-        const rankA = specA?.rank ?? 0;
-        const rankB = specB?.rank ?? 0;
-        if (rankA !== rankB) return rankB - rankA;
-        if (a.level !== b.level) return b.level - a.level;
-        return a.name.localeCompare(b.name);
-      });
+    const weatherGlowClass =
+      draft.theme === 'sunny' ||
+      draft.theme === 'rain' ||
+      draft.theme === 'windy' ||
+      draft.theme === 'twilight' ||
+      draft.theme === 'snow'
+        ? `weather-${draft.theme}`
+        : `weather-${activeWeather.id}`;
 
-      const weatherGlowClass =
-        draft.theme === 'sunny' ||
-        draft.theme === 'rain' ||
-        draft.theme === 'windy' ||
-        draft.theme === 'twilight' ||
-        draft.theme === 'snow'
-          ? `weather-${draft.theme}`
-          : `weather-${activeWeather.id}`;
+    // 1. Render all Pack Slots (6 or 8) cleanly at top of Lineup Picker
+    if (presetLineupSlotsGrid) {
+      presetLineupSlotsGrid.innerHTML = '';
+      presetLineupSlotsGrid.classList.toggle('is-expanded', maxDogs > 6);
 
-      sortedDogs.forEach(dog => {
-        const orderNum = selectedOrder.get(dog.id) ?? 0;
-        const isPicked = orderNum > 0;
-        const isGoalMatch = doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id);
-        const isInPark = activeRosterIds.has(dog.id);
-        const breedLabel = BREED_LABELS[dog.breed] || dog.breed;
+      for (let i = 0; i < maxDogs; i++) {
+        const assignedId = draft.slotDogIds[i];
+        const dog = assignedId ? dogById.get(assignedId) ?? null : null;
+        const isActiveSlot = draft.activeSlotIndex === i;
+        const isGoalMatch = dog ? doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id) : false;
 
-        const slot = document.createElement('button');
-        slot.type = 'button';
-        slot.className =
-          `dog-box-slot is-occupied preset-picker-slot` +
-          `${isPicked ? ' is-selected' : ''}` +
-          `${dog.isShiny ? ' is-shiny' : ''}` +
-          `${dog.isFavorite ? ' is-favorite' : ''}` +
+        const slotWrap = document.createElement('div');
+        slotWrap.className =
+          `preset-lineup-slot` +
+          `${dog ? ' is-filled' : ' is-empty'}` +
+          `${isActiveSlot ? ' is-active-slot' : ''}` +
+          `${dog?.isShiny ? ' is-shiny' : ''}` +
           `${isGoalMatch ? ` is-weather-match ${weatherGlowClass}` : ''}`;
-        slot.setAttribute('aria-pressed', String(isPicked));
-        slot.setAttribute(
-          'aria-label',
-          `${isPicked ? 'Remove' : 'Select'} ${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ', Active in Park' : ', In Dog Box'})`
-        );
-        slot.title = `${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ' · In Park' : ' · In Box'})`;
+        slotWrap.setAttribute('role', 'listitem');
 
-        if (isPicked) {
-          const orderBadge = document.createElement('span');
-          orderBadge.className = 'preset-picker-order';
-          orderBadge.textContent = String(orderNum);
-          slot.appendChild(orderBadge);
-        } else if (dog.isFavorite) {
-          const favBadge = document.createElement('span');
-          favBadge.className = 'dog-box-slot-fav';
-          favBadge.innerHTML = uiIconHtml('starFilled');
-          slot.appendChild(favBadge);
+        const slotBtn = document.createElement('button');
+        slotBtn.type = 'button';
+        slotBtn.className = 'preset-lineup-slot-btn';
+        slotBtn.setAttribute('aria-pressed', String(isActiveSlot));
+
+        const numBadge = document.createElement('span');
+        numBadge.className = 'preset-lineup-slot-num';
+        numBadge.textContent = String(i + 1);
+        slotBtn.appendChild(numBadge);
+
+        if (dog) {
+          const breedLabel = BREED_LABELS[dog.breed] || dog.breed;
+          slotBtn.setAttribute(
+            'aria-label',
+            `Slot ${i + 1}: ${dog.name} (${breedLabel}, Lv. ${dog.level}). Tap to choose a different pup.`
+          );
+          slotBtn.title = `Slot ${i + 1}: ${dog.name} (${breedLabel}, Lv. ${dog.level}) — tap to replace`;
+
+          const img = document.createElement('img');
+          img.className = 'preset-lineup-portrait';
+          img.src = getDogEntryPortraitUrl(dog);
+          img.alt = dog.name;
+          slotBtn.appendChild(img);
+
+          const lvlEl = document.createElement('span');
+          lvlEl.className = 'preset-lineup-lvl';
+          lvlEl.textContent = `Lv.${dog.level}`;
+          slotBtn.appendChild(lvlEl);
+
+          const nameEl = document.createElement('span');
+          nameEl.className = 'preset-lineup-name';
+          nameEl.textContent = dog.name;
+          slotBtn.appendChild(nameEl);
+        } else {
+          slotBtn.setAttribute('aria-label', `Slot ${i + 1}: Empty. Tap to pick a pup.`);
+          slotBtn.title = `Tap to pick a pup for Slot ${i + 1}`;
+
+          const plusEl = document.createElement('span');
+          plusEl.className = 'preset-lineup-plus';
+          plusEl.setAttribute('aria-hidden', 'true');
+          plusEl.textContent = '+';
+
+          const emptyLabel = document.createElement('span');
+          emptyLabel.className = 'preset-lineup-empty-label';
+          emptyLabel.textContent = isActiveSlot ? 'Picking…' : 'Pick Pup';
+
+          slotBtn.append(plusEl, emptyLabel);
         }
 
-        if (dog.isShiny) {
-          const shinyBadge = document.createElement('span');
-          shinyBadge.className = 'dog-box-slot-shiny';
-          shinyBadge.innerHTML = uiIconHtml('spark');
-          slot.appendChild(shinyBadge);
-        }
-
-        const img = document.createElement('img');
-        img.className = 'dog-box-portrait';
-        img.src = getDogEntryPortraitUrl(dog);
-        img.alt = dog.name;
-        slot.appendChild(img);
-
-        const lvlBadge = document.createElement('span');
-        lvlBadge.className = 'dog-box-slot-lvl';
-        lvlBadge.textContent = isInPark ? `Park · Lv.${dog.level}` : `Lv.${dog.level}`;
-        slot.appendChild(lvlBadge);
-
-        const nameEl = document.createElement('span');
-        nameEl.className = 'dog-box-slot-name';
-        nameEl.textContent = dog.name;
-        slot.appendChild(nameEl);
-
-        slot.addEventListener('click', (e) => {
+        slotBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           initAudio();
           if (!activePresetDraft) return;
-          const existingIdx = activePresetDraft.selectedIds.indexOf(dog.id);
-          if (existingIdx !== -1) {
-            activePresetDraft.selectedIds.splice(existingIdx, 1);
-            activePresetDraft.statusMessage = null;
-            sfx.collect();
-          } else {
-            if (activePresetDraft.selectedIds.length >= maxDogs) {
-              sfx.thud();
-              activePresetDraft.statusMessage = `Pack limit reached (${maxDogs}/${maxDogs}) — tap a selected pup to free a slot.`;
-            } else {
-              activePresetDraft.selectedIds.push(dog.id);
-              activePresetDraft.statusMessage = null;
-              sfx.collect();
-            }
-          }
+          activePresetDraft.activeSlotIndex = activePresetDraft.activeSlotIndex === i ? null : i;
+          activePresetDraft.statusMessage = null;
+          sfx.collect();
           renderPresetEditorContent();
+          if (activePresetDraft.activeSlotIndex !== null && presetAvailablePoolWrap) {
+            window.requestAnimationFrame(() => {
+              presetAvailablePoolWrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            });
+          }
         });
 
-        presetDogPickerGrid.appendChild(slot);
-      });
+        slotWrap.appendChild(slotBtn);
+
+        if (dog) {
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'preset-lineup-remove-btn';
+          removeBtn.setAttribute('aria-label', `Remove ${dog.name} from Slot ${i + 1}`);
+          removeBtn.title = `Remove ${dog.name}`;
+          removeBtn.textContent = '×';
+          removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            initAudio();
+            if (!activePresetDraft) return;
+            activePresetDraft.slotDogIds[i] = null;
+            activePresetDraft.statusMessage = null;
+            sfx.collect();
+            renderPresetEditorContent();
+          });
+          slotWrap.appendChild(removeBtn);
+        }
+
+        presetLineupSlotsGrid.appendChild(slotWrap);
+      }
+    }
+
+    // 2. Render Available Pups Pool (ONLY dogs NOT currently in the preset lineup) when a slot is selected
+    if (presetAvailablePoolWrap && presetDogPickerGrid) {
+      if (draft.activeSlotIndex === null) {
+        presetAvailablePoolWrap.style.display = 'none';
+        presetDogPickerGrid.innerHTML = '';
+      } else {
+        const targetSlotIdx = draft.activeSlotIndex;
+        const currentSlotDogId = draft.slotDogIds[targetSlotIdx];
+        const currentSlotDog = currentSlotDogId ? dogById.get(currentSlotDogId) ?? null : null;
+
+        const availableDogs = allDogs
+          .filter(d => !seenInLineup.has(d.id))
+          .sort((a, b) => {
+            const matchA = doesDogMatchPresetGoal(a.breed, draft.theme, activeWeather.id) ? 1 : 0;
+            const matchB = doesDogMatchPresetGoal(b.breed, draft.theme, activeWeather.id) ? 1 : 0;
+            if (matchA !== matchB) return matchB - matchA;
+            const specA = BREED_BY_KEY[normalizeBreedKey(a.breed)];
+            const specB = BREED_BY_KEY[normalizeBreedKey(b.breed)];
+            const tierA = DOG_BOX_TIER_ORDER[specA?.tier || 'small'];
+            const tierB = DOG_BOX_TIER_ORDER[specB?.tier || 'small'];
+            if (tierA !== tierB) return tierB - tierA;
+            const rankA = specA?.rank ?? 0;
+            const rankB = specB?.rank ?? 0;
+            if (rankA !== rankB) return rankB - rankA;
+            if (a.level !== b.level) return b.level - a.level;
+            return a.name.localeCompare(b.name);
+          });
+
+        presetAvailablePoolWrap.style.display = 'flex';
+        if (presetPoolTitle) {
+          presetPoolTitle.textContent = currentSlotDog
+            ? `Replace ${currentSlotDog.name} (Slot ${targetSlotIdx + 1})`
+            : `Pick for Slot ${targetSlotIdx + 1}`;
+        }
+        if (presetPoolCount) {
+          presetPoolCount.textContent = `${availableDogs.length} available`;
+        }
+        if (btnPresetClearSlot) {
+          btnPresetClearSlot.style.display = currentSlotDog ? 'inline-flex' : 'none';
+        }
+
+        presetDogPickerGrid.innerHTML = '';
+        if (availableDogs.length === 0) {
+          const emptyMsg = document.createElement('div');
+          emptyMsg.className = 'preset-pool-empty';
+          emptyMsg.textContent = 'All of your owned pups are already in this preset lineup.';
+          presetDogPickerGrid.appendChild(emptyMsg);
+        } else {
+          availableDogs.forEach(dog => {
+            const isGoalMatch = doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id);
+            const isInPark = activeRosterIds.has(dog.id);
+            const breedLabel = BREED_LABELS[dog.breed] || dog.breed;
+
+            const slot = document.createElement('button');
+            slot.type = 'button';
+            slot.className =
+              `dog-box-slot is-occupied preset-picker-slot` +
+              `${dog.isShiny ? ' is-shiny' : ''}` +
+              `${dog.isFavorite ? ' is-favorite' : ''}` +
+              `${isGoalMatch ? ` is-weather-match ${weatherGlowClass}` : ''}`;
+            slot.setAttribute(
+              'aria-label',
+              `Assign ${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ', Active in Park' : ', In Dog Box'}) to Slot ${targetSlotIdx + 1}`
+            );
+            slot.title = `${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ' · In Park' : ' · In Box'})`;
+
+            if (dog.isFavorite) {
+              const favBadge = document.createElement('span');
+              favBadge.className = 'dog-box-slot-fav';
+              favBadge.innerHTML = uiIconHtml('starFilled');
+              slot.appendChild(favBadge);
+            }
+
+            if (dog.isShiny) {
+              const shinyBadge = document.createElement('span');
+              shinyBadge.className = 'dog-box-slot-shiny';
+              shinyBadge.innerHTML = uiIconHtml('spark');
+              slot.appendChild(shinyBadge);
+            }
+
+            const img = document.createElement('img');
+            img.className = 'dog-box-portrait';
+            img.src = getDogEntryPortraitUrl(dog);
+            img.alt = dog.name;
+            slot.appendChild(img);
+
+            const lvlBadge = document.createElement('span');
+            lvlBadge.className = 'dog-box-slot-lvl';
+            lvlBadge.textContent = isInPark ? `Park · Lv.${dog.level}` : `Lv.${dog.level}`;
+            slot.appendChild(lvlBadge);
+
+            const nameEl = document.createElement('span');
+            nameEl.className = 'dog-box-slot-name';
+            nameEl.textContent = dog.name;
+            slot.appendChild(nameEl);
+
+            slot.addEventListener('click', (e) => {
+              e.stopPropagation();
+              initAudio();
+              if (!activePresetDraft || activePresetDraft.activeSlotIndex === null) return;
+              const idx = activePresetDraft.activeSlotIndex;
+              const wasReplacing = Boolean(activePresetDraft.slotDogIds[idx]);
+              activePresetDraft.slotDogIds[idx] = dog.id;
+              activePresetDraft.statusMessage = null;
+              if (wasReplacing) {
+                activePresetDraft.activeSlotIndex = null;
+              } else {
+                activePresetDraft.activeSlotIndex = findNextEmptySlotIndex(activePresetDraft.slotDogIds, idx);
+              }
+              sfx.collect();
+              renderPresetEditorContent();
+            });
+
+            presetDogPickerGrid.appendChild(slot);
+          });
+        }
+      }
     }
   }
 
@@ -1237,19 +1408,22 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const slot = presets[slotIndex];
     if (!slot) return;
 
-    const validIds = getPresetValidDogIds(slot, getAllOwnedDogIdSet(), getMaxDogs());
+    const maxDogs = getMaxDogs();
+    const validIds = getPresetValidDogIds(slot, getAllOwnedDogIdSet(), maxDogs);
     const usePrefill = prefillCurrentIfEmpty && validIds.length === 0;
     const initialIds = usePrefill
-      ? deps.getState().roster.map(d => d.id).slice(0, getMaxDogs())
+      ? deps.getState().roster.map(d => d.id).slice(0, maxDogs)
       : validIds.slice();
+    const initialSlots = buildFixedSlotArray(initialIds, maxDogs);
 
     activePresetDraft = {
       slotIndex,
       name: slot.name,
       theme: slot.theme,
-      selectedIds: initialIds,
+      slotDogIds: initialSlots,
+      activeSlotIndex: null,
       statusMessage: usePrefill
-        ? 'Pre-loaded with your current pack — tap Save, customize below, or hit Auto-Fill.'
+        ? 'Pre-loaded with your current pack — tap any slot to swap pups, or hit Auto-Fill.'
         : null
     };
 
@@ -1289,8 +1463,8 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const rawName = presetNameInput ? presetNameInput.value : activePresetDraft.name;
     const cleanName = sanitizeDisplayName(rawName, fallbackName, PACK_PRESET_NAME_MAX_LEN);
     const validIdSet = getAllOwnedDogIdSet();
-    const cleanIds = activePresetDraft.selectedIds
-      .filter(id => validIdSet.has(id))
+    const cleanIds = activePresetDraft.slotDogIds
+      .filter((id): id is string => typeof id === 'string' && validIdSet.has(id))
       .slice(0, getMaxDogs());
 
     presets[slotIndex] = {
@@ -1353,8 +1527,10 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       e.stopPropagation();
       initAudio();
       if (!activePresetDraft) return;
-      const curIds = deps.getState().roster.map(d => d.id).slice(0, getMaxDogs());
-      activePresetDraft.selectedIds = curIds;
+      const maxDogs = getMaxDogs();
+      const curIds = deps.getState().roster.map(d => d.id).slice(0, maxDogs);
+      activePresetDraft.slotDogIds = buildFixedSlotArray(curIds, maxDogs);
+      activePresetDraft.activeSlotIndex = null;
       activePresetDraft.statusMessage = `Loaded current Active Pack (${curIds.length} ${curIds.length === 1 ? 'pup' : 'pups'}).`;
       sfx.collect();
       renderPresetEditorContent();
@@ -1367,14 +1543,16 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       initAudio();
       if (!activePresetDraft) return;
       const allDogs = getAllOwnedDogs();
+      const maxDogs = getMaxDogs();
       const mode = resolveAutoFillModeForTheme(activePresetDraft.theme);
       const res = buildAutoFillPresetLineup({
         allDogs,
         mode,
         activeWeatherId: getCurrentWeather().id,
-        maxActiveDogs: getMaxDogs()
+        maxActiveDogs: maxDogs
       });
-      activePresetDraft.selectedIds = res.dogIds;
+      activePresetDraft.slotDogIds = buildFixedSlotArray(res.dogIds, maxDogs);
+      activePresetDraft.activeSlotIndex = null;
       activePresetDraft.statusMessage = res.summary;
       sfx.upgrade();
       renderPresetEditorContent();
@@ -1386,8 +1564,32 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       e.stopPropagation();
       initAudio();
       if (!activePresetDraft) return;
-      activePresetDraft.selectedIds = [];
-      activePresetDraft.statusMessage = 'Lineup cleared — save to reset this slot to Empty.';
+      activePresetDraft.slotDogIds = Array.from({ length: getMaxDogs() }, () => null);
+      activePresetDraft.activeSlotIndex = 0;
+      activePresetDraft.statusMessage = 'Lineup cleared — tap a pup below to fill Slot 1, or save to leave empty.';
+      sfx.collect();
+      renderPresetEditorContent();
+    });
+  }
+
+  if (btnPresetClearSlot) {
+    btnPresetClearSlot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      if (!activePresetDraft || activePresetDraft.activeSlotIndex === null) return;
+      activePresetDraft.slotDogIds[activePresetDraft.activeSlotIndex] = null;
+      activePresetDraft.statusMessage = null;
+      sfx.collect();
+      renderPresetEditorContent();
+    });
+  }
+
+  if (btnPresetClosePool) {
+    btnPresetClosePool.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      if (!activePresetDraft) return;
+      activePresetDraft.activeSlotIndex = null;
       sfx.collect();
       renderPresetEditorContent();
     });
@@ -2221,7 +2423,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     }
     deps.getState().packPresets = pruneDogIdFromPresets(ensurePackPresets(), retiredDog.id);
     if (activePresetDraft) {
-      activePresetDraft.selectedIds = activePresetDraft.selectedIds.filter(id => id !== retiredDog.id);
+      activePresetDraft.slotDogIds = activePresetDraft.slotDogIds.map(id => (id === retiredDog.id ? null : id));
       renderPresetEditorContent();
     }
     sfx.thud();

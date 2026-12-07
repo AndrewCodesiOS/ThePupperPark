@@ -5,6 +5,7 @@ import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "..
 import { buildOfflineTimelineSlices } from "../offlineSim";
 import { PackAuraContext, PackTraitBonuses } from "../packAuras";
 import { sanitizePackPresets } from "../packPresets";
+import { sanitizeParkPresets } from "../parkPresets";
 import {
   MAX_PARK_SCORE,
   ParkScoreBeautySnapshot,
@@ -1709,6 +1710,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
     deps.getState().roster.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'dog'));
     deps.getState().dogBox.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'boxdog'));
     deps.getState().packPresets = sanitizePackPresets(deps.getState().packPresets, seenDogIds);
+    deps.getState().parkPresets = sanitizeParkPresets(deps.getState().parkPresets);
 
     const loadedCamAngle = typeof deps.getState().cameraAngle === 'number' && Number.isFinite(deps.getState().cameraAngle)
       ? deps.getState().cameraAngle

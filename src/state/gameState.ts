@@ -3,6 +3,7 @@ import { DailyGoalsState } from '../goals';
 import { OnboardingState } from '../onboarding';
 import { ParkScoreTierId, WeeklyParkScoreState } from '../parkScore';
 import { PackPresetSlot } from '../packPresets';
+import { ParkPresetSlot } from '../parkPresets';
 import { UiIconId } from '../uiIcons';
 import { WeatherId } from '../weather';
 
@@ -663,6 +664,7 @@ export interface GameState {
   roster: RosterEntry[];
   dogBox: RosterEntry[];
   packPresets: PackPresetSlot[];
+  parkPresets: ParkPresetSlot[];
   perks: PerkItem[];
   decorInventory: Record<DecorType, number>;
   placedDecorations: PlacedDecor[];

@@ -36,6 +36,7 @@ import {
 } from './economy';
 import { SavedPerkLike, resetTreasuresToRankOne } from './treasures';
 import { sanitizePackPresets } from './packPresets';
+import { sanitizeParkPresets } from './parkPresets';
 
 export const PRESTIGE_LEGACY_DECOR_TARGET = 20;
 export const PRESTIGE_MAX_HAPPINESS_TARGET = 100;
@@ -453,6 +454,9 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     (prevState as { packPresets?: unknown }).packPresets,
     carriedDogIds
   );
+  const nextParkPresets = sanitizeParkPresets(
+    (prevState as { parkPresets?: unknown }).parkPresets
+  );
 
   const usedNames = new Set(
     [...nextRoster, ...nextDogBox]
@@ -515,6 +519,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     roster: nextRoster,
     dogBox: nextDogBox,
     packPresets: nextPackPresets,
+    parkPresets: nextParkPresets,
     dogs: nextDogs,
     shinyDogs: nextShinyDogs,
     namePool: deps.rebuildNamePool(usedNames),

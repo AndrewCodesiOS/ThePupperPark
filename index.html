@@ -321,6 +321,10 @@
 
     <!-- Top Right Utility Controls -->
     <div id="topRightHud">
+      <button type="button" id="btnMoveDecorPresets" class="hud-presets-btn" style="display: none;" aria-expanded="false" aria-controls="parkPresetsDrawer" aria-label="Open Park Presets" title="Park Presets">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Presets</span>
+      </button>
       <button type="button" id="btnQuickMute" class="hud-icon-btn" aria-label="Toggle sound effects" title="Toggle sound">
         <svg id="iconSoundOn" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
         <svg id="iconSoundOff" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
@@ -408,6 +412,23 @@
       </div>
     </div>
   </div>
+
+  <!-- Park Layout Presets Slide-Out Panel (live in Move/Remove Edit Mode) -->
+  <aside id="parkPresetsDrawer" class="park-presets-drawer" aria-hidden="true" role="region" aria-label="Park layout presets">
+    <div class="park-presets-drawer-head">
+      <div class="park-presets-drawer-title-group">
+        <h3>Park Presets</h3>
+        <span id="parkPresetsWeatherHint" class="park-presets-weather-hint">Sunny</span>
+      </div>
+      <button type="button" id="btnCloseParkPresets" class="park-presets-close-btn" aria-label="Close park presets">✕</button>
+    </div>
+    <div id="parkPresetsUndoBar" class="park-presets-undo-bar" style="display: none;">
+      <span id="parkPresetsUndoLabel" class="park-presets-undo-label">Applied preset</span>
+      <button type="button" id="btnParkPresetsUndo" class="park-presets-undo-btn">Undo</button>
+    </div>
+    <div id="parkPresetsNotice" class="park-presets-notice" role="status" aria-live="polite" style="display: none;"></div>
+    <div id="parkPresetsList" class="park-presets-list" role="list" aria-label="Saved park layout slots"></div>
+  </aside>
 
   <!-- Tile Paint Toolbar -->
   <div id="tilePaintBar" class="tile-paint-bar" style="display: none;" role="toolbar" aria-label="Ground tile paint brushes">
@@ -778,7 +799,10 @@
         <!-- Decor Tab -->
         <div class="tab-content" id="tab-decor">
           <div class="roster-top-bar decor-top-bar">
-            <button type="button" id="btnMoveDecorTop" class="decor-move-top-btn" aria-label="Move or remove placed park decorations">Move / Remove</button>
+            <div class="decor-top-actions">
+              <button type="button" id="btnMoveDecorTop" class="decor-move-top-btn" aria-label="Move or remove placed park decorations">Move / Remove</button>
+              <button type="button" id="btnDecorPresetsTop" class="decor-presets-top-btn" aria-label="Open Park Presets">Presets</button>
+            </div>
             <div class="decor-subtabs roster-subtabs" role="tablist" aria-label="Decor categories">
               <button type="button" class="decor-subtab-btn active" data-decor-subtab="decor-sub-items" aria-selected="true">Park Decor</button>
               <button type="button" class="decor-subtab-btn" data-decor-subtab="decor-sub-tiles" aria-selected="false">Ground Tiles</button>
@@ -1166,9 +1190,6 @@
                   </button>
                   <button type="button" class="action-btn decor-action-btn" id="btnPlaceDecorDoghouseManor">
                     <span class="btn-name">Place</span>
-                  </button>
-                  <button type="button" class="action-btn decor-action-btn decor-rotate-card-btn" id="btnRotateManorCard" style="display: none;">
-                    <span class="btn-name">↻ Rotate 90°</span>
                   </button>
                 </div>
               </div>
@@ -1860,10 +1881,23 @@
         </div>
         <div id="presetAutoFillStatus" class="preset-autofill-status" role="status" aria-live="polite" style="display: none;"></div>
         <div class="preset-picker-head">
-          <span class="preset-edit-label">Lineup Picker</span>
-          <span id="presetSelectionSummary" class="preset-selection-summary">0 / 6 selected</span>
+          <span class="preset-edit-label">Pack Slots · Tap a slot to pick</span>
+          <span id="presetSelectionSummary" class="preset-selection-summary">0 / 6 filled</span>
         </div>
-        <div id="presetDogPickerGrid" class="dog-box-grid preset-picker-grid" role="group" aria-label="Select pups for preset"></div>
+        <div id="presetLineupSlotsGrid" class="preset-lineup-slots-grid" role="list" aria-label="Pack preset lineup slots"></div>
+        <div id="presetAvailablePoolWrap" class="preset-available-pool" style="display: none;" aria-live="polite">
+          <div class="preset-pool-head">
+            <div class="preset-pool-title-group">
+              <strong id="presetPoolTitle" class="preset-pool-title">Pick for Slot 1</strong>
+              <span id="presetPoolCount" class="preset-pool-count">0 available</span>
+            </div>
+            <div class="preset-pool-actions">
+              <button type="button" id="btnPresetClearSlot" class="preset-pool-action-btn is-remove" style="display: none;">Clear Slot</button>
+              <button type="button" id="btnPresetClosePool" class="preset-pool-action-btn">Done</button>
+            </div>
+          </div>
+          <div id="presetDogPickerGrid" class="dog-box-grid preset-picker-grid" role="group" aria-label="Available pups not in this preset"></div>
+        </div>
       </div>
       <div class="preset-edit-footer">
         <button type="button" id="btnPresetSaveOnly" class="preset-footer-btn">Save Preset</button>
