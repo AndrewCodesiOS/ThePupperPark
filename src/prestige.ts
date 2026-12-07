@@ -35,6 +35,7 @@ import {
   normalizePrestigeLevel
 } from './economy';
 import { SavedPerkLike, resetTreasuresToRankOne } from './treasures';
+import { sanitizePackPresets } from './packPresets';
 
 export const PRESTIGE_LEGACY_DECOR_TARGET = 20;
 export const PRESTIGE_MAX_HAPPINESS_TARGET = 100;
@@ -447,6 +448,11 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   }
 
   const carriedShiniesCount = carriedRosterShinies.length + carriedBoxShinies.length;
+  const carriedDogIds = new Set<string>([...nextRoster, ...nextDogBox].map(d => d.id));
+  const nextPackPresets = sanitizePackPresets(
+    (prevState as { packPresets?: unknown }).packPresets,
+    carriedDogIds
+  );
 
   const usedNames = new Set(
     [...nextRoster, ...nextDogBox]
@@ -508,6 +514,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     // Active pack & Dog Box (all Shiny Dogs carried at Level 1, or fresh starter Biscuit)
     roster: nextRoster,
     dogBox: nextDogBox,
+    packPresets: nextPackPresets,
     dogs: nextDogs,
     shinyDogs: nextShinyDogs,
     namePool: deps.rebuildNamePool(usedNames),

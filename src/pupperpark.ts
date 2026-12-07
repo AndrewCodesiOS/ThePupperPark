@@ -145,6 +145,7 @@ import {
   getSafeMaxActiveDogs
 } from './prestige';
 import { clampPastTimestamp, resolveMonotonicDateKey, sanitizePrestigeFields } from './saveSanitizer';
+import { createDefaultPackPresets } from './packPresets';
 import {
   HUD_BONE_PRESETS,
   UiIconId,
@@ -1218,6 +1219,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     shinyDogs: [],
     roster: [],
     dogBox: [],
+    packPresets: createDefaultPackPresets(),
     perks: [],
     decorInventory: createStarterDecorInventory(),
     placedDecorations: createRandomStarterPlacedDecorations(),
@@ -4624,6 +4626,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     showDogBoxNotice,
     spawnEntryOnCanvas,
     closeDogManageModal,
+    closePresetEditModal,
     renderDogManageModal,
     hasActiveDogManageModal,
     renderDogBoxTab,
@@ -6781,6 +6784,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     localStorage.removeItem('pupperpark_save');
     clearPendingDialogs();
     closeDogManageModal();
+    closePresetEditModal();
     cameraAngle = 0;
     cameraVelocity = 0;
     userZoom = 1;
@@ -6805,6 +6809,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         ? []
         : [createRosterEntry('aussie', starterShinyRoll.isShiny, starterShinyRoll.shinyColor, 'Biscuit')],
       dogBox: [],
+      packPresets: createDefaultPackPresets(),
       perks: [],
       decorInventory: createStarterDecorInventory(),
       placedDecorations: createRandomStarterPlacedDecorations(),
@@ -10370,6 +10375,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       closeRerollModal();
       return true;
     }
+    if (isModalCurrentlyOpen('presetEditModal')) {
+      closePresetEditModal();
+      return true;
+    }
     if (isModalCurrentlyOpen('dogManageModal')) {
       closeDogManageModal();
       return true;
@@ -10478,6 +10487,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     'rerollModal',
     'treasureInspectModal',
     'dogManageModal',
+    'presetEditModal',
     'packAuraModal',
     'decorReportModal',
     'prestigeModal',

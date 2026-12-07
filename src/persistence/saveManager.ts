@@ -4,6 +4,7 @@ import { BASE_OFFLINE_MAGIC_FACTOR, normalizePrestigeLevel, scaleMagicReward } f
 import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "../goals";
 import { buildOfflineTimelineSlices } from "../offlineSim";
 import { PackAuraContext, PackTraitBonuses } from "../packAuras";
+import { sanitizePackPresets } from "../packPresets";
 import {
   MAX_PARK_SCORE,
   ParkScoreBeautySnapshot,
@@ -1707,6 +1708,7 @@ export function createSaveManager(deps: SaveManagerDeps) {
 
     deps.getState().roster.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'dog'));
     deps.getState().dogBox.forEach((entry, idx) => sanitizeRosterEntry(entry, idx, 'boxdog'));
+    deps.getState().packPresets = sanitizePackPresets(deps.getState().packPresets, seenDogIds);
 
     const loadedCamAngle = typeof deps.getState().cameraAngle === 'number' && Number.isFinite(deps.getState().cameraAngle)
       ? deps.getState().cameraAngle

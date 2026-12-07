@@ -2,6 +2,7 @@ import { BREED_BY_KEY, BREED_LIST, BreedTraitSpec } from '../breeds';
 import { DailyGoalsState } from '../goals';
 import { OnboardingState } from '../onboarding';
 import { ParkScoreTierId, WeeklyParkScoreState } from '../parkScore';
+import { PackPresetSlot } from '../packPresets';
 import { UiIconId } from '../uiIcons';
 import { WeatherId } from '../weather';
 
@@ -661,6 +662,7 @@ export interface GameState {
   shinyDogs: Array<{ breed: string; color: string | null }>;
   roster: RosterEntry[];
   dogBox: RosterEntry[];
+  packPresets: PackPresetSlot[];
   perks: PerkItem[];
   decorInventory: Record<DecorType, number>;
   placedDecorations: PlacedDecor[];

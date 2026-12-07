@@ -704,11 +704,6 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     if (popFloorEl) popFloorEl.style.left = `${info.floor}%`;
     if (popFloorLabelEl) popFloorLabelEl.textContent = `Cozy floor: ${floorPct}%`;
 
-    const rosterParkTitleEl = document.getElementById('rosterParkTitle');
-    if (rosterParkTitleEl) {
-      const parkLabel = getActiveParkName();
-      rosterParkTitleEl.textContent = parkLabel === 'PupperPark' ? 'Pack Happiness' : `${parkLabel} • Happiness`;
-    }
     const activeParkTitle = getActiveParkName();
     const desiredDocTitle = activeParkTitle === 'PupperPark' ? 'PupperPark' : `${activeParkTitle} • PupperPark`;
     if (document.title !== desiredDocTitle) {
@@ -721,21 +716,6 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     ) {
       settingsParkNameInput.value = activeParkTitle;
     }
-
-    const rosterTierEl = document.getElementById('rosterMoodTier');
-    const rosterEffectsEl = document.getElementById('rosterMoodEffects');
-    const rosterFillEl = document.getElementById('rosterMoodFill');
-    const rosterFloorEl = document.getElementById('rosterMoodFloorMark');
-    if (rosterTierEl) {
-      setHtmlIfChanged(rosterTierEl, `${uiIconHtml(info.icon)} <span>${info.name} | ${info.roundedPct}%</span>`);
-      rosterTierEl.classList.remove('mood-cozy', 'mood-happy', 'mood-joyful', 'mood-ecstatic');
-      rosterTierEl.classList.add(tierClass);
-    }
-    if (rosterEffectsEl) {
-      rosterEffectsEl.textContent = `${info.bonusSummary} | Cozy Floor ${floorPct}%`;
-    }
-    if (rosterFillEl) rosterFillEl.style.width = `${info.value}%`;
-    if (rosterFloorEl) rosterFloorEl.style.left = `${info.floor}%`;
 
     const activeTreats = getActiveTreatTypeCount();
     const nowMs = Date.now();
@@ -752,16 +732,9 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       popCapEl.style.width = `${lockedPct}%`;
       popCapEl.style.display = lockedPct > 0 ? 'block' : 'none';
     }
-    const rosterCapEl = document.getElementById('rosterMoodCap');
-    if (rosterCapEl) {
-      rosterCapEl.style.width = `${lockedPct}%`;
-      rosterCapEl.style.display = lockedPct > 0 ? 'block' : 'none';
-    }
-
-    if (rosterEffectsEl) {
-      rosterEffectsEl.textContent = maxCap < HAPPINESS_MAX
-        ? `${info.bonusSummary} | Floor ${floorPct}% • Max ${capFmt}%`
-        : `${info.bonusSummary} | Cozy Floor ${floorPct}%`;
+    const popCapLabelEl = document.getElementById('moodPopoverCapLabel');
+    if (popCapLabelEl) {
+      popCapLabelEl.textContent = `Max: ${capFmt}%`;
     }
 
     const popDescEl = document.getElementById('moodPopoverDesc');
@@ -1272,27 +1245,6 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     }
   });
 
-  document.getElementById('btnOpenMoodBreakdown')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    initAudio();
-    closeMoodPopover();
-    closeParkScorePopover();
-    tabBtns.forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    const rosterTabBtn = document.querySelector<HTMLButtonElement>('.tab-btn[data-tab="tab-roster"]');
-    rosterTabBtn?.classList.add('active');
-    document.getElementById('tab-roster')?.classList.add('active');
-    document.querySelectorAll<HTMLButtonElement>('[data-roster-subtab]').forEach(b => {
-      const isPack = b.dataset.rosterSubtab === 'roster-sub-pack';
-      b.classList.toggle('active', isPack);
-      b.setAttribute('aria-selected', String(isPack));
-    });
-    document.getElementById('roster-sub-pack')?.classList.add('active');
-    document.getElementById('roster-sub-box')?.classList.remove('active');
-    openMenu('half');
-    updateUI();
-    renderRosterTab();
-  });
 
   document.addEventListener('click', (e) => {
     if (

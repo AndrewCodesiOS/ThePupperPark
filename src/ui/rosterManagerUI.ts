@@ -24,6 +24,23 @@ import {
   getBreedTrait,
   normalizeBreedKey
 } from "../state/gameState";
+import {
+  DEFAULT_PACK_PRESET_TEMPLATES,
+  PACK_PRESET_NAME_MAX_LEN,
+  PACK_PRESET_THEMES,
+  PACK_PRESET_THEME_BY_ID,
+  PackPresetSlot,
+  PackPresetThemeId,
+  applyPackPresetSwap,
+  buildAutoFillPresetLineup,
+  doesDogMatchPresetGoal,
+  doesPresetThemeMatchWeather,
+  getPresetValidDogIds,
+  isPresetMatchingActivePack,
+  pruneDogIdFromPresets,
+  resolveAutoFillModeForTheme,
+  sanitizePackPresets
+} from "../packPresets";
 import { boneInlineHtml, magicInlineHtml, setHtmlIfChanged, uiIconHtml } from "../uiIcons";
 import { FULL_MOON_SHINY_MULT, WeatherId, isFullMoonDay } from "../weather";
 
@@ -149,6 +166,27 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       return { entry: deps.getState().dogBox[boxIdx], location: 'box', index: boxIdx };
     }
     return null;
+  }
+
+  function getAllOwnedDogs(): RosterEntry[] {
+    const st = deps.getState();
+    return [...st.roster, ...st.dogBox];
+  }
+
+  function getAllOwnedDogIdSet(): Set<string> {
+    const ids = new Set<string>();
+    const st = deps.getState();
+    for (const d of st.roster) ids.add(d.id);
+    for (const d of st.dogBox) ids.add(d.id);
+    return ids;
+  }
+
+  function ensurePackPresets(): PackPresetSlot[] {
+    const st = deps.getState();
+    if (!Array.isArray(st.packPresets) || st.packPresets.length !== DEFAULT_PACK_PRESET_TEMPLATES.length) {
+      st.packPresets = sanitizePackPresets(st.packPresets, getAllOwnedDogIdSet());
+    }
+    return st.packPresets;
   }
 
   function getDogEntryPortraitUrl(entry: RosterEntry): string {
@@ -820,6 +858,672 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     renderDogBoxTab();
     saveGame();
     return true;
+  }
+
+  const PRESET_EDIT_PENCIL_SVG =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 20h9"/>' +
+    '<path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>' +
+    '</svg>';
+
+  let presetNoticeFadeTimer: number | null = null;
+  let presetNoticeHideTimer: number | null = null;
+
+  function clearPresetNoticeTimers(): void {
+    if (presetNoticeFadeTimer !== null) {
+      window.clearTimeout(presetNoticeFadeTimer);
+      presetNoticeFadeTimer = null;
+    }
+    if (presetNoticeHideTimer !== null) {
+      window.clearTimeout(presetNoticeHideTimer);
+      presetNoticeHideTimer = null;
+    }
+  }
+
+  function hidePresetNotice(): void {
+    clearPresetNoticeTimers();
+    const noticeEl = document.getElementById('packPresetsNotice');
+    if (noticeEl) {
+      noticeEl.classList.remove('is-fading-out');
+      noticeEl.style.display = 'none';
+      noticeEl.textContent = '';
+    }
+  }
+
+  function showPresetNotice(message: string): void {
+    clearPresetNoticeTimers();
+    const noticeEl = document.getElementById('packPresetsNotice');
+    if (!noticeEl) {
+      showRetireNotice(message);
+      return;
+    }
+
+    noticeEl.classList.remove('is-fading-out');
+    noticeEl.textContent = message;
+    noticeEl.style.display = 'block';
+
+    presetNoticeFadeTimer = window.setTimeout(() => {
+      presetNoticeFadeTimer = null;
+      noticeEl.classList.add('is-fading-out');
+      presetNoticeHideTimer = window.setTimeout(() => {
+        presetNoticeHideTimer = null;
+        noticeEl.classList.remove('is-fading-out');
+        noticeEl.style.display = 'none';
+        noticeEl.textContent = '';
+      }, RETIRE_NOTICE_FADE_MS);
+    }, 3600);
+  }
+
+  function applyPresetSlot(slotIndex: number): boolean {
+    initAudio();
+    const presets = ensurePackPresets();
+    const preset = presets[slotIndex];
+    if (!preset) return false;
+
+    const st = deps.getState();
+    const result = applyPackPresetSwap({
+      preset,
+      roster: st.roster,
+      dogBox: st.dogBox,
+      maxActiveDogs: getMaxDogs(),
+      dogBoxMax: DOG_BOX_MAX
+    });
+
+    if (!result.ok) {
+      if (result.reason === 'empty') {
+        openPresetEditModal(slotIndex, true);
+        return false;
+      }
+      if (result.reason === 'box_full') {
+        sfx.thud();
+        showPresetNotice(
+          `Dog Box is full (${st.dogBox.length}/${DOG_BOX_MAX}) — free ${result.neededBoxSlots} ${result.neededBoxSlots === 1 ? 'slot' : 'slots'} to swap to ${preset.name}.`
+        );
+        return false;
+      }
+      return false;
+    }
+
+    if (result.reason === 'already_active' || !result.changed) {
+      sfx.collect();
+      showPresetNotice(`${preset.name} is already active in the park.`);
+      return true;
+    }
+
+    st.roster = result.nextRoster;
+    st.dogBox = result.nextDogBox;
+
+    // Keep staying dogs right where they are on the island; remove only outgoing and spawn only incoming
+    const leavingIdSet = new Set(result.leavingDogs.map(d => d.id));
+    const canvasDogs = deps.getDogs();
+    for (let i = canvasDogs.length - 1; i >= 0; i--) {
+      if (leavingIdSet.has(canvasDogs[i].rosterId)) {
+        canvasDogs.splice(i, 1);
+      }
+    }
+    for (const incomingDog of result.enteringDogs) {
+      if (!canvasDogs.some(d => d.rosterId === incomingDog.id)) {
+        spawnEntryOnCanvas(incomingDog);
+      }
+    }
+
+    if (st.roster.length >= BASE_MAX_DOGS) {
+      st.everFullPack = true;
+    }
+    if (st.roster.length >= EXPANDED_MAX_DOGS) {
+      st.everExpandedPack = true;
+    }
+
+    syncBreedCountsFromRoster();
+    sfx.gather();
+
+    const movedInCount = result.enteringDogs.length;
+    const movedOutCount = result.leavingDogs.length;
+    let swapSummary = `Swapped to ${preset.name}`;
+    if (movedInCount > 0 && movedOutCount > 0) {
+      swapSummary += ` — ${movedInCount} ${movedInCount === 1 ? 'pup' : 'pups'} rotated in.`;
+    } else if (movedInCount > 0) {
+      swapSummary += ` — ${movedInCount} ${movedInCount === 1 ? 'pup' : 'pups'} joined the park.`;
+    } else if (movedOutCount > 0) {
+      swapSummary += ` — stored ${movedOutCount} ${movedOutCount === 1 ? 'pup' : 'pups'} in Dog Box.`;
+    }
+    if (result.keptExtraForBoxCap > 0) {
+      swapSummary += ` Kept ${result.keptExtraForBoxCap} extra active ${result.keptExtraForBoxCap === 1 ? 'pup' : 'pups'} (Dog Box full).`;
+    }
+
+    showPresetNotice(swapSummary);
+    updateUI();
+    renderRosterTab();
+    renderDogBoxTab();
+    saveGame();
+    deps.onOnboardingEvent?.('move_dog_storage');
+    return true;
+  }
+
+  // Preset Editor Modal
+  const presetEditModal = document.getElementById('presetEditModal');
+  const presetEditTitle = document.getElementById('presetEditTitle');
+  const presetNameInput = document.getElementById('presetNameInput') as HTMLInputElement | null;
+  const presetNameCount = document.getElementById('presetNameCount');
+  const presetThemeRow = document.getElementById('presetThemeRow');
+  const btnPresetUseCurrent = document.getElementById('btnPresetUseCurrent') as HTMLButtonElement | null;
+  const btnPresetAutoFill = document.getElementById('btnPresetAutoFill') as HTMLButtonElement | null;
+  const btnPresetClear = document.getElementById('btnPresetClear') as HTMLButtonElement | null;
+  const presetAutoFillStatus = document.getElementById('presetAutoFillStatus');
+  const presetSelectionSummary = document.getElementById('presetSelectionSummary');
+  const presetDogPickerGrid = document.getElementById('presetDogPickerGrid');
+  const btnPresetSaveOnly = document.getElementById('btnPresetSaveOnly') as HTMLButtonElement | null;
+  const btnPresetSaveAndSwap = document.getElementById('btnPresetSaveAndSwap') as HTMLButtonElement | null;
+  const btnClosePresetEdit = document.getElementById('btnClosePresetEdit');
+
+  interface PresetEditorDraft {
+    slotIndex: number;
+    name: string;
+    theme: PackPresetThemeId;
+    selectedIds: string[];
+    statusMessage: string | null;
+  }
+
+  let activePresetDraft: PresetEditorDraft | null = null;
+
+  function setPresetEditorStatus(msg: string | null): void {
+    if (activePresetDraft) {
+      activePresetDraft.statusMessage = msg;
+    }
+    if (!presetAutoFillStatus) return;
+    if (!msg) {
+      presetAutoFillStatus.style.display = 'none';
+      presetAutoFillStatus.textContent = '';
+    } else {
+      presetAutoFillStatus.style.display = 'block';
+      presetAutoFillStatus.textContent = msg;
+    }
+  }
+
+  function syncPresetNameCount(val: string): void {
+    if (!presetNameCount) return;
+    const len = val.length;
+    presetNameCount.textContent = `${len}/${PACK_PRESET_NAME_MAX_LEN}`;
+    presetNameCount.classList.toggle('is-at-limit', len >= PACK_PRESET_NAME_MAX_LEN);
+  }
+
+  function renderPresetEditorContent(): void {
+    if (!activePresetDraft) return;
+    const draft = activePresetDraft;
+    const maxDogs = getMaxDogs();
+    const activeWeather = getCurrentWeather();
+    const themeMeta = PACK_PRESET_THEME_BY_ID[draft.theme] || PACK_PRESET_THEME_BY_ID.custom;
+    const allDogs = getAllOwnedDogs();
+    const validIdSet = new Set(allDogs.map(d => d.id));
+    draft.selectedIds = draft.selectedIds.filter(id => validIdSet.has(id)).slice(0, maxDogs);
+    const selectedOrder = new Map<string, number>();
+    draft.selectedIds.forEach((id, idx) => selectedOrder.set(id, idx + 1));
+    const activeRosterIds = new Set(deps.getState().roster.map(d => d.id));
+
+    if (presetEditTitle) {
+      presetEditTitle.textContent = `Preset ${draft.slotIndex + 1} Setup`;
+    }
+    if (presetNameInput && document.activeElement !== presetNameInput) {
+      presetNameInput.maxLength = PACK_PRESET_NAME_MAX_LEN;
+      presetNameInput.value = draft.name;
+    }
+    syncPresetNameCount(presetNameInput ? presetNameInput.value : draft.name);
+
+    if (btnPresetAutoFill) {
+      const autoLabel =
+        draft.theme === 'custom' ? activeWeather.name : themeMeta.shortLabel;
+      btnPresetAutoFill.textContent = `Auto-Fill · ${autoLabel}`;
+    }
+
+    if (presetThemeRow) {
+      presetThemeRow.innerHTML = '';
+      PACK_PRESET_THEMES.forEach(theme => {
+        const isSelected = theme.id === draft.theme;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `preset-theme-btn${isSelected ? ' active' : ''}`;
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(isSelected));
+        btn.innerHTML = `<span class="preset-theme-icon">${uiIconHtml(theme.icon)}</span><span>${theme.shortLabel}</span>`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          initAudio();
+          if (!activePresetDraft) return;
+          activePresetDraft.theme = theme.id;
+          sfx.collect();
+          renderPresetEditorContent();
+        });
+        presetThemeRow.appendChild(btn);
+      });
+    }
+
+    const matchedSelectedCount = draft.selectedIds.reduce((count, id) => {
+      const dog = allDogs.find(d => d.id === id);
+      if (!dog) return count;
+      return count + (doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id) ? 1 : 0);
+    }, 0);
+
+    if (presetSelectionSummary) {
+      const matchLabel = draft.theme === 'custom' ? activeWeather.name : themeMeta.shortLabel;
+      presetSelectionSummary.textContent =
+        matchedSelectedCount > 0
+          ? `${draft.selectedIds.length} / ${maxDogs} selected · ${matchedSelectedCount} ${matchLabel} ${matchedSelectedCount === 1 ? 'match' : 'matches'}`
+          : `${draft.selectedIds.length} / ${maxDogs} selected`;
+    }
+
+    if (btnPresetSaveAndSwap) {
+      btnPresetSaveAndSwap.disabled = draft.selectedIds.length === 0;
+    }
+    if (btnPresetClear) {
+      btnPresetClear.disabled = draft.selectedIds.length === 0;
+    }
+
+    setPresetEditorStatus(draft.statusMessage);
+
+    if (presetDogPickerGrid) {
+      presetDogPickerGrid.innerHTML = '';
+      const sortedDogs = allDogs.slice().sort((a, b) => {
+        const matchA = doesDogMatchPresetGoal(a.breed, draft.theme, activeWeather.id) ? 1 : 0;
+        const matchB = doesDogMatchPresetGoal(b.breed, draft.theme, activeWeather.id) ? 1 : 0;
+        if (matchA !== matchB) return matchB - matchA;
+        const specA = BREED_BY_KEY[normalizeBreedKey(a.breed)];
+        const specB = BREED_BY_KEY[normalizeBreedKey(b.breed)];
+        const tierA = DOG_BOX_TIER_ORDER[specA?.tier || 'small'];
+        const tierB = DOG_BOX_TIER_ORDER[specB?.tier || 'small'];
+        if (tierA !== tierB) return tierB - tierA;
+        const rankA = specA?.rank ?? 0;
+        const rankB = specB?.rank ?? 0;
+        if (rankA !== rankB) return rankB - rankA;
+        if (a.level !== b.level) return b.level - a.level;
+        return a.name.localeCompare(b.name);
+      });
+
+      const weatherGlowClass =
+        draft.theme === 'sunny' ||
+        draft.theme === 'rain' ||
+        draft.theme === 'windy' ||
+        draft.theme === 'twilight' ||
+        draft.theme === 'snow'
+          ? `weather-${draft.theme}`
+          : `weather-${activeWeather.id}`;
+
+      sortedDogs.forEach(dog => {
+        const orderNum = selectedOrder.get(dog.id) ?? 0;
+        const isPicked = orderNum > 0;
+        const isGoalMatch = doesDogMatchPresetGoal(dog.breed, draft.theme, activeWeather.id);
+        const isInPark = activeRosterIds.has(dog.id);
+        const breedLabel = BREED_LABELS[dog.breed] || dog.breed;
+
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className =
+          `dog-box-slot is-occupied preset-picker-slot` +
+          `${isPicked ? ' is-selected' : ''}` +
+          `${dog.isShiny ? ' is-shiny' : ''}` +
+          `${dog.isFavorite ? ' is-favorite' : ''}` +
+          `${isGoalMatch ? ` is-weather-match ${weatherGlowClass}` : ''}`;
+        slot.setAttribute('aria-pressed', String(isPicked));
+        slot.setAttribute(
+          'aria-label',
+          `${isPicked ? 'Remove' : 'Select'} ${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ', Active in Park' : ', In Dog Box'})`
+        );
+        slot.title = `${dog.name} (${breedLabel}, Lv. ${dog.level}${isInPark ? ' · In Park' : ' · In Box'})`;
+
+        if (isPicked) {
+          const orderBadge = document.createElement('span');
+          orderBadge.className = 'preset-picker-order';
+          orderBadge.textContent = String(orderNum);
+          slot.appendChild(orderBadge);
+        } else if (dog.isFavorite) {
+          const favBadge = document.createElement('span');
+          favBadge.className = 'dog-box-slot-fav';
+          favBadge.innerHTML = uiIconHtml('starFilled');
+          slot.appendChild(favBadge);
+        }
+
+        if (dog.isShiny) {
+          const shinyBadge = document.createElement('span');
+          shinyBadge.className = 'dog-box-slot-shiny';
+          shinyBadge.innerHTML = uiIconHtml('spark');
+          slot.appendChild(shinyBadge);
+        }
+
+        const img = document.createElement('img');
+        img.className = 'dog-box-portrait';
+        img.src = getDogEntryPortraitUrl(dog);
+        img.alt = dog.name;
+        slot.appendChild(img);
+
+        const lvlBadge = document.createElement('span');
+        lvlBadge.className = 'dog-box-slot-lvl';
+        lvlBadge.textContent = isInPark ? `Park · Lv.${dog.level}` : `Lv.${dog.level}`;
+        slot.appendChild(lvlBadge);
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'dog-box-slot-name';
+        nameEl.textContent = dog.name;
+        slot.appendChild(nameEl);
+
+        slot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          initAudio();
+          if (!activePresetDraft) return;
+          const existingIdx = activePresetDraft.selectedIds.indexOf(dog.id);
+          if (existingIdx !== -1) {
+            activePresetDraft.selectedIds.splice(existingIdx, 1);
+            activePresetDraft.statusMessage = null;
+            sfx.collect();
+          } else {
+            if (activePresetDraft.selectedIds.length >= maxDogs) {
+              sfx.thud();
+              activePresetDraft.statusMessage = `Pack limit reached (${maxDogs}/${maxDogs}) — tap a selected pup to free a slot.`;
+            } else {
+              activePresetDraft.selectedIds.push(dog.id);
+              activePresetDraft.statusMessage = null;
+              sfx.collect();
+            }
+          }
+          renderPresetEditorContent();
+        });
+
+        presetDogPickerGrid.appendChild(slot);
+      });
+    }
+  }
+
+  function openPresetEditModal(slotIndex: number, prefillCurrentIfEmpty = false): void {
+    initAudio();
+    const presets = ensurePackPresets();
+    const slot = presets[slotIndex];
+    if (!slot) return;
+
+    const validIds = getPresetValidDogIds(slot, getAllOwnedDogIdSet(), getMaxDogs());
+    const usePrefill = prefillCurrentIfEmpty && validIds.length === 0;
+    const initialIds = usePrefill
+      ? deps.getState().roster.map(d => d.id).slice(0, getMaxDogs())
+      : validIds.slice();
+
+    activePresetDraft = {
+      slotIndex,
+      name: slot.name,
+      theme: slot.theme,
+      selectedIds: initialIds,
+      statusMessage: usePrefill
+        ? 'Pre-loaded with your current pack — tap Save, customize below, or hit Auto-Fill.'
+        : null
+    };
+
+    renderPresetEditorContent();
+    if (presetNameInput) {
+      presetNameInput.maxLength = PACK_PRESET_NAME_MAX_LEN;
+      presetNameInput.value = activePresetDraft.name;
+      syncPresetNameCount(presetNameInput.value);
+    }
+    if (presetEditModal) {
+      presetEditModal.style.display = 'flex';
+    }
+  }
+
+  function closePresetEditModal(): void {
+    if (
+      presetEditModal &&
+      document.activeElement instanceof HTMLElement &&
+      presetEditModal.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+      resetPhantomScroll();
+      scheduleResize();
+    }
+    activePresetDraft = null;
+    if (presetEditModal) {
+      presetEditModal.style.display = 'none';
+    }
+  }
+
+  function commitPresetDraft(swapImmediately: boolean): void {
+    initAudio();
+    if (!activePresetDraft) return;
+    const presets = ensurePackPresets();
+    const slotIndex = activePresetDraft.slotIndex;
+    const fallbackName = DEFAULT_PACK_PRESET_TEMPLATES[slotIndex]?.name || `Preset ${slotIndex + 1}`;
+    const rawName = presetNameInput ? presetNameInput.value : activePresetDraft.name;
+    const cleanName = sanitizeDisplayName(rawName, fallbackName, PACK_PRESET_NAME_MAX_LEN);
+    const validIdSet = getAllOwnedDogIdSet();
+    const cleanIds = activePresetDraft.selectedIds
+      .filter(id => validIdSet.has(id))
+      .slice(0, getMaxDogs());
+
+    presets[slotIndex] = {
+      id: presets[slotIndex].id,
+      name: cleanName,
+      theme: activePresetDraft.theme,
+      dogIds: cleanIds
+    };
+
+    closePresetEditModal();
+
+    if (swapImmediately && cleanIds.length > 0) {
+      applyPresetSlot(slotIndex);
+      return;
+    }
+
+    sfx.collect();
+    showPresetNotice(
+      cleanIds.length > 0
+        ? `Saved ${cleanName} (${cleanIds.length}/${getMaxDogs()} pups).`
+        : `Cleared ${cleanName} lineup.`
+    );
+    renderPackPresetsStrip();
+    saveGame();
+  }
+
+  if (presetNameInput) {
+    presetNameInput.maxLength = PACK_PRESET_NAME_MAX_LEN;
+    presetNameInput.addEventListener('input', () => {
+      if (presetNameInput.value.length > PACK_PRESET_NAME_MAX_LEN) {
+        presetNameInput.value = presetNameInput.value.slice(0, PACK_PRESET_NAME_MAX_LEN);
+      }
+      if (activePresetDraft) {
+        activePresetDraft.name = presetNameInput.value;
+      }
+      syncPresetNameCount(presetNameInput.value);
+    });
+    presetNameInput.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        presetNameInput.blur();
+      }
+    });
+    presetNameInput.addEventListener('blur', () => {
+      resetPhantomScroll();
+      scheduleResize();
+      window.setTimeout(() => {
+        resetPhantomScroll();
+        resize(true);
+      }, 80);
+      window.setTimeout(() => {
+        resetPhantomScroll();
+        resize(true);
+      }, 260);
+    });
+  }
+
+  if (btnPresetUseCurrent) {
+    btnPresetUseCurrent.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      if (!activePresetDraft) return;
+      const curIds = deps.getState().roster.map(d => d.id).slice(0, getMaxDogs());
+      activePresetDraft.selectedIds = curIds;
+      activePresetDraft.statusMessage = `Loaded current Active Pack (${curIds.length} ${curIds.length === 1 ? 'pup' : 'pups'}).`;
+      sfx.collect();
+      renderPresetEditorContent();
+    });
+  }
+
+  if (btnPresetAutoFill) {
+    btnPresetAutoFill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      if (!activePresetDraft) return;
+      const allDogs = getAllOwnedDogs();
+      const mode = resolveAutoFillModeForTheme(activePresetDraft.theme);
+      const res = buildAutoFillPresetLineup({
+        allDogs,
+        mode,
+        activeWeatherId: getCurrentWeather().id,
+        maxActiveDogs: getMaxDogs()
+      });
+      activePresetDraft.selectedIds = res.dogIds;
+      activePresetDraft.statusMessage = res.summary;
+      sfx.upgrade();
+      renderPresetEditorContent();
+    });
+  }
+
+  if (btnPresetClear) {
+    btnPresetClear.addEventListener('click', (e) => {
+      e.stopPropagation();
+      initAudio();
+      if (!activePresetDraft) return;
+      activePresetDraft.selectedIds = [];
+      activePresetDraft.statusMessage = 'Lineup cleared — save to reset this slot to Empty.';
+      sfx.collect();
+      renderPresetEditorContent();
+    });
+  }
+
+  if (btnPresetSaveOnly) {
+    btnPresetSaveOnly.addEventListener('click', (e) => {
+      e.stopPropagation();
+      commitPresetDraft(false);
+    });
+  }
+
+  if (btnPresetSaveAndSwap) {
+    btnPresetSaveAndSwap.addEventListener('click', (e) => {
+      e.stopPropagation();
+      commitPresetDraft(true);
+    });
+  }
+
+  if (btnClosePresetEdit) {
+    btnClosePresetEdit.style.touchAction = 'manipulation';
+    bindReliableCloseButton(btnClosePresetEdit, () => {
+      initAudio();
+      closePresetEditModal();
+    });
+  }
+
+  presetEditModal?.addEventListener('click', (e) => {
+    if (e.target === presetEditModal) {
+      closePresetEditModal();
+    }
+  });
+
+  function renderPackPresetsStrip(): void {
+    const strip = document.getElementById('packPresetsStrip');
+    if (!strip) return;
+
+    const st = deps.getState();
+    const presets = ensurePackPresets();
+    const validIds = getAllOwnedDogIdSet();
+    const maxDogs = getMaxDogs();
+    const activeWeather = getCurrentWeather();
+
+    const hintEl = document.getElementById('packPresetsHint');
+    if (hintEl) {
+      hintEl.innerHTML = `${uiIconHtml(activeWeather.icon)} <span>${activeWeather.name} · Tap to swap</span>`;
+    }
+
+    strip.innerHTML = '';
+    presets.forEach((preset, idx) => {
+      const savedIds = getPresetValidDogIds(preset, validIds, maxDogs);
+      const isEmpty = savedIds.length === 0;
+      const isActive = !isEmpty && isPresetMatchingActivePack(preset, st.roster, validIds, maxDogs);
+      const isWeatherMatch = !isEmpty && doesPresetThemeMatchWeather(preset.theme, activeWeather.id);
+      const themeMeta = PACK_PRESET_THEME_BY_ID[preset.theme] || PACK_PRESET_THEME_BY_ID.custom;
+
+      const card = document.createElement('div');
+      card.className =
+        `pack-preset-card` +
+        `${isEmpty ? ' is-empty' : ''}` +
+        `${isActive ? ' is-active' : ''}` +
+        `${isWeatherMatch ? ` is-weather-match weather-${activeWeather.id}` : ''}`;
+      card.setAttribute('role', 'listitem');
+
+      const mainBtn = document.createElement('button');
+      mainBtn.type = 'button';
+      mainBtn.className = 'pack-preset-main';
+      mainBtn.setAttribute(
+        'aria-label',
+        isEmpty
+          ? `Set up ${preset.name} preset`
+          : isActive
+            ? `${preset.name} (${savedIds.length}/${maxDogs} pups, currently active)`
+            : `Swap active pack to ${preset.name} (${savedIds.length}/${maxDogs} pups${isWeatherMatch ? `, matches ${activeWeather.name} weather` : ''})`
+      );
+      mainBtn.title = isEmpty
+        ? `Tap to set up ${preset.name}`
+        : isActive
+          ? `${preset.name} is currently active`
+          : `Tap to swap to ${preset.name}`;
+
+      const topLine = document.createElement('div');
+      topLine.className = 'pack-preset-top';
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'pack-preset-icon';
+      iconSpan.innerHTML = uiIconHtml(themeMeta.icon);
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'pack-preset-name';
+      nameSpan.textContent = preset.name;
+      topLine.append(iconSpan, nameSpan);
+
+      const metaLine = document.createElement('div');
+      metaLine.className = 'pack-preset-meta';
+      if (isEmpty) {
+        metaLine.textContent = 'Empty · Tap to set';
+      } else {
+        const countSpan = document.createElement('span');
+        countSpan.className = 'pack-preset-count';
+        countSpan.textContent = `${savedIds.length}/${maxDogs}`;
+        const sepSpan = document.createElement('span');
+        sepSpan.setAttribute('aria-hidden', 'true');
+        sepSpan.textContent = '·';
+        const stateSpan = document.createElement('span');
+        stateSpan.className = isActive
+          ? 'pack-preset-state is-active'
+          : isWeatherMatch
+            ? 'pack-preset-state is-weather'
+            : 'pack-preset-state';
+        stateSpan.textContent = isActive ? 'Active' : isWeatherMatch ? 'Live' : 'Swap';
+        metaLine.append(countSpan, sepSpan, stateSpan);
+      }
+
+      mainBtn.append(topLine, metaLine);
+      mainBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isEmpty) {
+          openPresetEditModal(idx, true);
+        } else {
+          applyPresetSlot(idx);
+        }
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'pack-preset-edit-btn';
+      editBtn.setAttribute('aria-label', `Edit ${preset.name} preset`);
+      editBtn.title = `Edit ${preset.name}`;
+      editBtn.innerHTML = PRESET_EDIT_PENCIL_SVG;
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPresetEditModal(idx, isEmpty);
+      });
+
+      card.append(mainBtn, editBtn);
+      strip.appendChild(card);
+    });
   }
 
   const dogManageModal = document.getElementById('dogManageModal');
@@ -1515,6 +2219,11 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (activeDogManageState && activeDogManageState.dogId === retiredDog.id) {
       closeDogManageModal();
     }
+    deps.getState().packPresets = pruneDogIdFromPresets(ensurePackPresets(), retiredDog.id);
+    if (activePresetDraft) {
+      activePresetDraft.selectedIds = activePresetDraft.selectedIds.filter(id => id !== retiredDog.id);
+      renderPresetEditorContent();
+    }
     sfx.thud();
 
     const reason = info.basis === 'cost'
@@ -1547,11 +2256,15 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
           `${e.id}:${e.breed}:${e.isFavorite ? 1 : 0}:${e.isShiny ? 1 : 0}:${e.rollGrade || ''}:${e.rerollCount || 0}:${hasActiveWeatherPackAura(e.breed, activeWeatherId) ? 1 : 0}`
       )
       .join('|');
-    return `${activeWeatherId}|${canRetire}${canSendToBox}${canSwapWithBox}|${entriesKey}`;
+    const presetsKey = ensurePackPresets()
+      .map(p => `${p.name}:${p.theme}:${p.dogIds.join(',')}`)
+      .join(';');
+    return `${activeWeatherId}|${getMaxDogs()}|${canRetire}${canSendToBox}${canSwapWithBox}|${entriesKey}|${presetsKey}`;
   }
 
   function renderRosterTab(): void {
     syncRosterSubtabCounts();
+    renderPackPresetsStrip();
     const container = document.getElementById('rosterListContainer');
     if (!container) return;
 
@@ -1906,6 +2619,8 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     pendingRetireDogId = null;
     pendingToBoxDogId = null;
     pendingRerollDogId = null;
+    hidePresetNotice();
+    closePresetEditModal();
     if (retireConfirmModal) retireConfirmModal.style.display = "none";
     if (toBoxConfirmModal) toBoxConfirmModal.style.display = "none";
     if (rerollModal) rerollModal.style.display = "none";
@@ -1943,6 +2658,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     showDogBoxNotice,
     spawnEntryOnCanvas,
     closeDogManageModal,
+    closePresetEditModal,
     renderDogManageModal,
     hasActiveDogManageModal,
     renderDogBoxTab,

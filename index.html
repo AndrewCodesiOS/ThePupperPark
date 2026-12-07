@@ -470,9 +470,15 @@
       <p id="moodPopoverDesc" class="weather-popover-desc">Your park's Max Happiness is 70%. Place Park Decorations to raise the cap to 90%+ and unlock Ecstatic!</p>
       <div id="moodPopoverAppetite" class="mood-appetite-row is-satisfied">Appetite: Well-Fed</div>
       <div id="moodPopoverRest" class="mood-rest-row">Overnight Rest (10 PM – 7 AM) • No mood or hunger decay</div>
+      <div class="mood-pillars-grid mood-popover-pillars">
+        <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+1)</strong></div>
+        <div class="mood-pillar"><span>Treats</span><strong id="moodSourceTreats">Ready (+8 each)</strong></div>
+        <div class="mood-pillar"><span>Toys</span><strong id="moodSourceToys">+0% floor</strong></div>
+        <div class="mood-pillar"><span>Decor</span><strong id="moodSourceDecor">+0% floor</strong></div>
+      </div>
       <div class="weather-popover-foot">
         <span id="moodPopoverFloorLabel">Cozy floor: 30%</span>
-        <button type="button" id="btnOpenMoodBreakdown" class="mood-popover-link">View Breakdown</button>
+        <span id="moodPopoverCapLabel">Max: 70%</span>
       </div>
     </div>
     <div id="parkScorePopover" class="weather-popover park-score-popover" style="display: none;" role="region" aria-label="Weekly Park Score Breakdown">
@@ -584,26 +590,14 @@
           </div>
 
           <div class="decor-subtab-panel active" id="roster-sub-pack">
-            <div id="packMoodCard" class="mood-summary-card">
-              <div class="mood-summary-head">
-                <div>
-                  <h3 id="rosterParkTitle" class="mood-summary-title">Pack Happiness</h3>
-                  <div id="rosterMoodEffects" class="mood-summary-sub">Base cozy mood | Floor 35%</div>
-                </div>
-                <div id="rosterMoodTier" class="mood-summary-value"><span data-pp-icon="moodCozy"></span> Cozy | 35%</div>
+            <section id="packPresetsSection" class="pack-presets-section" aria-label="Pack quick-swap presets">
+              <div class="pack-presets-head">
+                <span class="pack-presets-title">Pack Presets</span>
+                <span id="packPresetsHint" class="pack-presets-hint">Tap to swap · Pencil to edit</span>
               </div>
-              <div class="mood-meter-track">
-                <div id="rosterMoodCap" class="mood-cap-locked" style="width: 30%;" title="Decorate park to raise Max Happiness"></div>
-                <div id="rosterMoodFill" class="mood-meter-fill" style="width: 35%;"></div>
-                <div id="rosterMoodFloorMark" class="mood-floor-marker" style="left: 35%;" title="Cozy Floor"></div>
-              </div>
-              <div class="mood-pillars-grid">
-                <div class="mood-pillar"><span>Petting</span><strong id="moodSourcePetting">Ready (+1)</strong></div>
-                <div class="mood-pillar"><span>Treats</span><strong id="moodSourceTreats">Ready (+8 each)</strong></div>
-                <div class="mood-pillar"><span>Toys</span><strong id="moodSourceToys">+0% floor</strong></div>
-                <div class="mood-pillar"><span>Decor</span><strong id="moodSourceDecor">+0% floor</strong></div>
-              </div>
-            </div>
+              <div id="packPresetsStrip" class="pack-presets-strip" role="list" aria-label="Saved pack presets"></div>
+              <div id="packPresetsNotice" class="pack-presets-notice" role="status" aria-live="polite" style="display: none;"></div>
+            </section>
             <div id="retireNotice" class="retire-notice" style="display:none;"></div>
             <div id="rosterListContainer" class="roster-list"></div>
           </div>
@@ -1837,6 +1831,44 @@
         <button type="button" id="btnCloseDogManage" class="close-btn dog-manage-close-btn" aria-label="Close">✕</button>
       </div>
       <div id="dogManageBody" class="dog-manage-body"></div>
+    </div>
+  </div>
+
+  <!-- Pack Preset Editor Modal -->
+  <div id="presetEditModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="presetEditTitle">
+    <div class="modal-window preset-edit-window">
+      <div class="reroll-modal-header preset-edit-header">
+        <h2 id="presetEditTitle">Edit Pack Preset</h2>
+        <button type="button" id="btnClosePresetEdit" class="close-btn" aria-label="Close preset editor">✕</button>
+      </div>
+      <div class="preset-edit-body">
+        <div class="preset-edit-field">
+          <div class="preset-label-row">
+            <label for="presetNameInput" class="preset-edit-label">Preset Name</label>
+            <span id="presetNameCount" class="preset-name-count" aria-live="off">0/14</span>
+          </div>
+          <input type="text" id="presetNameInput" class="preset-name-input" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="e.g. Rain Squad" />
+        </div>
+        <div class="preset-edit-field">
+          <span class="preset-edit-label">Goal / Weather Tag</span>
+          <div id="presetThemeRow" class="preset-theme-row" role="radiogroup" aria-label="Preset goal or weather tag"></div>
+        </div>
+        <div class="preset-quick-bar">
+          <button type="button" id="btnPresetUseCurrent" class="preset-quick-btn">Use Current Pack</button>
+          <button type="button" id="btnPresetAutoFill" class="preset-quick-btn is-autofill">Auto-Fill</button>
+          <button type="button" id="btnPresetClear" class="preset-quick-btn is-clear">Clear</button>
+        </div>
+        <div id="presetAutoFillStatus" class="preset-autofill-status" role="status" aria-live="polite" style="display: none;"></div>
+        <div class="preset-picker-head">
+          <span class="preset-edit-label">Lineup Picker</span>
+          <span id="presetSelectionSummary" class="preset-selection-summary">0 / 6 selected</span>
+        </div>
+        <div id="presetDogPickerGrid" class="dog-box-grid preset-picker-grid" role="group" aria-label="Select pups for preset"></div>
+      </div>
+      <div class="preset-edit-footer">
+        <button type="button" id="btnPresetSaveOnly" class="preset-footer-btn">Save Preset</button>
+        <button type="button" id="btnPresetSaveAndSwap" class="action-btn preset-footer-btn is-primary">Save &amp; Swap Now</button>
+      </div>
     </div>
   </div>
 
