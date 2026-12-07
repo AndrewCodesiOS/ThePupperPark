@@ -1,0 +1,310 @@
+import { BREED_ECONOMY_VERSION } from '../breeds';
+import { normalizeSfxVolume } from '../audioEngine';
+import { createEmptyDailyGoalsState, getLocalDateKey } from '../goals';
+import { createBypassedOnboardingState, createInitialOnboardingState } from '../onboarding';
+import { createDefaultPackPresets } from '../packPresets';
+import { createDefaultParkPresets } from '../parkPresets';
+import { createEmptyWeeklyParkScoreState } from '../parkScore';
+import {
+  DOGHOUSE_TILE,
+  GameState,
+  HAPPINESS_BASE_FLOOR,
+  MAX_BONES,
+  RosterEntry,
+  createDefaultUnlockedManorColors,
+  createDefaultUnlockedTiles,
+  createRandomStarterPlacedDecorations,
+  createStarterDecorInventory
+} from '../state/gameState';
+import { DuckSimState, FrisbeeSimState, TennisBallSimState } from '../sim/simTypes';
+import { normalizeTextScale } from '../ui/introAndSettingsUI';
+import {
+  BASE_DIG_POWER,
+  BASE_IDLE_MULTIPLIER,
+  BASE_MAGIC_CHANCE,
+  BASE_SPEED_MULTIPLIER,
+  buildShuffledNamePool,
+  createInitialDogCounts
+} from './parkConfig';
+
+export function createInitialGameState(now = Date.now()): GameState {
+  const todayKey = getLocalDateKey(now);
+  return {
+    bones: 0,
+    lifetimeBones: 0,
+    magicBones: 0,
+    nextNameIndex: 1,
+    namePool: [],
+    dogs: createInitialDogCounts(),
+    shinyDogs: [],
+    roster: [],
+    dogBox: [],
+    packPresets: createDefaultPackPresets(),
+    parkPresets: createDefaultParkPresets(),
+    perks: [],
+    decorInventory: createStarterDecorInventory(),
+    placedDecorations: createRandomStarterPlacedDecorations(),
+    selectedMushroomColor: 'lavender',
+    selectedDecorColors: {},
+    placementRotation: 0,
+    isPlacingDecor: false,
+    activeDecorType: null,
+    isMovingDecor: false,
+    movingDecorIndex: null,
+    unlockedTiles: createDefaultUnlockedTiles(),
+    tileMap: {},
+    parkExpanded: false,
+    unlockedManorColors: createDefaultUnlockedManorColors(),
+    manorColor: 'classic',
+    doghousePos: { gx: DOGHOUSE_TILE.gx, gy: DOGHOUSE_TILE.gy },
+    doghouseRotation: 0,
+    doghouseChristmasLightsUnlocked: false,
+    doghouseChristmasLightsOn: false,
+    pineTreeChristmasLightsOn: false,
+    manorOfferingsDateKey: todayKey,
+    manorOfferingsUsed: 0,
+    highestSeenDateKey: todayKey,
+    isPaintingTiles: false,
+    activeTileBrush: 'grass',
+    showNameTags: true,
+    soundEnabled: true,
+    sfxVolume: 1,
+    ambientEnabled: true,
+    ambientVolume: 1,
+    invertParkRotation: false,
+    textScale: 1,
+    hasSeenHint: false,
+    hasSeenIntro: false,
+    onboarding: createInitialOnboardingState(),
+    parkName: 'PupperPark',
+    starterBreed: null,
+    starterWasShiny: false,
+    everNamedPark: false,
+    cameraAngle: 0,
+    zoomLevel: 1,
+    digPower: BASE_DIG_POWER,
+    speedMultiplier: BASE_SPEED_MULTIPLIER,
+    idleMultiplier: BASE_IDLE_MULTIPLIER,
+    magicChance: BASE_MAGIC_CHANCE,
+    boneCapEverShown: false,
+    boneCapReachedNotified: false,
+    kongTimer: 0,
+    baconTimer: 0,
+    pupCupTimer: 0,
+    xpTreatTimer: 0,
+    feastTimer: 0,
+    kongStacks: 0,
+    baconStacks: 0,
+    pupCupStacks: 0,
+    xpTreatStacks: 0,
+    feastStacks: 0,
+    feastAnimTimer: 0,
+    hasTennisBall: false,
+    hasFrisbee: false,
+    hasDuck: false,
+    freshBallUntil: 0,
+    freshDuckUntil: 0,
+    freshFrisbeeUntil: 0,
+    isDraftingPerk: false,
+    treasurePityProgress: 0,
+    packHappiness: HAPPINESS_BASE_FLOOR,
+    lastWhistleBoostAt: 0,
+    lastFreeTreatAt: 0,
+    lastTreatAt: now,
+    costs: {},
+    breedEconomyVersion: BREED_ECONOMY_VERSION,
+    startDate: now,
+    activePlaySeconds: 0,
+    lifetimeMagicBones: 0,
+    totalDigsCount: 0,
+    totalTapsCount: 0,
+    totalPetsCount: 0,
+    totalTreatsCount: 0,
+    totalDogTreatsServed: 0,
+    uniqueTreatsGiven: [],
+    totalFeastsGiven: 0,
+    totalWhistlesCount: 0,
+    totalRerollsCount: 0,
+    totalFreshToyBoosts: 0,
+    totalShiniesFound: 0,
+    totalCheckInsCount: 0,
+    totalCheckInDays: 0,
+    lastCheckInDateKey: '',
+    checkInStreak: 0,
+    bestCheckInStreak: 0,
+    totalDailyGoalsClaimed: 0,
+    totalDailyBonusesClaimed: 0,
+    uniqueBreedsOwned: [],
+    everRecruitedFieldBreed: false,
+    everRecruitedShiny: false,
+    everFullPack: false,
+    everExpandedPack: false,
+    everJoyful: false,
+    everEcstatic: false,
+    everBuiltWaterPond: false,
+    everSwamInPond: false,
+    everSkatedOnIce: false,
+    everCampfireInSnow: false,
+    everAppliedManorColor: false,
+    weathersSeen: [],
+    auroraNightsVisited: [],
+    totalRainDigs: 0,
+    totalSnowDigs: 0,
+    auroraShiniesFound: 0,
+    claimedAchievements: {},
+    dailyGoals: createEmptyDailyGoalsState(),
+    weeklyParkScore: createEmptyWeeklyParkScoreState(now),
+    highestParkScore: 0,
+    highestParkScoreTier: 'starter',
+    highestParkScoreWeekKey: '',
+    prestigeLevel: 0,
+    totalPrestiges: 0,
+    prestigeBonusTotal: 0,
+    totalPrestigeLegacyMilestones: 0,
+    bestPrestigeLegacyMilestones: 0,
+    maxShiniesCarriedPrestige: 0,
+    runBonesEarned: 0,
+    runBoneCapReached: false,
+    runMaxHappinessReached: false,
+    lastSaveTime: now
+  };
+}
+
+export interface ResetGameStateOptions {
+  prevState: GameState;
+  resetNow: number;
+  startingBones: number;
+  startingMagicBones: number;
+  showIntroOnReset: boolean;
+  starterEntry: RosterEntry | null;
+  starterIsShiny: boolean;
+}
+
+export function createResetGameState(opts: ResetGameStateOptions): GameState {
+  const {
+    prevState,
+    resetNow,
+    startingBones,
+    startingMagicBones,
+    showIntroOnReset,
+    starterEntry,
+    starterIsShiny
+  } = opts;
+  const clampedBones = Math.max(0, Math.min(MAX_BONES, Math.floor(startingBones)));
+  const clampedMagic = Math.max(0, Math.floor(startingMagicBones));
+  const todayKey = getLocalDateKey(resetNow);
+
+  return {
+    ...createInitialGameState(resetNow),
+    bones: clampedBones,
+    lifetimeBones: clampedBones + clampedMagic,
+    magicBones: clampedMagic,
+    nextNameIndex: showIntroOnReset ? 0 : 1,
+    namePool: buildShuffledNamePool(new Set(['biscuit'])),
+    roster: showIntroOnReset || !starterEntry ? [] : [starterEntry],
+    soundEnabled: prevState.soundEnabled,
+    sfxVolume: normalizeSfxVolume(prevState.sfxVolume),
+    ambientEnabled: prevState.ambientEnabled,
+    ambientVolume: normalizeSfxVolume(prevState.ambientVolume),
+    invertParkRotation: Boolean(prevState.invertParkRotation),
+    textScale: normalizeTextScale(prevState.textScale),
+    hasSeenHint: clampedBones > 0 || clampedMagic > 0,
+    hasSeenIntro: !showIntroOnReset && (clampedBones > 0 || clampedMagic > 0),
+    onboarding: showIntroOnReset ? createInitialOnboardingState() : createBypassedOnboardingState(),
+    starterBreed: showIntroOnReset ? null : 'aussie',
+    starterWasShiny: !showIntroOnReset && starterIsShiny,
+    boneCapEverShown: clampedBones >= MAX_BONES,
+    boneCapReachedNotified: clampedBones >= MAX_BONES,
+    lifetimeMagicBones: clampedMagic,
+    totalShiniesFound: !showIntroOnReset && starterIsShiny ? 1 : 0,
+    uniqueBreedsOwned: showIntroOnReset ? [] : ['aussie'],
+    dailyGoals: createEmptyDailyGoalsState(todayKey),
+    runBonesEarned: clampedBones,
+    runBoneCapReached: clampedBones >= MAX_BONES
+  };
+}
+
+export function createInitialToyStates(): {
+  tennisBall: TennisBallSimState;
+  frisbee: FrisbeeSimState;
+  duck: DuckSimState;
+} {
+  return {
+    tennisBall: {
+      gx: 3.5,
+      gy: 3.5,
+      targetGx: 3.5,
+      targetGy: 3.5,
+      vx: 0,
+      vy: 0,
+      z: 0,
+      vz: 0,
+      waterDip: 0,
+      waterDipVel: 0,
+      wasInWater: false,
+      spinAngle: 0,
+      squash: 0,
+      isRolling: false,
+      timer: 6.0,
+      bouncePhase: 0,
+      passChainCount: 0,
+      ricochetCount: 0,
+      soundCooldown: 0,
+      chaserRedirectCooldown: 0,
+      kickerGrace: 0,
+      kicker: null,
+      chaser: null
+    },
+    frisbee: {
+      gx: 2.0,
+      gy: 5.0,
+      targetGx: 2.0,
+      targetGy: 5.0,
+      vx: 0,
+      vy: 0,
+      z: 0,
+      vz: 0,
+      waterDip: 0,
+      waterDipVel: 0,
+      wasInWater: false,
+      spinAngle: 0,
+      tilt: 0,
+      wobble: 0,
+      wobblePhase: 0,
+      curveRate: 0,
+      isMoving: false,
+      timer: 7.5,
+      ricochetCount: 0,
+      soundCooldown: 0,
+      chaserRedirectCooldown: 0,
+      kickerGrace: 0,
+      kicker: null,
+      chaser: null
+    },
+    duck: {
+      gx: 5.0,
+      gy: 5.0,
+      targetGx: 5.0,
+      targetGy: 5.0,
+      vx: 0,
+      vy: 0,
+      z: 0,
+      vz: 0,
+      waterDip: 0,
+      waterDipVel: 0,
+      wasInWater: false,
+      squash: 0,
+      wobble: 0,
+      facingRight: true,
+      isMoved: false,
+      timer: 5.5,
+      quackPhase: 0,
+      ricochetCount: 0,
+      soundCooldown: 0,
+      chaserRedirectCooldown: 0,
+      kickerGrace: 0,
+      kicker: null,
+      chaser: null
+    }
+  };
+}
