@@ -225,7 +225,7 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       everSwamInPond: true,
       everSkatedOnIce: false,
       unlockedTilesCount: 5,
-      unlockedManorColorsCount: 0,
+      hasAppliedManorColor: false,
       uniqueRelicsCount: 0,
       completedSetsCount: 0,
       totalRelicRanks: 0,
@@ -301,11 +301,16 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(byId('ach_tile_water').getValue(baseSnap)).toBe(1);
     expect(byId('ach_pond_swimmer').getValue(baseSnap)).toBe(1);
 
-    // Park Score achievements
-    ['ach_park_score_150', 'ach_park_score_350', 'ach_park_score_550', 'ach_park_score_750', 'ach_park_score_900', 'ach_park_score_975'].forEach(
+    // Fresh Coat of Paint requires applying a color to the Grand Doghouse Manor
+    expect(byId('ach_manor_color').getValue(baseSnap)).toBe(0);
+    expect(byId('ach_manor_color').getValue({ ...baseSnap, hasAppliedManorColor: true })).toBe(1);
+
+    // Park Score achievements (start at Silver 350; Bronze 150 intentionally has no achievement)
+    expect(ACHIEVEMENTS.some(a => a.id === 'ach_park_score_150')).toBe(false);
+    ['ach_park_score_350', 'ach_park_score_550', 'ach_park_score_750', 'ach_park_score_900', 'ach_park_score_975'].forEach(
       id => expect(byId(id).category).toBe('park')
     );
-    expect(byId('ach_park_score_150').getValue(baseSnap)).toBeGreaterThanOrEqual(150);
+    expect(byId('ach_park_score_350').getValue(baseSnap)).toBeGreaterThanOrEqual(350);
     expect(byId('ach_park_score_750').getValue(baseSnap)).toBeGreaterThanOrEqual(750);
     expect(byId('ach_park_score_900').getValue(baseSnap)).toBeLessThan(900);
     expect(byId('ach_park_score_975').getValue({ ...baseSnap, bestParkScore: 980 })).toBeGreaterThanOrEqual(975);

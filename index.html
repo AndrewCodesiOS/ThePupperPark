@@ -1502,26 +1502,58 @@
             </div>
           </div>
 
-          <div class="shop-card">
-            <div class="shop-info">
-              <h3>Sound Effects</h3>
-              <p>Playful park sounds — breed barks, digging, bone chimes, whistle calls, petting, treats, slide &amp; toys, and celebrations.</p>
+          <div class="shop-card shop-card-vertical">
+            <div class="settings-card-header-row">
+              <div class="shop-info">
+                <h3>Sound Effects</h3>
+                <p>Playful park sounds — breed barks, digging, bone chimes, whistle calls, petting, treats, slide &amp; toys, and celebrations.</p>
+              </div>
+              <button type="button" id="btnToggleSound" class="action-btn">
+                <span class="btn-name">Audio</span>
+                <span id="soundSettingLabel" class="btn-cost">ON</span>
+              </button>
             </div>
-            <button type="button" id="btnToggleSound" class="action-btn">
-              <span class="btn-name">Audio</span>
-              <span id="soundSettingLabel" class="btn-cost">ON</span>
-            </button>
+            <div class="settings-slider-row" id="sfxVolumeRow">
+              <label for="sfxVolumeSlider" class="settings-slider-label">SFX Volume</label>
+              <input
+                type="range"
+                id="sfxVolumeSlider"
+                class="settings-range-slider"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+                aria-label="Sound Effects Volume"
+              />
+              <span id="sfxVolumeValue" class="settings-slider-value">100%</span>
+            </div>
           </div>
 
-          <div class="shop-card">
-            <div class="shop-info">
-              <h3>Ambient Sounds</h3>
-              <p>Dynamic weather soundscapes — sunlit birdsong &amp; breeze, rain &amp; thunder, wind chimes, evening crickets &amp; owls, winter hush, and aurora shimmer.</p>
+          <div class="shop-card shop-card-vertical">
+            <div class="settings-card-header-row">
+              <div class="shop-info">
+                <h3>Ambient Sounds</h3>
+                <p>Dynamic weather soundscapes — sunlit birdsong &amp; breeze, rain &amp; thunder, wind chimes, evening crickets &amp; owls, winter hush, and aurora shimmer.</p>
+              </div>
+              <button type="button" id="btnToggleAmbient" class="action-btn">
+                <span class="btn-name">Ambience</span>
+                <span id="ambientSettingLabel" class="btn-cost">ON</span>
+              </button>
             </div>
-            <button type="button" id="btnToggleAmbient" class="action-btn">
-              <span class="btn-name">Ambience</span>
-              <span id="ambientSettingLabel" class="btn-cost">ON</span>
-            </button>
+            <div class="settings-slider-row" id="ambientVolumeRow">
+              <label for="ambientVolumeSlider" class="settings-slider-label">Ambient Volume</label>
+              <input
+                type="range"
+                id="ambientVolumeSlider"
+                class="settings-range-slider"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+                aria-label="Ambient Sounds Volume"
+              />
+              <span id="ambientVolumeValue" class="settings-slider-value">100%</span>
+            </div>
           </div>
 
           <div class="shop-card">
@@ -1532,6 +1564,17 @@
             <button type="button" id="btnToggleNameTags" class="action-btn">
               <span class="btn-name">Name Tags</span>
               <span id="nameTagSettingLabel" class="btn-cost">ON</span>
+            </button>
+          </div>
+
+          <div class="shop-card">
+            <div class="shop-info">
+              <h3>Invert Park Rotation</h3>
+              <p>Reverse the horizontal drag direction when rotating your floating park island.</p>
+            </div>
+            <button type="button" id="btnToggleInvertRotation" class="action-btn">
+              <span class="btn-name">Invert</span>
+              <span id="invertRotationSettingLabel" class="btn-cost">OFF</span>
             </button>
           </div>
 

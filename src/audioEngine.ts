@@ -63,6 +63,22 @@ export function getCollectComboFreq(stepIndex: number): number {
   return COLLECT_COMBO_FREQS[Math.min(COLLECT_COMBO_FREQS.length - 1, safe)];
 }
 
+/** Clamp raw SFX volume cleanly into [0, 1] with 1% precision (default 1.0). */
+export function normalizeSfxVolume(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return 1;
+  const clamped = Math.max(0, Math.min(1, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+/** Convert normalized SFX volume [0..1] and enabled toggle into a perceptual Web Audio gain value. */
+export function sfxVolumeToGain(rawVolume: unknown, enabled: boolean): number {
+  if (!enabled) return 0.0001;
+  const vol = normalizeSfxVolume(rawVolume);
+  if (vol <= 0) return 0.0001;
+  return Math.max(0.0001, Math.min(1, Math.pow(vol, 1.4)));
+}
+
 /** Derive vocal timbre profile (toy yip / lively medium bark / deep large woof) from breed pitch. */
 export function getBreedBarkProfile(breed = 'aussie'): BreedBarkProfile {
   const basePitch = BREED_BY_KEY[breed]?.barkPitch || 430;
@@ -187,6 +203,8 @@ export interface AudioEngineHooks {
   isSfxEnabled: () => boolean;
   isAmbientEnabled: () => boolean;
   getWeatherId: () => WeatherId;
+  getSfxVolume?: () => number;
+  getAmbientVolume?: () => number;
 }
 
 export interface PupperParkSfx {
@@ -340,8 +358,20 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
   // Master & bus nodes
   let masterGain: GainNode | null = null;
   let sfxBus: GainNode | null = null;
+  let sfxReverbBus: GainNode | null = null;
   let ambientBus: GainNode | null = null;
+  let ambientReverbBus: GainNode | null = null;
   let reverbInput: GainNode | null = null;
+
+  function getTargetSfxGain(): number {
+    const rawVol = hooks.getSfxVolume ? hooks.getSfxVolume() : 1;
+    return sfxVolumeToGain(rawVol, hooks.isSfxEnabled());
+  }
+
+  function getTargetAmbientGain(): number {
+    const rawVol = hooks.getAmbientVolume ? hooks.getAmbientVolume() : 1;
+    return sfxVolumeToGain(rawVol, hooks.isAmbientEnabled());
+  }
 
   // Pre-generated reusable buffers
   let brownBuffer: AudioBuffer | null = null;
@@ -395,7 +425,8 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
       const send = ctx.createGain();
       send.gain.setValueAtTime(reverbSendAmt, ctx.currentTime);
       panner.connect(send);
-      send.connect(reverbInput);
+      const revTarget = bus === 'sfx' ? (sfxReverbBus || reverbInput) : (ambientReverbBus || reverbInput);
+      send.connect(revTarget);
     }
   }
 
@@ -529,15 +560,23 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
       masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(0.95, now);
 
+      const initSfxGain = getTargetSfxGain();
+      const initAmbientGain = getTargetAmbientGain();
       sfxBus = ctx.createGain();
-      sfxBus.gain.setValueAtTime(hooks.isSfxEnabled() ? 1.0 : 0.0001, now);
+      sfxBus.gain.setValueAtTime(initSfxGain, now);
 
       ambientBus = ctx.createGain();
-      ambientBus.gain.setValueAtTime(hooks.isAmbientEnabled() ? 1.0 : 0.0001, now);
+      ambientBus.gain.setValueAtTime(initAmbientGain, now);
 
-      // Shared warm park stereo reverb
+      // Shared warm park stereo reverb (SFX and Ambient sends pass through dedicated reverb buses so volumes scale tails too)
       reverbInput = ctx.createGain();
       reverbInput.gain.setValueAtTime(1.0, now);
+      sfxReverbBus = ctx.createGain();
+      sfxReverbBus.gain.setValueAtTime(initSfxGain, now);
+      sfxReverbBus.connect(reverbInput);
+      ambientReverbBus = ctx.createGain();
+      ambientReverbBus.gain.setValueAtTime(initAmbientGain, now);
+      ambientReverbBus.connect(reverbInput);
       const convolver = ctx.createConvolver();
       convolver.buffer = createParkReverbImpulse(ctx, 1.45);
       const reverbReturn = ctx.createGain();
@@ -634,8 +673,12 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
   function updateAmbientBed(): void {
     if (!ctx || !ambientBedGain || !ambientBedFilter) return;
     const now = ctx.currentTime;
+    const targetSfxGain = getTargetSfxGain();
     if (sfxBus) {
-      sfxBus.gain.setTargetAtTime(hooks.isSfxEnabled() ? 1.0 : 0.0001, now, 0.04);
+      sfxBus.gain.setTargetAtTime(targetSfxGain, now, 0.03);
+    }
+    if (sfxReverbBus) {
+      sfxReverbBus.gain.setTargetAtTime(targetSfxGain, now, 0.03);
     }
     if (document.hidden || !hooks.isAmbientEnabled()) {
       ambientBedGain.gain.setTargetAtTime(0.0001, now, 0.25);
@@ -645,11 +688,18 @@ export function createAudioEngine(hooks: AudioEngineHooks): PupperParkAudioEngin
       if (ambientBus) {
         ambientBus.gain.setTargetAtTime(0.0001, now, 0.22);
       }
+      if (ambientReverbBus) {
+        ambientReverbBus.gain.setTargetAtTime(0.0001, now, 0.22);
+      }
       return;
     }
 
+    const targetAmbientGain = getTargetAmbientGain();
     if (ambientBus) {
-      ambientBus.gain.setTargetAtTime(1.0, now, 0.18);
+      ambientBus.gain.setTargetAtTime(targetAmbientGain, now, 0.06);
+    }
+    if (ambientReverbBus) {
+      ambientReverbBus.gain.setTargetAtTime(targetAmbientGain, now, 0.06);
     }
 
     const cfg = getWeatherBedConfig(hooks.getWeatherId());

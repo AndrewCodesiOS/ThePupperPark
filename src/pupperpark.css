@@ -8266,6 +8266,105 @@ html.pwa-resuming .pwa-snapshot-cover {
    goal text, and breed bios/traits while keeping HUD & nav locked.
    ========================================== */
 
+.settings-card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.settings-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(162, 155, 254, 0.22);
+  background: rgba(13, 11, 26, 0.52);
+  transition: opacity 0.16s ease;
+}
+
+.settings-slider-row.is-muted {
+  opacity: 0.62;
+}
+
+.settings-slider-label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #dfe6f5;
+  white-space: nowrap;
+}
+
+.settings-range-slider {
+  --slider-pct: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 8px;
+  margin: 0;
+  border-radius: 999px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: linear-gradient(
+    90deg,
+    #00cec9 0%,
+    #a29bfe var(--slider-pct),
+    rgba(255, 255, 255, 0.14) var(--slider-pct),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.settings-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffffff 0%, #dfe6f5 100%);
+  border: 2.5px solid #6c5ce7;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(0, 206, 201, 0.3);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.settings-range-slider::-webkit-slider-thumb:hover,
+.settings-range-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 0 4px rgba(0, 206, 201, 0.35);
+}
+
+.settings-range-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffffff 0%, #dfe6f5 100%);
+  border: 2.5px solid #6c5ce7;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(0, 206, 201, 0.3);
+  cursor: pointer;
+}
+
+.settings-range-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.settings-slider-value {
+  min-width: 40px;
+  text-align: right;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
 .text-scale-segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

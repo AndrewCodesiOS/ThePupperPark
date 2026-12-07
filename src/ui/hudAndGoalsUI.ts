@@ -188,7 +188,12 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     const hasKomondor = ownedBreedsSet.has('komondor');
     const hasMaxRollPup = deps.getState().roster.some(e => e && isMaxRollGrade(e.rollGrade));
     const unlockedTilesCount = Object.values(deps.getState().unlockedTiles || {}).filter(Boolean).length;
-    const unlockedManorColorsCount = Object.values(deps.getState().unlockedManorColors || {}).filter(Boolean).length;
+    const hasManor =
+      deps.getState().placedDecorations.some(d => d.type === 'doghouseManor') ||
+      (deps.getState().decorInventory?.doghouseManor || 0) > 0;
+    const hasAppliedManorColor =
+      Boolean(deps.getState().everAppliedManorColor) ||
+      (hasManor && Boolean(deps.getState().manorColor) && deps.getState().manorColor !== 'classic');
     const hasCampfire = deps.getState().placedDecorations.some(d => d.type === 'campfire');
     const hasGazebo = deps.getState().placedDecorations.some(d => d.type === 'gazebo');
     const hasGoldenHydrant =
@@ -258,7 +263,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       placedDecorCount: countPurchasedPlacedDecor(deps.getState().placedDecorations),
       decorFloorBonus: getDecorFloorBonus(),
       maxHappinessCap: getPackHappinessCap(),
-      hasManor: deps.getState().placedDecorations.some(d => d.type === 'doghouseManor') || (deps.getState().decorInventory?.doghouseManor || 0) > 0,
+      hasManor,
       hasSlide: deps.getState().placedDecorations.some(d => d.type === 'slide'),
       hasCampfire,
       hasGazebo,
@@ -268,7 +273,7 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       everSwamInPond: Boolean(deps.getState().everSwamInPond),
       everSkatedOnIce: Boolean(deps.getState().everSkatedOnIce),
       unlockedTilesCount,
-      unlockedManorColorsCount,
+      hasAppliedManorColor,
       uniqueRelicsCount: relicCounts.size,
       completedSetsCount,
       totalRelicRanks,

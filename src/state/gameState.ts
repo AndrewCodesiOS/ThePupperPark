@@ -689,7 +689,10 @@ export interface GameState {
   activeTileBrush: TileStyle;
   showNameTags: boolean;
   soundEnabled: boolean;
+  sfxVolume: number;
   ambientEnabled: boolean;
+  ambientVolume: number;
+  invertParkRotation: boolean;
   textScale: 1 | 1.15 | 1.3;
   hasSeenHint: boolean;
   hasSeenIntro: boolean;
@@ -763,6 +766,7 @@ export interface GameState {
   everSwamInPond: boolean;
   everSkatedOnIce: boolean;
   everCampfireInSnow: boolean;
+  everAppliedManorColor: boolean;
   weathersSeen: WeatherId[];
   auroraNightsVisited: string[];
   totalRainDigs: number;

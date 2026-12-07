@@ -4,7 +4,7 @@
  * modal controller for PupperPark.
  */
 
-import type { PupperParkAudioEngine, PupperParkSfx } from '../audioEngine';
+import { normalizeSfxVolume, type PupperParkAudioEngine, type PupperParkSfx } from '../audioEngine';
 import { BREED_BY_KEY, BREED_LIST, type BreedTier } from '../breeds';
 import { getDogPortraitDataUrl } from '../shopArt';
 import { sanitizeDisplayName } from '../saveSanitizer';
@@ -108,30 +108,128 @@ export function createIntroAndSettingsUI(deps: IntroAndSettingsUIDeps) {
     updateUI();
   });
 
+  function syncSfxVolumeUI(): void {
+    const st = getState();
+    const vol = normalizeSfxVolume(st.sfxVolume);
+    const pct = Math.round(vol * 100);
+    const slider = document.getElementById('sfxVolumeSlider') as HTMLInputElement | null;
+    const valEl = document.getElementById('sfxVolumeValue');
+    const rowEl = document.getElementById('sfxVolumeRow');
+    if (slider) {
+      if (slider.value !== String(pct)) slider.value = String(pct);
+      slider.style.setProperty('--slider-pct', `${pct}%`);
+    }
+    if (valEl) valEl.textContent = `${pct}%`;
+    if (rowEl) rowEl.classList.toggle('is-muted', !st.soundEnabled || pct <= 0);
+  }
+
+  syncSfxVolumeUI();
+
   document.getElementById('btnToggleSound')?.addEventListener('click', () => {
     const st = getState();
-    st.soundEnabled = !st.soundEnabled;
+    const currentlyAudible = st.soundEnabled && normalizeSfxVolume(st.sfxVolume) > 0;
+    st.soundEnabled = !currentlyAudible;
     if (st.soundEnabled) {
+      if (normalizeSfxVolume(st.sfxVolume) <= 0) {
+        st.sfxVolume = 0.75;
+      }
       setMasterMuted(false);
       syncAudioContextState();
       sfx.uiClick();
     } else {
       syncAudioContextState();
     }
+    syncSfxVolumeUI();
     updateUI();
     saveGame();
   });
 
+  const sfxVolumeSlider = document.getElementById('sfxVolumeSlider') as HTMLInputElement | null;
+  sfxVolumeSlider?.addEventListener('input', () => {
+    const st = getState();
+    const pct = Math.max(0, Math.min(100, Math.round(Number(sfxVolumeSlider.value) || 0)));
+    st.sfxVolume = normalizeSfxVolume(pct / 100);
+    if (pct > 0 && !st.soundEnabled) {
+      st.soundEnabled = true;
+    }
+    if (pct > 0) {
+      setMasterMuted(false);
+    }
+    syncAudioContextState();
+    syncSfxVolumeUI();
+    const soundLabel = document.getElementById('soundSettingLabel');
+    if (soundLabel) soundLabel.textContent = st.soundEnabled && pct > 0 ? 'ON' : 'OFF';
+  });
+
+  sfxVolumeSlider?.addEventListener('change', () => {
+    const st = getState();
+    if (st.soundEnabled && normalizeSfxVolume(st.sfxVolume) > 0) {
+      initAudio();
+      sfx.uiClick();
+    }
+    updateUI();
+    saveGame();
+  });
+
+  function syncAmbientVolumeUI(): void {
+    const st = getState();
+    const vol = normalizeSfxVolume(st.ambientVolume);
+    const pct = Math.round(vol * 100);
+    const slider = document.getElementById('ambientVolumeSlider') as HTMLInputElement | null;
+    const valEl = document.getElementById('ambientVolumeValue');
+    const rowEl = document.getElementById('ambientVolumeRow');
+    if (slider) {
+      if (slider.value !== String(pct)) slider.value = String(pct);
+      slider.style.setProperty('--slider-pct', `${pct}%`);
+    }
+    if (valEl) valEl.textContent = `${pct}%`;
+    if (rowEl) rowEl.classList.toggle('is-muted', !st.ambientEnabled || pct <= 0);
+  }
+
+  syncAmbientVolumeUI();
+
   document.getElementById('btnToggleAmbient')?.addEventListener('click', () => {
     const st = getState();
-    st.ambientEnabled = !st.ambientEnabled;
+    const currentlyAudible = st.ambientEnabled && normalizeSfxVolume(st.ambientVolume) > 0;
+    st.ambientEnabled = !currentlyAudible;
     if (st.ambientEnabled) {
+      if (normalizeSfxVolume(st.ambientVolume) <= 0) {
+        st.ambientVolume = 0.75;
+      }
       setMasterMuted(false);
       syncAudioContextState();
       setTimeout(() => audioEngine.playAmbientPreview(), 60);
     } else {
       syncAudioContextState();
       sfx.uiClick();
+    }
+    syncAmbientVolumeUI();
+    updateUI();
+    saveGame();
+  });
+
+  const ambientVolumeSlider = document.getElementById('ambientVolumeSlider') as HTMLInputElement | null;
+  ambientVolumeSlider?.addEventListener('input', () => {
+    const st = getState();
+    const pct = Math.max(0, Math.min(100, Math.round(Number(ambientVolumeSlider.value) || 0)));
+    st.ambientVolume = normalizeSfxVolume(pct / 100);
+    if (pct > 0 && !st.ambientEnabled) {
+      st.ambientEnabled = true;
+    }
+    if (pct > 0) {
+      setMasterMuted(false);
+    }
+    syncAudioContextState();
+    syncAmbientVolumeUI();
+    const ambientLabel = document.getElementById('ambientSettingLabel');
+    if (ambientLabel) ambientLabel.textContent = st.ambientEnabled && pct > 0 ? 'ON' : 'OFF';
+  });
+
+  ambientVolumeSlider?.addEventListener('change', () => {
+    const st = getState();
+    if (st.ambientEnabled && normalizeSfxVolume(st.ambientVolume) > 0) {
+      initAudio();
+      setTimeout(() => audioEngine.playAmbientPreview(), 40);
     }
     updateUI();
     saveGame();
@@ -141,6 +239,15 @@ export function createIntroAndSettingsUI(deps: IntroAndSettingsUIDeps) {
     initAudio();
     const st = getState();
     st.showNameTags = !st.showNameTags;
+    sfx.uiClick();
+    updateUI();
+    saveGame();
+  });
+
+  document.getElementById('btnToggleInvertRotation')?.addEventListener('click', () => {
+    initAudio();
+    const st = getState();
+    st.invertParkRotation = !st.invertParkRotation;
     sfx.uiClick();
     updateUI();
     saveGame();
@@ -605,6 +712,8 @@ export function createIntroAndSettingsUI(deps: IntroAndSettingsUIDeps) {
     isEditingSettingsParkName: () => isEditingSettingsParkName,
     normalizeTextScale,
     syncTextScaleButtons,
+    syncSfxVolumeUI,
+    syncAmbientVolumeUI,
     applyTextScale,
     getActiveParkName,
     showIntroStep,

@@ -1,4 +1,4 @@
-import { PupperParkAudioEngine, PupperParkSfx } from "../audioEngine";
+import { PupperParkAudioEngine, PupperParkSfx, normalizeSfxVolume } from "../audioEngine";
 import { BREED_BY_KEY, BREED_ECONOMY_VERSION } from "../breeds";
 import { BASE_OFFLINE_MAGIC_FACTOR, normalizePrestigeLevel, scaleMagicReward } from "../economy";
 import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "../goals";
@@ -869,8 +869,13 @@ export function createSaveManager(deps: SaveManagerDeps) {
           if (typeof deps.getState().soundEnabled !== 'boolean') {
             deps.getState().soundEnabled = true;
           }
+          deps.getState().sfxVolume = normalizeSfxVolume(deps.getState().sfxVolume);
           if (typeof deps.getState().ambientEnabled !== 'boolean') {
             deps.getState().ambientEnabled = true;
+          }
+          deps.getState().ambientVolume = normalizeSfxVolume(deps.getState().ambientVolume);
+          if (typeof deps.getState().invertParkRotation !== 'boolean') {
+            deps.getState().invertParkRotation = false;
           }
           deps.getState().textScale = normalizeTextScale(deps.getState().textScale);
           applyTextScale(deps.getState().textScale);
@@ -1362,6 +1367,9 @@ export function createSaveManager(deps: SaveManagerDeps) {
         deps.getState().everSwamInPond = Boolean(parsed.everSwamInPond);
         deps.getState().everSkatedOnIce = Boolean(parsed.everSkatedOnIce);
         deps.getState().everCampfireInSnow = Boolean(parsed.everCampfireInSnow);
+        deps.getState().everAppliedManorColor =
+          Boolean(parsed.everAppliedManorColor) ||
+          (Boolean(deps.getState().manorColor) && deps.getState().manorColor !== 'classic');
         deps.getState().everJoyful = Boolean(parsed.everJoyful) || deps.getState().packHappiness >= 70;
         deps.getState().everEcstatic = Boolean(parsed.everEcstatic) || (deps.getState().packHappiness >= 90 && isEcstaticUnlocked());
         deps.getState().runMaxHappinessReached =

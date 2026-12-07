@@ -53,7 +53,7 @@ export interface GoalSnapshot {
   everSwamInPond: boolean;
   everSkatedOnIce: boolean;
   unlockedTilesCount: number;
-  unlockedManorColorsCount: number;
+  hasAppliedManorColor: boolean;
   uniqueRelicsCount: number;
   completedSetsCount: number;
   totalRelicRanks: number;
@@ -1089,20 +1089,10 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'park',
     icon: 'paintBrush',
     title: 'Fresh Coat of Paint',
-    desc: 'Unlock any custom color theme for the Grand Doghouse Manor.',
+    desc: 'Apply any color theme to the Grand Doghouse Manor.',
     target: 1,
     rewardMagic: 40,
-    getValue: s => Math.min(1, s.unlockedManorColorsCount)
-  },
-  {
-    id: 'ach_park_score_150',
-    category: 'park',
-    icon: 'trophy',
-    title: 'Bronze Sanctuary',
-    desc: 'Reach a Weekly Park Score of 150 (Bronze Park).',
-    target: 150,
-    rewardMagic: 20,
-    getValue: s => Math.floor(s.bestParkScore)
+    getValue: s => (s.hasAppliedManorColor ? 1 : 0)
   },
   {
     id: 'ach_park_score_350',

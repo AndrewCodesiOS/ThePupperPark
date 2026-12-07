@@ -72,7 +72,7 @@ import {
   type ParkScoreTierId,
   type WeeklyParkScoreState
 } from './parkScore';
-import { computeStereoPan, createAudioEngine } from './audioEngine';
+import { computeStereoPan, createAudioEngine, normalizeSfxVolume } from './audioEngine';
 import { renderTreasureCanvasFrame, startAnimatedTreasureCanvas } from './treasureArt';
 import {
   TREASURE_SETS,
@@ -838,11 +838,11 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   let ambientEventCooldown = 2.2 + Math.random() * 2.5;
 
   function isSfxActive(): boolean {
-    return !masterMuted && state.soundEnabled;
+    return !masterMuted && state.soundEnabled && normalizeSfxVolume(state.sfxVolume) > 0;
   }
 
   function isAmbientActive(): boolean {
-    return !masterMuted && state.ambientEnabled;
+    return !masterMuted && state.ambientEnabled && normalizeSfxVolume(state.ambientVolume) > 0;
   }
 
   function getScreenPan(screenX: number): number {
@@ -856,7 +856,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
   const audioEngine = createAudioEngine({
     isSfxEnabled: isSfxActive,
     isAmbientEnabled: isAmbientActive,
-    getWeatherId: () => getCurrentWeather().id
+    getWeatherId: () => getCurrentWeather().id,
+    getSfxVolume: () => normalizeSfxVolume(state.sfxVolume),
+    getAmbientVolume: () => normalizeSfxVolume(state.ambientVolume)
   });
 
   function updateAmbientBed(): void {
@@ -1243,7 +1245,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     activeTileBrush: 'grass',
     showNameTags: true,
     soundEnabled: true,
+    sfxVolume: 1,
     ambientEnabled: true,
+    ambientVolume: 1,
+    invertParkRotation: false,
     textScale: 1,
     hasSeenHint: false,
     hasSeenIntro: false,
@@ -1317,6 +1322,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     everSwamInPond: false,
     everSkatedOnIce: false,
     everCampfireInSnow: false,
+    everAppliedManorColor: false,
     weathersSeen: [],
     auroraNightsVisited: [],
     totalRainDigs: 0,
@@ -4671,6 +4677,9 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (!isValidDecorColor(type, colorId)) return;
     if (type === 'doghouseManor') {
       state.manorColor = colorId as ManorColorId;
+      if (colorId !== 'classic') {
+        state.everAppliedManorColor = true;
+      }
       return;
     }
     if (!state.selectedDecorColors) state.selectedDecorColors = {};
@@ -4842,6 +4851,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
           colorId => {
             if (selectedDec.type === 'doghouseManor') {
               state.manorColor = colorId as ManorColorId;
+              state.everAppliedManorColor = true;
             } else {
               const sitsOnWater = state.tileMap[`${selectedDec.gx},${selectedDec.gy}`] === 'water';
               if (selectedDec.type === 'steppingPath' && sitsOnWater && colorId !== 'cedar') {
@@ -4854,6 +4864,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
             sfx.collect();
             syncMoveDecorBanner();
             updateUI();
+            refreshGoalBadges();
             saveGame();
           }
         );
@@ -6014,6 +6025,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
 
       if (state.manorColor === colorId) return;
       state.manorColor = colorId;
+      state.everAppliedManorColor = true;
       sfx.collect();
 
       const placedManorForColor = getPlacedManor();
@@ -6038,6 +6050,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
         addFloatingText(manorCenter.x, manorCenter.y - 64 * s, `${palette.name} Manor!`, '#ffeaa7');
       }
       updateUI();
+      refreshGoalBadges();
       saveGame();
     });
   });
@@ -6819,7 +6832,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       activeTileBrush: 'grass',
       showNameTags: true,
       soundEnabled: state.soundEnabled,
+      sfxVolume: normalizeSfxVolume(state.sfxVolume),
       ambientEnabled: state.ambientEnabled,
+      ambientVolume: normalizeSfxVolume(state.ambientVolume),
+      invertParkRotation: Boolean(state.invertParkRotation),
       textScale: normalizeTextScale(state.textScale),
       hasSeenHint: clampedBones > 0 || clampedMagic > 0,
       hasSeenIntro: !showIntroOnReset && (clampedBones > 0 || clampedMagic > 0),
@@ -6893,6 +6909,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       everSwamInPond: false,
       everSkatedOnIce: false,
       everCampfireInSnow: false,
+      everAppliedManorColor: false,
       weathersSeen: [],
       auroraNightsVisited: [],
       totalRainDigs: 0,
@@ -7860,7 +7877,8 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     if (dragTotalDist >= 12 && Math.abs(rawDeltaX) > 0) {
       // Clamp per-event horizontal jump to eliminate multi-touch handoff or frame-spike spins.
       const clampedDeltaX = Math.max(-64, Math.min(64, rawDeltaX));
-      const dAngle = clampedDeltaX * 0.0075;
+      const rotDir = state.invertParkRotation ? -1 : 1;
+      const dAngle = clampedDeltaX * 0.0075 * rotDir;
       cameraAngle += dAngle;
       const instantVel = Math.max(
         -MAX_CAMERA_VELOCITY,
@@ -9616,7 +9634,10 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
       cachedHudPrestigeLevelEl.textContent = String(prestigeLevel);
     }
 
-    const anyAudioOn = !masterMuted && (state.soundEnabled || state.ambientEnabled);
+    const anyAudioOn =
+      !masterMuted &&
+      ((state.soundEnabled && normalizeSfxVolume(state.sfxVolume) > 0) ||
+        (state.ambientEnabled && normalizeSfxVolume(state.ambientVolume) > 0));
     const iconOn = document.getElementById('iconSoundOn');
     const iconOff = document.getElementById('iconSoundOff');
     const muteBtn = document.getElementById('btnQuickMute');
@@ -9659,11 +9680,18 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     const nameTagLabel = document.getElementById('nameTagSettingLabel');
     if (nameTagLabel) nameTagLabel.textContent = state.showNameTags ? 'ON' : 'OFF';
 
+    const invertRotLabel = document.getElementById('invertRotationSettingLabel');
+    if (invertRotLabel) invertRotLabel.textContent = state.invertParkRotation ? 'ON' : 'OFF';
+
     const soundLabel = document.getElementById('soundSettingLabel');
-    if (soundLabel) soundLabel.textContent = state.soundEnabled ? 'ON' : 'OFF';
+    if (soundLabel) soundLabel.textContent = state.soundEnabled && normalizeSfxVolume(state.sfxVolume) > 0 ? 'ON' : 'OFF';
+    introAndSettings.syncSfxVolumeUI();
 
     const ambientLabel = document.getElementById('ambientSettingLabel');
-    if (ambientLabel) ambientLabel.textContent = state.ambientEnabled ? 'ON' : 'OFF';
+    if (ambientLabel) {
+      ambientLabel.textContent = state.ambientEnabled && normalizeSfxVolume(state.ambientVolume) > 0 ? 'ON' : 'OFF';
+    }
+    introAndSettings.syncAmbientVolumeUI();
 
     syncTextScaleButtons(normalizeTextScale(state.textScale));
 

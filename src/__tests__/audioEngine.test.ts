@@ -4,7 +4,9 @@ import {
   computeStereoPan,
   getBreedBarkProfile,
   getCollectComboFreq,
-  getWeatherBedConfig
+  getWeatherBedConfig,
+  normalizeSfxVolume,
+  sfxVolumeToGain
 } from '../audioEngine';
 import type { WeatherId } from '../weather';
 
@@ -59,4 +61,24 @@ describe('PupperPark Audio Engine Helpers', () => {
     expect(rain.rainGain).toBeGreaterThan(sunny.rainGain * 10);
     expect(windy.breezeGain).toBeGreaterThan(sunny.breezeGain);
   });
+
+  it('normalizes SFX volume cleanly and maps it to a smooth monotonic Web Audio gain curve', () => {
+    expect(normalizeSfxVolume(undefined)).toBe(1);
+    expect(normalizeSfxVolume(Number.NaN)).toBe(1);
+    expect(normalizeSfxVolume(-0.4)).toBe(0);
+    expect(normalizeSfxVolume(1.8)).toBe(1);
+    expect(normalizeSfxVolume(0.654)).toBe(0.65);
+
+    expect(sfxVolumeToGain(1, false)).toBeCloseTo(0.0001, 6);
+    expect(sfxVolumeToGain(0, true)).toBeCloseTo(0.0001, 6);
+    expect(sfxVolumeToGain(1, true)).toBeCloseTo(1, 6);
+    const quarter = sfxVolumeToGain(0.25, true);
+    const half = sfxVolumeToGain(0.5, true);
+    const threeQuarters = sfxVolumeToGain(0.75, true);
+    expect(quarter).toBeGreaterThan(0.0001);
+    expect(half).toBeGreaterThan(quarter);
+    expect(threeQuarters).toBeGreaterThan(half);
+    expect(threeQuarters).toBeLessThan(1);
+  });
 });
+
