@@ -58,7 +58,7 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
       prestigeBonusTotal: 0.26,
       runBonesEarned: 18_500_000,
       runBoneCapReached: true,
-      bones: 150_000_000, // exceeds Prestige 2 cap of 100M
+      bones: 150_000_000, // exceeds Prestige 2 cap of 125M
       magicBones: -50,
       lifetimeBones: 20_000_000,
       parkExpanded: false,
@@ -71,12 +71,12 @@ describe('Save Parser, Migration, Sanitizer & Prestige Achievements', () => {
     expect(sanitized.prestigeLevel).toBe(2);
     expect(sanitized.totalPrestiges).toBe(2);
     expect(sanitized.prestigeBonusTotal).toBeCloseTo(0.26, 6);
-    expect(sanitized.runBonesEarned).toBe(100_000_000); // at least clamped current bones
+    expect(sanitized.runBonesEarned).toBe(125_000_000); // at least clamped current bones
     expect(sanitized.runBoneCapReached).toBe(true);
-    expect(sanitized.boneCap).toBe(100_000_000);
-    expect(sanitized.bones).toBe(100_000_000);
+    expect(sanitized.boneCap).toBe(125_000_000);
+    expect(sanitized.bones).toBe(125_000_000);
     expect(sanitized.magicBones).toBe(0);
-    expect(sanitized.lifetimeBones).toBe(100_000_000);
+    expect(sanitized.lifetimeBones).toBe(125_000_000);
     expect(sanitized.effectiveMaxDogs).toBe(7); // preserves 7 carried Shiny Dogs on 7x7 park
     expect(sanitized.offlineElapsed.maxCapSeconds).toBe(MANOR_MAX_OFFLINE_SECONDS);
     expect(sanitized.offlineElapsed.effectiveSeconds).toBe(40 * 3600);

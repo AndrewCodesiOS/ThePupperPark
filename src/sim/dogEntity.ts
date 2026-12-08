@@ -1367,7 +1367,7 @@ export function createDogClass(deps: DogEntityDeps) {
           this.lastWpDist = Math.hypot(chosenPath[0].gx - this.gx, chosenPath[0].gy - this.gy);
         }
         // Dogs stroll & explore more often than they dig, keeping bone flow paced and the park lifelike
-        const digChance = getActiveTreatTypeCount() > 0 ? 0.62 : 0.42;
+        const digChance = getActiveTreatTypeCount() > 0 ? 0.62 : 0.50;
         this.digOnArrival = Math.random() < digChance;
         this.state = 'WALK';
       } else {
@@ -2686,64 +2686,62 @@ export function createDogClass(deps: DogEntityDeps) {
       const scale = getScale();
 
       let personalBoneMult = 1;
-      if (!this.isMagicDig) {
-        if (this.slideRushTimer > 0) {
-          personalBoneMult *= 1 + SLIDE_RUSH_BONE_BONUS;
-        }
-        if (this.swimBoostTimer > 0) {
-          personalBoneMult *= 1 + SWIM_BOOST_BONE_BONUS;
-        }
-        if (anyTreatActive && trait.treatBoneBonus) {
-          personalBoneMult *= 1 + trait.treatBoneBonus;
-        }
-        if ((moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic') && trait.happyMoodBoneBonus) {
-          personalBoneMult *= 1 + trait.happyMoodBoneBonus;
-        }
-        if (weatherMatch?.boneBonus) {
-          personalBoneMult *= 1 + weatherMatch.boneBonus;
-        }
-        if (trait.digStreakStep && trait.digStreakMax) {
-          const streakBonus = Math.min(trait.digStreakMax, this.digStreak * trait.digStreakStep);
-          personalBoneMult *= 1 + streakBonus;
-          const maxStacks = Math.round(trait.digStreakMax / trait.digStreakStep);
-          this.digStreak = Math.min(maxStacks, this.digStreak + 1);
-        }
-        let luckyMultTriggered = 0;
-        let isPackLucky = false;
-        if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 && Math.random() < trait.luckyDigChance) {
-          luckyMultTriggered = trait.luckyDigMult;
-        } else if (
-          packTraits.packLuckyDigChance > 0 &&
-          packTraits.packLuckyDigMult > 1 &&
-          Math.random() < packTraits.packLuckyDigChance
-        ) {
-          luckyMultTriggered = packTraits.packLuckyDigMult;
-          isPackLucky = true;
-        }
-        if (luckyMultTriggered > 1) {
-          personalBoneMult *= luckyMultTriggered;
-          const multLabel = Number.isInteger(luckyMultTriggered)
-            ? `${luckyMultTriggered}x`
-            : `${luckyMultTriggered.toFixed(1)}x`;
-          sfx.luckyDig(getScreenPan(pos.x));
-          addFloatingText(
-            pos.x,
-            pos.y - 34 * scale,
-            isPackLucky ? `${multLabel} Pack Lucky!` : `${multLabel} Lucky Dig!`,
-            '#ffeaa7'
-          );
-          for (let i = 0; i < 6; i++) {
-            particles.push({
-              x: pos.x + (Math.random() - 0.5) * 16 * scale,
-              y: pos.y - 12 * scale,
-              vx: (Math.random() - 0.5) * 65,
-              vy: -42 - Math.random() * 36,
-              life: 0.62,
-              maxLife: 0.62,
-              color: i % 2 === 0 ? '#ffeaa7' : '#fdcb6e',
-              size: 3.6 * scale
-            });
-          }
+      if (this.slideRushTimer > 0) {
+        personalBoneMult *= 1 + SLIDE_RUSH_BONE_BONUS;
+      }
+      if (this.swimBoostTimer > 0) {
+        personalBoneMult *= 1 + SWIM_BOOST_BONE_BONUS;
+      }
+      if (anyTreatActive && trait.treatBoneBonus) {
+        personalBoneMult *= 1 + trait.treatBoneBonus;
+      }
+      if ((moodInfo.tier === 'joyful' || moodInfo.tier === 'ecstatic') && trait.happyMoodBoneBonus) {
+        personalBoneMult *= 1 + trait.happyMoodBoneBonus;
+      }
+      if (weatherMatch?.boneBonus) {
+        personalBoneMult *= 1 + weatherMatch.boneBonus;
+      }
+      if (trait.digStreakStep && trait.digStreakMax) {
+        const streakBonus = Math.min(trait.digStreakMax, this.digStreak * trait.digStreakStep);
+        personalBoneMult *= 1 + streakBonus;
+        const maxStacks = Math.round(trait.digStreakMax / trait.digStreakStep);
+        this.digStreak = Math.min(maxStacks, this.digStreak + 1);
+      }
+      let luckyMultTriggered = 0;
+      let isPackLucky = false;
+      if (trait.luckyDigChance && trait.luckyDigMult && trait.luckyDigMult > 1 && Math.random() < trait.luckyDigChance) {
+        luckyMultTriggered = trait.luckyDigMult;
+      } else if (
+        packTraits.packLuckyDigChance > 0 &&
+        packTraits.packLuckyDigMult > 1 &&
+        Math.random() < packTraits.packLuckyDigChance
+      ) {
+        luckyMultTriggered = packTraits.packLuckyDigMult;
+        isPackLucky = true;
+      }
+      if (luckyMultTriggered > 1) {
+        personalBoneMult *= luckyMultTriggered;
+        const multLabel = Number.isInteger(luckyMultTriggered)
+          ? `${luckyMultTriggered}x`
+          : `${luckyMultTriggered.toFixed(1)}x`;
+        sfx.luckyDig(getScreenPan(pos.x));
+        addFloatingText(
+          pos.x,
+          pos.y - 34 * scale,
+          isPackLucky ? `${multLabel} Pack Lucky!` : `${multLabel} Lucky Dig!`,
+          '#ffeaa7'
+        );
+        for (let i = 0; i < 6; i++) {
+          particles.push({
+            x: pos.x + (Math.random() - 0.5) * 16 * scale,
+            y: pos.y - 12 * scale,
+            vx: (Math.random() - 0.5) * 65,
+            vy: -42 - Math.random() * 36,
+            life: 0.62,
+            maxLife: 0.62,
+            color: i % 2 === 0 ? '#ffeaa7' : '#fdcb6e',
+            size: 3.6 * scale
+          });
         }
       }
 
@@ -2752,7 +2750,7 @@ export function createDogClass(deps: DogEntityDeps) {
       const amount = Math.max(1, Math.round(rawAmount * 10) / 10);
       const baseMagicYield = 1 + (this.isShiny ? SHINY_MAGIC_BONE_BONUS : 0);
       const magicYield = scaleMagicDrop(baseMagicYield, getCurrentPrestigeBonus());
-      const boneValue = this.isMagicDig ? magicYield : amount;
+      const dropsMagicBonus = this.isMagicDig || deps.getState().kongTimer > 0;
 
       deps.getState().totalDigsCount = (Number(deps.getState().totalDigsCount) || 0) + 1;
       const digWeatherId = getCurrentWeather().id;
@@ -2765,9 +2763,7 @@ export function createDogClass(deps: DogEntityDeps) {
       deps.onOnboardingEvent?.('dog_auto_dig');
       if (entry) {
         entry.digsCompleted = (entry.digsCompleted || 0) + 1;
-        if (!this.isMagicDig) {
-          entry.bonesEarned = (entry.bonesEarned || 0) + amount;
-        }
+        entry.bonesEarned = (entry.bonesEarned || 0) + amount;
         if (entry.level < MAX_DOG_LEVEL) {
           // Flat dig-count-based XP (independent of bone payout amount)
           const baseXp = this.isMagicDig ? BASE_MAGIC_DIG_XP : BASE_DIG_XP;
@@ -2785,18 +2781,19 @@ export function createDogClass(deps: DogEntityDeps) {
         }
       }
 
+      // Always drop regular Bones so raising Magic Chance never penalizes Bone/min
       droppedBones.push({
         x: pos.x,
         y: pos.y - 6,
-        vx: deps.getState().kongTimer > 0 ? -24 - Math.random() * 18 : (Math.random() - 0.5) * 50,
+        vx: dropsMagicBonus ? -24 - Math.random() * 18 : (Math.random() - 0.5) * 50,
         vy: -110,
         groundY: pos.y + 4,
         age: 0,
-        isMagic: this.isMagicDig,
-        value: boneValue
+        isMagic: false,
+        value: amount
       });
 
-      if (deps.getState().kongTimer > 0) {
+      if (dropsMagicBonus) {
         droppedBones.push({
           x: pos.x + 7,
           y: pos.y - 8,
@@ -2805,7 +2802,7 @@ export function createDogClass(deps: DogEntityDeps) {
           groundY: pos.y + 4,
           age: 0,
           isMagic: true,
-          value: scaleMagicDrop(baseMagicYield, getCurrentPrestigeBonus())
+          value: magicYield
         });
       }
 

@@ -4,13 +4,24 @@ import { FULL_MOON_MAGIC_ADD, FULL_MOON_SHINY_MULT, isFullMoonDay } from '../wea
 import { formatWeekRangeLabel, getParkScoreTier, type ParkScoreBreakdown } from '../parkScore';
 import { normalizeSfxVolume } from '../audioEngine';
 import {
+  BONE_VAULT_MAX_LEVEL,
+  DECOR_UPGRADE_MAX_TIER,
   PRESTIGE_SHINY_BOOST_CAP,
+  UPGRADEABLE_DECOR_TYPES,
+  getBoneVaultBonus,
+  getBoneVaultUpgradeCost,
+  getDecorTierStatMultiplier,
+  getDecorUpgradeCost,
   getPrestigeBoneMult,
+  getPrestigeExpansionBoneCost,
+  getPrestigeExpansionMagicCost,
   getPrestigeMagicMult,
+  getPrestigeManorMagicCost,
   getPrestigeShinyBoost,
   getPrestigeXpMult,
   normalizePrestigeLevel,
-  scaleMagicReward
+  scaleMagicReward,
+  type UpgradeableDecorType
 } from '../economy';
 import { canRecruitNewDog, getPrestigePreview, type PrestigeLegacyMilestone } from '../prestige';
 import {
@@ -47,8 +58,6 @@ import {
   MANOR_DAILY_OFFERINGS,
   MAX_OFFLINE_MAGIC_BONUS,
   MAX_TOTAL_OFFLINE_RATE,
-  PARK_EXPANSION_BONE_COST,
-  PARK_EXPANSION_MAGIC_COST,
   blendModalOverlayRgb,
   formatActivePlayTime,
   formatCompactBoneCap,
@@ -743,6 +752,9 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
       const cfg = DECOR_CONFIG[type];
       const owned = state.decorInventory[type] || 0;
       const placed = decorBonuses.counts[type] || 0;
+      const buyCost = type === 'doghouseManor'
+        ? getPrestigeManorMagicCost(state.prestigeLevel)
+        : cfg.cost;
 
       const ownedEl = document.getElementById(cfg.ownedId);
       if (ownedEl) ownedEl.textContent = String(owned);
@@ -752,9 +764,15 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
       const buyBtn = document.getElementById(cfg.buyBtnId) as HTMLButtonElement | null;
       if (buyBtn) {
         const atMaxOwned = owned >= cfg.max;
-        buyBtn.disabled = state.magicBones < cfg.cost || atMaxOwned;
+        buyBtn.disabled = state.magicBones < buyCost || atMaxOwned;
         const nameSpan = buyBtn.querySelector('.btn-name');
         if (nameSpan) nameSpan.textContent = atMaxOwned ? 'Max Owned' : cfg.buyLabel;
+        if (type === 'doghouseManor') {
+          const costSpan = buyBtn.querySelector('.btn-cost');
+          if (costSpan) {
+            setHtmlIfChanged(costSpan, magicInlineHtml(buyCost.toLocaleString()));
+          }
+        }
       }
 
       const placeBtn = document.getElementById(cfg.placeBtnId) as HTMLButtonElement | null;
@@ -770,6 +788,99 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
         } else {
           if (nameSpan) nameSpan.textContent = 'Place';
           placeBtn.disabled = false;
+        }
+      }
+    });
+
+    // Landmark Decor Tier II / III upgrade rows
+    const LANDMARK_DOM: Record<
+      UpgradeableDecorType,
+      { section: string; tier: string; desc: string; btn: string; name: string; cost: string; label: string }
+    > = {
+      fountain: {
+        section: 'decorUpgradeSectionFountain',
+        tier: 'decorUpgradeTierFountain',
+        desc: 'decorUpgradeDescFountain',
+        btn: 'btnUpgradeDecorFountain',
+        name: 'decorUpgradeNameFountain',
+        cost: 'decorUpgradeCostFountain',
+        label: 'Water Fountain'
+      },
+      gazebo: {
+        section: 'decorUpgradeSectionGazebo',
+        tier: 'decorUpgradeTierGazebo',
+        desc: 'decorUpgradeDescGazebo',
+        btn: 'btnUpgradeDecorGazebo',
+        name: 'decorUpgradeNameGazebo',
+        cost: 'decorUpgradeCostGazebo',
+        label: 'Park Gazebo'
+      },
+      goldenHydrant: {
+        section: 'decorUpgradeSectionGoldenHydrant',
+        tier: 'decorUpgradeTierGoldenHydrant',
+        desc: 'decorUpgradeDescGoldenHydrant',
+        btn: 'btnUpgradeDecorGoldenHydrant',
+        name: 'decorUpgradeNameGoldenHydrant',
+        cost: 'decorUpgradeCostGoldenHydrant',
+        label: 'Golden Fire Hydrant'
+      },
+      doghouseManor: {
+        section: 'decorUpgradeSectionDoghouseManor',
+        tier: 'decorUpgradeTierDoghouseManor',
+        desc: 'decorUpgradeDescDoghouseManor',
+        btn: 'btnUpgradeDecorDoghouseManor',
+        name: 'decorUpgradeNameDoghouseManor',
+        cost: 'decorUpgradeCostDoghouseManor',
+        label: 'Grand Doghouse Manor'
+      }
+    };
+    const TIER_ROMAN = ['I', 'II', 'III'] as const;
+    UPGRADEABLE_DECOR_TYPES.forEach(type => {
+      const ids = LANDMARK_DOM[type];
+      const sectionEl = document.getElementById(ids.section);
+      const owned = state.decorInventory[type] || 0;
+      if (sectionEl) {
+        sectionEl.style.display = owned > 0 ? 'flex' : 'none';
+      }
+      if (owned <= 0) return;
+
+      const curTier = Math.max(1, Math.min(DECOR_UPGRADE_MAX_TIER, Math.floor(Number(state.decorUpgradeLevels?.[type]) || 1)));
+      const curMult = getDecorTierStatMultiplier(curTier);
+      const tierEl = document.getElementById(ids.tier);
+      const descEl = document.getElementById(ids.desc);
+      const btnEl = document.getElementById(ids.btn) as HTMLButtonElement | null;
+      const nameEl = document.getElementById(ids.name);
+      const costEl = document.getElementById(ids.cost);
+
+      if (tierEl) {
+        tierEl.textContent = `Tier ${TIER_ROMAN[curTier - 1]} (${curMult.toFixed(2)}× stats)`;
+      }
+
+      if (curTier >= DECOR_UPGRADE_MAX_TIER) {
+        if (descEl) {
+          descEl.textContent = `${ids.label} is fully upgraded to Tier III (+50% stronger landmark bonuses).`;
+        }
+        if (nameEl) nameEl.textContent = 'Max Tier III';
+        if (costEl) costEl.style.display = 'none';
+        if (btnEl) btnEl.disabled = true;
+      } else {
+        const nextTier = curTier + 1;
+        const nextMult = getDecorTierStatMultiplier(nextTier);
+        const nextPct = Math.round((nextMult - 1) * 100);
+        const cost = getDecorUpgradeCost(DECOR_CONFIG[type].cost, curTier, state.prestigeLevel);
+        if (descEl) {
+          descEl.textContent = `Upgrade ${ids.label} to Tier ${TIER_ROMAN[nextTier - 1]} (+${nextPct}% landmark bonuses).`;
+        }
+        if (nameEl) nameEl.textContent = `Upgrade Tier ${TIER_ROMAN[nextTier - 1]}`;
+        if (costEl) {
+          costEl.style.display = '';
+          setHtmlIfChanged(
+            costEl,
+            `${boneInlineHtml(formatCompactBoneCap(cost.bones))}${magicInlineHtml(`+ ${cost.magic.toLocaleString()}`)}`
+          );
+        }
+        if (btnEl) {
+          btnEl.disabled = state.bones < cost.bones || state.magicBones < cost.magic;
         }
       }
     });
@@ -888,7 +999,37 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
     }
     deps.syncManorOfferingModalUI();
 
+    // Bone Vault UI sync
+    const vaultLvl = Math.max(0, Math.min(BONE_VAULT_MAX_LEVEL, Math.floor(Number(state.boneVaultLevel) || 0)));
+    const vaultBonus = getBoneVaultBonus(vaultLvl);
+    const liveBoneCap = deps.getCurrentBoneCap();
+    const boneVaultLevelStatus = document.getElementById('boneVaultLevelStatus');
+    if (boneVaultLevelStatus) {
+      const bonusLabel = vaultBonus > 0 ? `+${formatCompactBoneCap(vaultBonus)} Vault` : '+0 Vault';
+      boneVaultLevelStatus.textContent = `Lv. ${vaultLvl} / ${BONE_VAULT_MAX_LEVEL} (${bonusLabel}) · Current Cap: ${formatCompactBoneCap(liveBoneCap)}`;
+    }
+    const btnUpgradeBoneVault = document.getElementById('btnUpgradeBoneVault') as HTMLButtonElement | null;
+    const boneVaultBtnName = document.getElementById('boneVaultBtnName');
+    const costUpgradeBoneVault = document.getElementById('costUpgradeBoneVault');
+    if (btnUpgradeBoneVault) {
+      if (vaultLvl >= BONE_VAULT_MAX_LEVEL) {
+        if (boneVaultBtnName) boneVaultBtnName.textContent = 'Vault Maxed';
+        if (costUpgradeBoneVault) costUpgradeBoneVault.style.display = 'none';
+        btnUpgradeBoneVault.disabled = true;
+      } else {
+        const vaultCost = getBoneVaultUpgradeCost(vaultLvl, state.prestigeLevel);
+        if (boneVaultBtnName) boneVaultBtnName.textContent = `Upgrade Lv. ${vaultLvl + 1}`;
+        if (costUpgradeBoneVault) {
+          costUpgradeBoneVault.style.display = '';
+          setHtmlIfChanged(costUpgradeBoneVault, boneInlineHtml(formatCompactBoneCap(vaultCost)));
+        }
+        btnUpgradeBoneVault.disabled = state.bones < vaultCost;
+      }
+    }
+
     // Park Expansion (8x8) UI sync
+    const expBoneCost = getPrestigeExpansionBoneCost(state.prestigeLevel);
+    const expMagicCost = getPrestigeExpansionMagicCost(state.prestigeLevel);
     const parkGridSizeStatus = document.getElementById('parkGridSizeStatus');
     if (parkGridSizeStatus) {
       parkGridSizeStatus.textContent = state.parkExpanded
@@ -905,10 +1046,16 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
         btnExpandPark.disabled = false;
       } else {
         if (nameSpan) nameSpan.textContent = 'Expand Park';
-        if (costSpan) costSpan.style.display = '';
+        if (costSpan) {
+          costSpan.style.display = '';
+          setHtmlIfChanged(
+            costSpan,
+            `${boneInlineHtml(expBoneCost.toLocaleString())}${magicInlineHtml(`+ ${expMagicCost.toLocaleString()}`)}`
+          );
+        }
         btnExpandPark.disabled =
-          state.bones < PARK_EXPANSION_BONE_COST ||
-          state.magicBones < PARK_EXPANSION_MAGIC_COST;
+          state.bones < expBoneCost ||
+          state.magicBones < expMagicCost;
       }
     }
 
@@ -954,7 +1101,7 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
     if (nextPreviewEl) {
       const nb = prestigePreview.nextBonuses;
       const shinyCapTag = nb.shinyBoost >= PRESTIGE_SHINY_BOOST_CAP - 1e-6 ? ' (MAX)' : '';
-      nextPreviewEl.textContent = `After Prestige (★ ${prestigePreview.nextLevel}, +${runTotalPct}%): ${nb.boneMult.toFixed(2)}× Bones · ${nb.magicMult.toFixed(2)}× Magic · ${nb.xpMult.toFixed(2)}× XP · ${formatCompactBoneCap(nb.boneCap)} Bone Cap · ${nb.shinyBoost.toFixed(2)}× Shiny${shinyCapTag}`;
+      nextPreviewEl.textContent = `After Prestige (★ ${prestigePreview.nextLevel}, +${runTotalPct}%): ${nb.boneMult.toFixed(2)}× Bones · ${nb.magicMult.toFixed(2)}× Magic · ${nb.xpMult.toFixed(2)}× XP · ${formatCompactBoneCap(nb.boneCap)} Base Cap · ${nb.shinyBoost.toFixed(2)}× Shiny${shinyCapTag} · Next Manor ${nb.nextManorMagicCost.toLocaleString()} Magic · Expand ${formatCompactBoneCap(nb.nextExpansionBoneCost)} + ${nb.nextExpansionMagicCost.toLocaleString()} Magic`;
     }
     const btnOpenPrestige = document.getElementById('btnOpenPrestigeModal') as HTMLButtonElement | null;
     const btnOpenPrestigeLabel = document.getElementById('btnOpenPrestigeLabel');

@@ -54,13 +54,16 @@ export const LAMP_TWILIGHT_RAIN_BONE_BONUS = 0.02;
 export const GAZEBO_TWILIGHT_RAIN_BONE_BONUS = 0.12;
 export const GAZEBO_TWILIGHT_RAIN_XP_BONUS = 0.12;
 export const MANUAL_TAP_COOLDOWN_MS = 250;
+export const MANUAL_TAP_MAGIC_COOLDOWN_MS = 4000;
 export const KONG_TAP_MAGIC_COOLDOWN_MS = 2000;
-export const PACK_GROWTH_DUG_CAP = 250000;
+export const KONG_COOLDOWN_MS = 120000;
+export const KONG_MAX_STACKS = 2;
+export const PACK_GROWTH_DUG_CAP = 2500000;
 export const BASE_MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours base
 export const MANOR_MAX_OFFLINE_SECONDS = 48 * 60 * 60; // 48 hours with Grand Doghouse Manor
 export const LEVEL_BONUS_PER_LEVEL = DOG_LEVEL_BASE_RATE;
 export const DIG_MULT_BASE = 1.0;
-export const DIG_MULT_SQRT_SCALE = 0.0018;
+export const DIG_MULT_SQRT_SCALE = 0.0005;
 export const TREASURE_PITY_SOFT_START = 1.0;
 export const TREASURE_PITY_RAMP = 2.5;
 
@@ -101,7 +104,7 @@ export const FRESH_FRISBEE_SPEED_BONUS = 0.25;
 export const FRESH_TOY_HAPPINESS_GAIN = 8;
 export const FRESH_TOY_COZY_FLOOR_BONUS = 3;
 
-export const BASE_MAGIC_CHANCE = 0.15;
+export const BASE_MAGIC_CHANCE = 0.11;
 
 export const MIN_USER_ZOOM = 0.70;
 export const MAX_USER_ZOOM = 1.95;
@@ -470,17 +473,18 @@ export const TREAT_CONFIG: Record<string, {
   baseCost: number;
   costMult: number;
   priceCap: number;
+  capShareOfBoneCap: number;
   bpmFactor: number;
   duration: number;
   payoutBonus: number;
   paceBonus?: number;
   xpBonus?: number;
 }> = {
-  treatCup: { baseCost: 60, costMult: 1, priceCap: 150000, bpmFactor: 0.30, duration: 90, payoutBonus: 0.35 },
-  treatXp: { baseCost: 120, costMult: 1, priceCap: 120000, bpmFactor: 0.25, duration: 60, payoutBonus: 0, xpBonus: 1.00 },
-  treatKong: { baseCost: 500, costMult: 1, priceCap: 45000, bpmFactor: 0.65, duration: 20, payoutBonus: 0 },
-  treatFeast: { baseCost: 150, costMult: 1, priceCap: 300000, bpmFactor: 0.42, duration: 90, payoutBonus: 0.50 },
-  treatBacon: { baseCost: 250, costMult: 1, priceCap: 450000, bpmFactor: 0.48, duration: 60, payoutBonus: 0.35, paceBonus: 0.35 }
+  treatCup: { baseCost: 60, costMult: 1, priceCap: 150000, capShareOfBoneCap: 0.02, bpmFactor: 0.30, duration: 90, payoutBonus: 0.35 },
+  treatXp: { baseCost: 120, costMult: 1, priceCap: 120000, capShareOfBoneCap: 0.015, bpmFactor: 0.25, duration: 60, payoutBonus: 0, xpBonus: 1.00 },
+  treatKong: { baseCost: 500, costMult: 1, priceCap: 2500000, capShareOfBoneCap: 0.05, bpmFactor: 2.50, duration: 20, payoutBonus: 0 },
+  treatFeast: { baseCost: 150, costMult: 1, priceCap: 300000, capShareOfBoneCap: 0.035, bpmFactor: 0.42, duration: 90, payoutBonus: 0.50 },
+  treatBacon: { baseCost: 250, costMult: 1, priceCap: 450000, capShareOfBoneCap: 0.045, bpmFactor: 0.48, duration: 60, payoutBonus: 0.35, paceBonus: 0.35 }
 };
 
 export const TREAT_STACK_MAP: Record<string, { timerKey: string; stackKey: string; duration: number }> = {

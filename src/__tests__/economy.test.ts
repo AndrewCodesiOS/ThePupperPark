@@ -5,15 +5,17 @@ import {
   BASE_OFFLINE_MAGIC_FACTOR,
   BASE_REROLL_SHINY_ODDS,
   BASE_SPAWN_SHINY_ODDS,
+  BONE_VAULT_MAX_LEVEL,
+  DECOR_UPGRADE_MAX_TIER,
   DOG_LEVEL_BASE_MAX_MULT,
   DOG_LEVEL_SPECIALIST_MAX_MULT,
+  FRESH_DUCK_MAX_OFFLINE_RATE,
   MANOR_MAX_OFFLINE_SECONDS,
   MANOR_REROLL_SHINY_ODDS,
   MANOR_SPAWN_SHINY_ODDS,
   MAX_PRESTIGE_BONUS_TOTAL,
   MAX_SAFE_BONE_CAP,
   PRESTIGE_BASE_BONUS,
-  PRESTIGE_BONE_CAP_STEP,
   PRESTIGE_LEGACY_STEP,
   PRESTIGE_MAGIC_CARRYOVER_RATE,
   PRESTIGE_MAX_BONUS_PER_RUN,
@@ -24,14 +26,23 @@ import {
   computeManualTapBones,
   computeOfflineEarnings,
   computeOfflineElapsedSeconds,
+  getBoneVaultBonus,
+  getBoneVaultUpgradeCost,
+  getDecorTierStatMultiplier,
+  getDecorUpgradeCost,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds,
   getPrestigeBoneMult,
+  getPrestigeExpansionBoneCost,
+  getPrestigeExpansionMagicCost,
+  getPrestigeLegacyRunBonesTarget,
   getPrestigeMagicCarryover,
   getPrestigeMagicMult,
+  getPrestigeManorMagicCost,
   getPrestigeShinyBoost,
   getPrestigeXpMult,
+  getShinyGroomingCost,
   normalizePrestigeBonus,
   normalizePrestigeLevel,
   scaleMagicDrop,
@@ -67,8 +78,9 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
     expect(getPrestigeMagicCarryover(99)).toBe(0);
 
     expect(getEffectiveBoneCap(0)).toBe(BASE_BONE_CAP);
-    expect(getEffectiveBoneCap(1)).toBe(BASE_BONE_CAP + PRESTIGE_BONE_CAP_STEP);
-    expect(getEffectiveBoneCap(3)).toBe(125_000_000);
+    expect(getEffectiveBoneCap(1)).toBe(85_000_000);
+    expect(getEffectiveBoneCap(2)).toBe(125_000_000);
+    expect(getEffectiveBoneCap(3)).toBe(170_000_000);
     expect(getEffectiveBoneCap(999999)).toBeLessThanOrEqual(MAX_SAFE_BONE_CAP);
   });
 
@@ -128,15 +140,18 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
 
   it('enforces dynamic Bone cap clamping and Fresh Toy cost bounds', () => {
     expect(clampBonesToCap(90_000_000, 0)).toBe(50_000_000);
-    expect(clampBonesToCap(90_000_000, 1)).toBe(75_000_000);
+    expect(clampBonesToCap(90_000_000, 1)).toBe(85_000_000);
     expect(clampBonesToCap(90_000_000, 2)).toBe(90_000_000);
     expect(clampBonesToCap(-100, 1)).toBe(0);
     expect(clampBonesToCap(Number.NaN, 1)).toBe(0);
 
     expect(computeFreshToyCost('ball', 0)).toBe(15_000);
     expect(computeFreshToyCost('ball', 10_000_000)).toBe(1_500_000);
+    expect(computeFreshToyCost('ball', 10_000_000, 50_000_000)).toBe(3_000_000); // 6% of 50M bone cap
     expect(computeFreshToyCost('duck', 10_000)).toBe(80_000);
     expect(computeFreshToyCost('frisbee', 10_000)).toBe(22_000);
+    // Scales smoothly with larger dynamic Bone Cap
+    expect(computeFreshToyCost('ball', 50_000_000, 200_000_000)).toBe(12_000_000);
   });
 
   it('clamps offline elapsed seconds to 24h base vs 48h Manor cap and guards against backward clock skew', () => {
@@ -285,5 +300,64 @@ describe('Park Prestige Hybrid Scaling & Economy Math', () => {
     // Invalid inputs safely fall back to Level 1
     expect(computeDogLevelBonusMult(Number.NaN)).toBe(1);
     expect(computeDogLevelBonusMult(-10)).toBe(1);
+  });
+
+  it('scales Bone Vault, 6h dynamic BPM Bone Cap floor, Prestige milestone costs, Landmark Decor Tiers, Shiny Grooming, and Fresh Duck 85% offline cap', () => {
+    // Bone Vault increases cap monotonically and stays purchasable under current static cap
+    expect(getBoneVaultBonus(0)).toBe(0);
+    expect(getBoneVaultBonus(1)).toBeGreaterThanOrEqual(50_000_000);
+    expect(getBoneVaultBonus(5)).toBeGreaterThan(getBoneVaultBonus(1));
+    expect(getBoneVaultUpgradeCost(0, 0)).toBeGreaterThan(0);
+    expect(getBoneVaultUpgradeCost(0, 0)).toBeLessThan(getEffectiveBoneCap(0, 0, 0));
+    expect(getBoneVaultUpgradeCost(BONE_VAULT_MAX_LEVEL, 0)).toBe(0);
+
+    // 6-hour dynamic BPM floor prevents late-game instant Bone Cap overflow
+    const highBpmCap = getEffectiveBoneCap(0, 0, 500_000); // 500k/min * 360 min = 180M
+    expect(highBpmCap).toBe(180_000_000);
+
+    // Prestige-scaled Expansion, Manor, and Legacy #4 costs
+    expect(getPrestigeExpansionBoneCost(0)).toBe(2_500_000);
+    expect(getPrestigeExpansionBoneCost(1)).toBeGreaterThan(2_500_000);
+    expect(getPrestigeExpansionMagicCost(0)).toBe(5_000);
+    expect(getPrestigeExpansionMagicCost(2)).toBe(8_500);
+    expect(getPrestigeManorMagicCost(0)).toBe(5_000);
+    expect(getPrestigeManorMagicCost(2)).toBe(8_500);
+    expect(getPrestigeLegacyRunBonesTarget(0)).toBe(15_000_000);
+    expect(getPrestigeLegacyRunBonesTarget(1)).toBe(26_000_000);
+
+    // Landmark Decor Tiers (Tier I = 1.0x, Tier II = 1.25x, Tier III = 1.50x)
+    expect(getDecorTierStatMultiplier(1)).toBe(1.0);
+    expect(getDecorTierStatMultiplier(2)).toBe(1.25);
+    expect(getDecorTierStatMultiplier(DECOR_UPGRADE_MAX_TIER)).toBe(1.5);
+    const tier2Cost = getDecorUpgradeCost(5_000, 1, 0);
+    const tier3Cost = getDecorUpgradeCost(5_000, 2, 0);
+    expect(tier2Cost.bones).toBe(5_000_000);
+    expect(tier2Cost.magic).toBe(7_500);
+    expect(tier3Cost.bones).toBe(15_000_000);
+    expect(tier3Cost.magic).toBe(15_000);
+    expect(getDecorUpgradeCost(5_000, DECOR_UPGRADE_MAX_TIER, 0)).toEqual({ bones: 0, magic: 0 });
+
+    // Shiny Grooming Charm scales cleanly by breed tier
+    expect(getShinyGroomingCost('small')).toBe(2_000);
+    expect(getShinyGroomingCost('working')).toBe(3_500);
+    expect(getShinyGroomingCost('athletic')).toBe(5_000);
+    expect(getShinyGroomingCost('giant')).toBe(7_500);
+
+    // Fresh Duck raises offline rate cap from 75% to 85%
+    const standardCap = computeOfflineEarnings({
+      bonesPerMin: 1_000,
+      magicPerHour: 100,
+      effectiveSeconds: 3600,
+      offlineRate: 0.85
+    });
+    const freshDuckCap = computeOfflineEarnings({
+      bonesPerMin: 1_000,
+      magicPerHour: 100,
+      effectiveSeconds: 3600,
+      offlineRate: 0.85,
+      maxOfflineRate: FRESH_DUCK_MAX_OFFLINE_RATE
+    });
+    expect(standardCap.bones).toBe(45_000); // clamped to 0.75
+    expect(freshDuckCap.bones).toBe(51_000); // allowed up to 0.85
   });
 });

@@ -27,8 +27,12 @@ import {
   getEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds,
   getPrestigeBoneMult,
+  getPrestigeExpansionBoneCost,
+  getPrestigeExpansionMagicCost,
+  getPrestigeLegacyRunBonesTarget,
   getPrestigeMagicCarryover,
   getPrestigeMagicMult,
+  getPrestigeManorMagicCost,
   getPrestigeShinyBoost,
   getPrestigeXpMult,
   normalizePrestigeBonus,
@@ -38,7 +42,8 @@ import { SavedPerkLike, resetTreasuresToRankOne } from './treasures';
 import { sanitizePackPresets } from './packPresets';
 import { sanitizeParkPresets } from './parkPresets';
 
-export const PRESTIGE_LEGACY_DECOR_TARGET = 20;
+export const PRESTIGE_LEGACY_DECOR_TARGET = 12;
+export const PRESTIGE_NON_FUNCTIONAL_DECOR_TYPES = new Set(['steppingPath', 'fence', 'parkSign']);
 export const PRESTIGE_MAX_HAPPINESS_TARGET = 100;
 export const PRESTIGE_LEGACY_PACK_LEVEL_TARGET = 250;
 export const PRESTIGE_LEGACY_RUN_BONES_TARGET = 15_000_000;
@@ -143,6 +148,9 @@ export interface PrestigePreview {
     shinyBoost: number;
     spawnShinyOdds: number;
     rerollShinyOdds: number;
+    nextExpansionBoneCost: number;
+    nextExpansionMagicCost: number;
+    nextManorMagicCost: number;
   };
 }
 
@@ -183,7 +191,8 @@ function formatCompactCount(value: number): string {
 /** Evaluate the 5 optional Park Legacy depth milestones for the current park run (+3% each). */
 export function evaluatePrestigeLegacyMilestones(state: PrestigeCheckState): PrestigeLegacyMilestone[] {
   const currentLevel = normalizePrestigeLevel(state.prestigeLevel);
-  const currentCap = getEffectiveBoneCap(currentLevel);
+  const currentCap = getEffectiveBoneCap(currentLevel, Number((state as { boneVaultLevel?: number }).boneVaultLevel) || 0);
+  const runBonesTarget = getPrestigeLegacyRunBonesTarget(currentLevel);
   const stepPct = Math.round(PRESTIGE_LEGACY_STEP * 100);
   const earnedTag = `+${stepPct}% Earned`;
 
@@ -192,7 +201,9 @@ export function evaluatePrestigeLegacyMilestones(state: PrestigeCheckState): Pre
   const speedMaxed = (Number(state.speedMultiplier) || 0) >= PRESTIGE_MAX_SPEED_MULTIPLIER - 1e-6;
   const maxedToys = (digMaxed ? 1 : 0) + (idleMaxed ? 1 : 0) + (speedMaxed ? 1 : 0);
 
-  const placedDecorCount = Array.isArray(state.placedDecorations) ? state.placedDecorations.length : 0;
+  const placedDecorCount = Array.isArray(state.placedDecorations)
+    ? state.placedDecorations.filter(d => d && !PRESTIGE_NON_FUNCTIONAL_DECOR_TYPES.has(d.type)).length
+    : 0;
   const combinedPackLevels = (Array.isArray(state.roster) ? state.roster : []).reduce(
     (sum, d) => sum + Math.max(1, Math.floor(Number(d?.level) || 1)),
     0
@@ -210,7 +221,7 @@ export function evaluatePrestigeLegacyMilestones(state: PrestigeCheckState): Pre
     },
     {
       id: 'decorPlaced10',
-      label: `Place ${PRESTIGE_LEGACY_DECOR_TARGET}+ Park Decorations`,
+      label: `Place ${PRESTIGE_LEGACY_DECOR_TARGET}+ Stat Park Decorations`,
       progressLabel:
         placedDecorCount >= PRESTIGE_LEGACY_DECOR_TARGET
           ? earnedTag
@@ -230,12 +241,12 @@ export function evaluatePrestigeLegacyMilestones(state: PrestigeCheckState): Pre
     },
     {
       id: 'runBones15m',
-      label: 'Earn 15M+ Bones in this park',
+      label: `Earn ${formatCompactCount(runBonesTarget)}+ Bones in this park`,
       progressLabel:
-        runBones >= PRESTIGE_LEGACY_RUN_BONES_TARGET
+        runBones >= runBonesTarget
           ? earnedTag
-          : `${formatCompactCount(runBones)} / 15M`,
-      completed: runBones >= PRESTIGE_LEGACY_RUN_BONES_TARGET,
+          : `${formatCompactCount(runBones)} / ${formatCompactCount(runBonesTarget)}`,
+      completed: runBones >= runBonesTarget,
       bonusDecimal: PRESTIGE_LEGACY_STEP
     },
     {
@@ -324,7 +335,10 @@ export function getPrestigePreview(state: PrestigeCheckState): PrestigePreview {
       boneCap: getEffectiveBoneCap(nextLevel),
       shinyBoost: getPrestigeShinyBoost(nextBonusTotal),
       spawnShinyOdds: getEffectiveSpawnShinyOdds(false, nextBonusTotal),
-      rerollShinyOdds: getEffectiveRerollShinyOdds(false, nextBonusTotal)
+      rerollShinyOdds: getEffectiveRerollShinyOdds(false, nextBonusTotal),
+      nextExpansionBoneCost: getPrestigeExpansionBoneCost(nextLevel),
+      nextExpansionMagicCost: getPrestigeExpansionMagicCost(nextLevel),
+      nextManorMagicCost: getPrestigeManorMagicCost(nextLevel)
     }
   };
 }
@@ -415,6 +429,9 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
   runBonesEarned: number;
   runBoneCapReached: boolean;
   runMaxHappinessReached: boolean;
+  boneVaultLevel: number;
+  decorUpgradeLevels: Record<string, number>;
+  kongCooldownUntil: number;
 } {
   const { prevState, nowMs, todayDateKey } = deps;
   const eligibility = canPrestigePark(prevState);
@@ -435,11 +452,14 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     .filter(d => Boolean(d && d.isShiny))
     .map(d => resetCarriedShinyDog(d) as TRoster);
 
+  // Enforce 6 active slots on the freshly prestiged base park; overflow Shinies are safely kept in Dog Box
+  const BASE_PRESTIGE_ACTIVE_SLOTS = 6;
   let nextRoster: TRoster[];
   let nextDogBox: TRoster[];
   if (carriedRosterShinies.length > 0) {
-    nextRoster = carriedRosterShinies;
-    nextDogBox = carriedBoxShinies.slice(0, 50);
+    nextRoster = carriedRosterShinies.slice(0, BASE_PRESTIGE_ACTIVE_SLOTS);
+    const overflowRosterShinies = carriedRosterShinies.slice(BASE_PRESTIGE_ACTIVE_SLOTS);
+    nextDogBox = [...overflowRosterShinies, ...carriedBoxShinies].slice(0, 50);
   } else if (carriedBoxShinies.length > 0) {
     nextRoster = [carriedBoxShinies[0]];
     nextDogBox = carriedBoxShinies.slice(1, 51);
@@ -528,6 +548,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
 
     // Reset Park layout & decor (keep unlockedTiles, decor color selections, manorColor, doghouseChristmasLights)
     decorInventory: deps.createEmptyDecorInventory(),
+    decorUpgradeLevels: {},
     placedDecorations: deps.createStarterPlacedDecorations ? deps.createStarterPlacedDecorations() : [],
     doghousePos: { gx: 1, gy: 1 },
     doghouseRotation: 0,
@@ -538,6 +559,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
     movingDecorIndex: null,
     tileMap: {},
     parkExpanded: false,
+    boneVaultLevel: 0,
     manorOfferingsDateKey: todayDateKey,
     manorOfferingsUsed: 0,
     isPaintingTiles: false,
@@ -557,6 +579,7 @@ export function buildPrestigedState<TState extends Record<string, unknown>, TRos
 
     // Reset active treats & timers
     kongTimer: 0,
+    kongCooldownUntil: 0,
     baconTimer: 0,
     pupCupTimer: 0,
     xpTreatTimer: 0,

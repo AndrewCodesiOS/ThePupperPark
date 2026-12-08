@@ -471,8 +471,11 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     const dailyGoals = getDailyGoalsForDate(dg.dateKey, dg.bonesPerMinSnapshot);
     refreshDailyResetTimer();
 
-    const renderRewardBadge = (amount: number): string =>
-      `<span class="goal-reward-val">+${amount.toLocaleString()}${MAGIC_SPARK_INLINE_SVG}</span>`;
+    const prestigeBonus = getCurrentPrestigeBonus();
+    const renderRewardBadge = (baseAmount: number): string => {
+      const scaledAmount = scaleMagicReward(baseAmount, prestigeBonus);
+      return `<span class="goal-reward-val">+${scaledAmount.toLocaleString()}${MAGIC_SPARK_INLINE_SVG}</span>`;
+    };
 
     const bonusIconEl = document.getElementById('dailyBonusIcon');
     if (bonusIconEl && !bonusIconEl.firstChild) {
@@ -1151,8 +1154,9 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
       const streakTxt = pending.bestCheckInStreak >= 2 ? ` • ${pending.bestCheckInStreak}d Streak` : '';
       statsEl.textContent = `Avg Mood ${Math.round(pending.avgHappiness)}% • ${pending.fullCheckInDays}/7 Check-In Days${streakTxt}`;
     }
+    const scaledWeeklyMagic = scaleMagicReward(pending.magicBones, getCurrentPrestigeBonus());
     if (rewardEl) {
-      setHtmlIfChanged(rewardEl, `<span class="pp-inline-pair"><span>+${pending.magicBones.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}</span>`);
+      setHtmlIfChanged(rewardEl, `<span class="pp-inline-pair"><span>+${scaledWeeklyMagic.toLocaleString()}</span>${uiIconHtml('hudMagicBone')}</span>`);
     }
 
     closeWeatherPopover();
@@ -1167,7 +1171,8 @@ export function createHudAndGoalsUI(deps: HudAndGoalsUIDeps) {
     const modal = document.getElementById('weeklyScoreModal');
     const pending = deps.getState().weeklyParkScore?.pendingWeeklyReward;
     if (pending && pending.magicBones > 0) {
-      const awarded = addMagicBones(pending.magicBones, false);
+      const scaledWeeklyMagic = scaleMagicReward(pending.magicBones, getCurrentPrestigeBonus());
+      const awarded = addMagicBones(scaledWeeklyMagic, false);
       deps.getState().weeklyParkScore.pendingWeeklyReward = null;
       sfx.goalClaim();
       addFloatingText(

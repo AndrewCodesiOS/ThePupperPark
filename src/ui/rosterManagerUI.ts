@@ -1,5 +1,6 @@
 import { PupperParkSfx } from "../audioEngine";
 import { BASE_TREASURE_CHANCE, BREED_BY_KEY, BreedTier, getMatchingPackWeatherAura } from "../breeds";
+import { getShinyGroomingCost } from "../economy";
 import { getGoalIconDataUrl } from "../goalIcons";
 import { canRecruitNewDog } from "../prestige";
 import { sanitizeDisplayName } from "../saveSanitizer";
@@ -236,10 +237,15 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
   const rerollCostLabel = document.getElementById('rerollCostLabel');
   const btnConfirmReroll = document.getElementById('btnConfirmReroll') as HTMLButtonElement | null;
   const btnCloseRerollModal = document.getElementById('btnCloseRerollModal');
+  const shinyGroomSection = document.getElementById('shinyGroomSection');
+  const shinyGroomDesc = document.getElementById('shinyGroomDesc');
+  const btnShinyGroom = document.getElementById('btnShinyGroom') as HTMLButtonElement | null;
+  const costShinyGroom = document.getElementById('costShinyGroom');
 
   interface RerollResultInfo {
     keptPrevious: boolean;
     becameShiny: boolean;
+    groomedShiny?: boolean;
     rolledShinyOdds: number;
     rolledGrade: string;
     rolledPayout: number;
@@ -327,25 +333,36 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
         rerollResultBanner.style.display = 'block';
         rerollResultBanner.className = `reroll-result-banner ${resultInfo.keptPrevious ? 'kept' : 'upgraded'}${resultInfo.becameShiny ? ' shiny-hit' : ''}`;
 
-        const rolledGradeLabel = formatRollGradeText(resultInfo.rolledGrade);
-        const currentGradeLabel = formatRollGradeText(stats.rollGrade);
-        const statMsg = resultInfo.keptPrevious
-          ? `Rolled ${rolledGradeLabel} (+${resultInfo.rolledPayout.toFixed(2)} Yield / +${resultInfo.rolledScaling.toFixed(2)} Growth / +${resultInfo.rolledXp.toFixed(2)} XP) — previous higher-rated stats (${currentGradeLabel}) were kept!`
-          : `New roll applied! Now ${currentGradeLabel} (+${stats.bonusPayout.toFixed(2)} Yield / +${stats.bonusScaling.toFixed(2)} Growth / +${stats.bonusXp.toFixed(2)} XP).`;
-
-        const statLine = document.createElement('div');
-        statLine.textContent = statMsg;
-
-        const bannerNodes: HTMLElement[] = [statLine];
-        if (resultInfo.becameShiny) {
+        const bannerNodes: HTMLElement[] = [];
+        if (resultInfo.groomedShiny) {
           const shinyCallout = document.createElement('div');
           shinyCallout.className = 'reroll-shiny-callout';
-          const rollOddsLabel = formatRerollShinyOddsLabel(resultInfo.rolledShinyOdds);
           shinyCallout.insertAdjacentHTML('beforeend', uiIconHtml('spark'));
           const shinyText = document.createElement('span');
-          shinyText.textContent = `JACKPOT! ${rollOddsLabel} Shiny roll hit — ${entry.name} is now Shiny!`;
+          shinyText.textContent = `Shiny Grooming Charm applied! ${entry.name} is now a Radiant Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop)!`;
           shinyCallout.append(document.createTextNode(' '), shinyText);
           bannerNodes.push(shinyCallout);
+        } else {
+          const rolledGradeLabel = formatRollGradeText(resultInfo.rolledGrade);
+          const currentGradeLabel = formatRollGradeText(stats.rollGrade);
+          const statMsg = resultInfo.keptPrevious
+            ? `Rolled ${rolledGradeLabel} (+${resultInfo.rolledPayout.toFixed(2)} Yield / +${resultInfo.rolledScaling.toFixed(2)} Growth / +${resultInfo.rolledXp.toFixed(2)} XP) — previous higher-rated stats (${currentGradeLabel}) were kept!`
+            : `New roll applied! Now ${currentGradeLabel} (+${stats.bonusPayout.toFixed(2)} Yield / +${stats.bonusScaling.toFixed(2)} Growth / +${stats.bonusXp.toFixed(2)} XP).`;
+
+          const statLine = document.createElement('div');
+          statLine.textContent = statMsg;
+          bannerNodes.push(statLine);
+
+          if (resultInfo.becameShiny) {
+            const shinyCallout = document.createElement('div');
+            shinyCallout.className = 'reroll-shiny-callout';
+            const rollOddsLabel = formatRerollShinyOddsLabel(resultInfo.rolledShinyOdds);
+            shinyCallout.insertAdjacentHTML('beforeend', uiIconHtml('spark'));
+            const shinyText = document.createElement('span');
+            shinyText.textContent = `JACKPOT! ${rollOddsLabel} Shiny roll hit — ${entry.name} is now Shiny!`;
+            shinyCallout.append(document.createTextNode(' '), shinyText);
+            bannerNodes.push(shinyCallout);
+          }
         }
 
         rerollResultBanner.replaceChildren(...bannerNodes);
@@ -359,6 +376,27 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (btnConfirmReroll) {
       btnConfirmReroll.disabled = !canAfford;
       btnConfirmReroll.style.touchAction = 'manipulation';
+    }
+
+    if (shinyGroomSection) {
+      if (entry.isShiny) {
+        shinyGroomSection.style.display = 'none';
+      } else {
+        shinyGroomSection.style.display = 'flex';
+        const breedDef = BREED_BY_KEY[normalizeBreedKey(entry.breed)];
+        const groomTier: BreedTier = breedDef?.tier || 'small';
+        const groomCost = getShinyGroomingCost(groomTier);
+        if (shinyGroomDesc) {
+          shinyGroomDesc.textContent = `Bypass RNG and permanently groom ${entry.name} into a Radiant Shiny (+${SHINY_MAGIC_BONE_BONUS} bonus Magic Bone per Magic drop).`;
+        }
+        if (costShinyGroom) {
+          setHtmlIfChanged(costShinyGroom, magicInlineHtml(groomCost.toLocaleString()));
+        }
+        if (btnShinyGroom) {
+          btnShinyGroom.disabled = (deps.getState().magicBones || 0) < groomCost;
+          btnShinyGroom.style.touchAction = 'manipulation';
+        }
+      }
     }
   }
 
@@ -467,12 +505,80 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     });
   }
 
+  function executeShinyGrooming(dogId: string): void {
+    const now = performance.now();
+    if (now - lastRerollActionAt < 140) return;
+    lastRerollActionAt = now;
+
+    initAudio();
+    const found = findDogAnywhere(dogId);
+    if (!found) return;
+    const entry = found.entry;
+    if (entry.isShiny) return;
+
+    const breedDef = BREED_BY_KEY[normalizeBreedKey(entry.breed)];
+    const groomTier: BreedTier = breedDef?.tier || 'small';
+    const groomCost = getShinyGroomingCost(groomTier);
+    if ((deps.getState().magicBones || 0) < groomCost) {
+      sfx.thud();
+      return;
+    }
+
+    deps.getState().magicBones = Math.max(0, (deps.getState().magicBones || 0) - groomCost);
+    entry.isShiny = true;
+    if (!entry.shinyColor) {
+      entry.shinyColor = SHINY_PALETTES[Math.floor(Math.random() * SHINY_PALETTES.length)];
+    }
+    deps.getState().totalShiniesFound = (Number(deps.getState().totalShiniesFound) || 0) + 1;
+    if (getCurrentWeather().id === 'aurora') {
+      deps.getState().auroraShiniesFound = (Number(deps.getState().auroraShiniesFound) || 0) + 1;
+    }
+
+    const canvasDog = deps.getDogs().find(d => d.rosterId === entry.id);
+    if (canvasDog) {
+      canvasDog.isShiny = true;
+      canvasDog.shinyColor = entry.shinyColor;
+    }
+
+    syncBreedCountsFromRoster();
+    sfx.shiny();
+    updateUI();
+    renderRosterTab();
+    renderDogBoxTab();
+    if (activeDogManageState) {
+      renderDogManageModal();
+    }
+    saveGame();
+
+    const stats = getEffectiveBreedStats(entry);
+    renderRerollModalContent(dogId, {
+      keptPrevious: false,
+      becameShiny: true,
+      groomedShiny: true,
+      rolledShinyOdds: 1,
+      rolledGrade: stats.rollGrade,
+      rolledPayout: stats.bonusPayout,
+      rolledScaling: stats.bonusScaling,
+      rolledXp: stats.bonusXp
+    });
+  }
+
   if (btnConfirmReroll) {
     btnConfirmReroll.style.touchAction = 'manipulation';
     btnConfirmReroll.addEventListener('click', (e) => {
       e.stopPropagation();
       if (pendingRerollDogId) {
         executeDogReroll(pendingRerollDogId);
+      }
+    });
+  }
+
+  if (btnShinyGroom) {
+    btnShinyGroom.style.touchAction = 'manipulation';
+    btnShinyGroom.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (pendingRerollDogId) {
+        executeShinyGrooming(pendingRerollDogId);
       }
     });
   }
@@ -496,7 +602,7 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
   function getDogRetirementRefund(entry: RosterEntry): {
     refund: number;
-    basis: 'earned' | 'cost';
+    basis: 'earned' | 'cost' | 'cap';
     baseCost: number;
     bonesEarned: number;
   } {
@@ -505,8 +611,12 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     const cfg = BREED_CONFIG[normalizeBreedKey(entry.breed)];
     const baseCost = Math.max(0, Math.floor(cfg?.cost || 0));
     const costRefund = Math.floor(baseCost * RETIRE_REFUND_RATE);
-    if (costRefund > earnedRefund) {
+    const maxRefundCap = baseCost > 0 ? Math.floor(baseCost * 2) : earnedRefund;
+    if (costRefund >= earnedRefund) {
       return { refund: costRefund, basis: 'cost', baseCost, bonesEarned };
+    }
+    if (baseCost > 0 && earnedRefund > maxRefundCap) {
+      return { refund: maxRefundCap, basis: 'cap', baseCost, bonesEarned };
     }
     return { refund: earnedRefund, basis: 'earned', baseCost, bonesEarned };
   }
@@ -525,7 +635,9 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
     if (retireConfirmText) {
       const reason = info.basis === 'cost'
         ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
-        : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
+        : info.basis === 'cap'
+          ? `capped at 2× their ${info.baseCost.toLocaleString()} base breed cost`
+          : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
       retireConfirmText.textContent = `Retire ${target.name} and receive +${info.refund.toLocaleString()} Bones (${reason})?`;
     }
     if (retireConfirmModal) {
@@ -2430,7 +2542,9 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
     const reason = info.basis === 'cost'
       ? `${refundPct}% of their ${info.baseCost.toLocaleString()} base breed cost`
-      : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
+      : info.basis === 'cap'
+        ? `capped at 2× their ${info.baseCost.toLocaleString()} base breed cost`
+        : `${refundPct}% of their ${info.bonesEarned.toLocaleString()} lifetime bones dug`;
     const msg = `${retiredDog.name} retired! You received ${actualRefund.toLocaleString()} Bones (${reason}).`;
     if (found.location === 'box') {
       showDogBoxNotice(msg);
@@ -2830,7 +2944,8 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
 
   function refreshOpenRerollModal(): void {
     if (pendingRerollDogId && rerollModal && rerollModal.style.display === "flex") {
-      const activeRerollDog = deps.getState().roster.find(d => d.id === pendingRerollDogId);
+      const found = findDogAnywhere(pendingRerollDogId);
+      const activeRerollDog = found?.entry;
       const nextCost = getRerollCost(activeRerollDog);
       if (activeRerollDog && rerollRulesText) {
         rerollRulesText.textContent = formatRerollRulesText(activeRerollDog);
@@ -2840,6 +2955,15 @@ export function createRosterManagerUI(deps: RosterManagerUIDeps) {
       }
       if (btnConfirmReroll) {
         btnConfirmReroll.disabled = (deps.getState().magicBones || 0) < nextCost;
+      }
+      if (activeRerollDog && btnShinyGroom && shinyGroomSection) {
+        if (activeRerollDog.isShiny) {
+          shinyGroomSection.style.display = 'none';
+        } else {
+          const breedDef = BREED_BY_KEY[normalizeBreedKey(activeRerollDog.breed)];
+          const groomCost = getShinyGroomingCost(breedDef?.tier || 'small');
+          btnShinyGroom.disabled = (deps.getState().magicBones || 0) < groomCost;
+        }
       }
     }
   }

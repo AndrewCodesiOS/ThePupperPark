@@ -41,7 +41,7 @@ describe('Seasonal Snow Weather schedule (Nov 25 – Feb 25)', () => {
     expect(isSnowSeason(new Date(2026, 6, 4, 15, 0))).toBe(false);    // Jul 4
   });
 
-  it('mixes Snow into roughly a third of winter hours, includes Heavy Rain year-round, and never snows outside winter', () => {
+  it('mixes Snow into roughly a third of winter hours, includes Heavy Rain year-round, and allows rare (~5%) off-season Snow outside winter', () => {
     const winterStartBucket = Math.floor(new Date(2026, 11, 1, 0, 0).getTime() / 3600000);
     let winterSnowHours = 0;
     let winterStormHours = 0;
@@ -56,12 +56,16 @@ describe('Seasonal Snow Weather schedule (Nov 25 – Feb 25)', () => {
     expect(winterStormHours).toBeGreaterThan(10);
 
     const springStartBucket = Math.floor(new Date(2027, 2, 1, 0, 0).getTime() / 3600000);
+    let springSnowHours = 0;
     let springStormHours = 0;
     for (let i = 0; i < 480; i++) {
       const w = getWeatherIdForHour(springStartBucket + i);
-      expect(w).not.toBe('snow');
+      if (w === 'snow') springSnowHours++;
       if (w === 'heavyRain') springStormHours++;
     }
+    // Rare ~5% off-season Snowfall keeps Snow breeds & achievements accessible year-round
+    expect(springSnowHours).toBeGreaterThanOrEqual(8);
+    expect(springSnowHours).toBeLessThanOrEqual(45);
     expect(springStormHours).toBeGreaterThan(30);
   });
 });

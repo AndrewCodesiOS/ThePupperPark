@@ -21,6 +21,7 @@ import type { DailyGoalMetric } from '../goals';
 import {
   KONG_TAP_MAGIC_COOLDOWN_MS,
   MANUAL_TAP_COOLDOWN_MS,
+  MANUAL_TAP_MAGIC_COOLDOWN_MS,
   MAX_CAMERA_VELOCITY,
   MAX_USER_ZOOM,
   MIN_PINCH_DIST,
@@ -228,6 +229,7 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
 
   let lastManualGrassTapAt = 0;
   let lastKongTapMagicAt = 0;
+  let lastManualTapMagicAt = 0;
 
   let safeInsetProbeEl: HTMLDivElement | null = null;
   let viewportLvhProbeEl: HTMLDivElement | null = null;
@@ -1269,7 +1271,8 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
             MAX_MAGIC_CHANCE,
             state.magicChance + magicBonus + decorMagic + weatherMagic + fullMoonMagic + moodMagic + packMagicAura
           );
-          const naturalMagic = Math.random() < manualMagicChance;
+          const naturalMagicReady = !kongTapBonusReady && (tapNow - lastManualTapMagicAt >= MANUAL_TAP_MAGIC_COOLDOWN_MS);
+          const naturalMagic = naturalMagicReady && Math.random() < manualMagicChance;
           const cupMult = deps.getActiveCupMult();
           const freeSnapsMult = deps.getActiveFreeSnapsMult();
           const fullMoonBoneMult = fullMoonActive ? FULL_MOON_BONE_MULT : 1;
@@ -1306,8 +1309,12 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
           });
           deps.sfx.dig(deps.getScreenPan(clickX));
 
-          if (kongTapBonusReady) {
-            lastKongTapMagicAt = tapNow;
+          if (kongTapBonusReady || naturalMagic) {
+            if (kongTapBonusReady) {
+              lastKongTapMagicAt = tapNow;
+            } else {
+              lastManualTapMagicAt = tapNow;
+            }
             droppedBones.push({
               x: clickX - 5,
               y: clickY - 10,
@@ -1336,20 +1343,12 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
               vy: -95,
               groundY: clickY + 5,
               age: 0,
-              isMagic: naturalMagic,
-              value: naturalMagic ? scaleMagicDrop(1, deps.getCurrentPrestigeBonus()) : tapBones
+              isMagic: false,
+              value: tapBones
             });
           }
-          state.totalDigsCount = (Number(state.totalDigsCount) || 0) + 1;
           state.totalTapsCount = (Number(state.totalTapsCount) || 0) + 1;
-          const tapWeatherId = deps.getCurrentWeather().id;
-          if (tapWeatherId === 'rain' || tapWeatherId === 'heavyRain') {
-            state.totalRainDigs = (Number(state.totalRainDigs) || 0) + 1;
-          } else if (tapWeatherId === 'snow') {
-            state.totalSnowDigs = (Number(state.totalSnowDigs) || 0) + 1;
-          }
           deps.recordDailyProgress('taps', 1);
-          deps.recordDailyProgress('digs', 1);
           deps.refreshGoalBadges();
           deps.notifyOnboarding('grass_tap');
         }

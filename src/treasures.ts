@@ -69,7 +69,7 @@ export interface TreasureBonuses {
 export const MAX_RELIC_RANK = 5;
 export const MAXED_TREASURE_JACKPOT_MAGIC = 250;
 export const RANK_ROMAN = ['I', 'II', 'III', 'IV', 'V'] as const;
-export const RANK_CURVE = [1.0, 1.35, 1.7, 2.05, 2.4] as const;
+export const RANK_CURVE = [1.0, 1.25, 1.5, 1.75, 2.0] as const;
 
 export const RARITY_WEIGHTS: Record<TreasureRarity, number> = {
   Common: 54,
@@ -288,8 +288,8 @@ export const TREASURE_CATALOG: readonly TreasureDef[] = [
     setId: 'mythic',
     rarity: 'Mythic',
     lore: 'A boundless storybook trunk overflowing with glittering treasures from every park that ever was.',
-    boneMultRanks: [1.45, 1.62, 1.8, 1.98, 2.15],
-    scalingAdd: 0.14
+    boneMultRanks: [1.25, 1.36, 1.48, 1.6, 1.72],
+    scalingAdd: 0.12
   },
   {
     id: 'myth_2',
@@ -297,7 +297,7 @@ export const TREASURE_CATALOG: readonly TreasureDef[] = [
     setId: 'mythic',
     rarity: 'Mythic',
     lore: 'The ancient rose-gold circlet said to have crowned the very first pup who dug in PupperPark.',
-    boneMultRanks: [1.35, 1.5, 1.65, 1.8, 1.95],
+    boneMultRanks: [1.2, 1.3, 1.4, 1.5, 1.6],
     magicAdd: 0.03,
     xpAdd: 0.25
   }
@@ -504,14 +504,18 @@ export function computeTreasureBonuses(perks: SavedPerkLike[]): TreasureBonuses 
   for (const setDef of TREASURE_SETS) {
     if (isSetCompleted(counts, setDef.id)) {
       completedSets.push(setDef.id);
+      // Scale set bonus smoothly from 40% at Rank I average to 100% at Rank V average
+      const rankSum = setDef.relicIds.reduce((sum, id) => sum + getRelicRank(counts, id), 0);
+      const avgRank = rankSum / Math.max(1, setDef.relicIds.length);
+      const setScale = 0.4 + 0.6 * ((Math.max(1, Math.min(MAX_RELIC_RANK, avgRank)) - 1) / (MAX_RELIC_RANK - 1));
       const b = setDef.bonus;
-      if (b.boneAdd) boneAddTotal += b.boneAdd;
-      if (b.globalDigMult) mythicBoneMult *= b.globalDigMult;
-      if (b.scalingAdd) scalingAddTotal += b.scalingAdd;
-      if (b.magicAdd) magicAddTotal += b.magicAdd;
-      if (b.xpAdd) xpAddTotal += b.xpAdd;
-      if (b.cozyFloor) cozyFloorTotal += b.cozyFloor;
-      if (b.treasureOddsAdd) treasureOddsAddTotal += b.treasureOddsAdd;
+      if (b.boneAdd) boneAddTotal += b.boneAdd * setScale;
+      if (b.globalDigMult) mythicBoneMult *= 1 + (b.globalDigMult - 1) * setScale;
+      if (b.scalingAdd) scalingAddTotal += b.scalingAdd * setScale;
+      if (b.magicAdd) magicAddTotal += b.magicAdd * setScale;
+      if (b.xpAdd) xpAddTotal += b.xpAdd * setScale;
+      if (b.cozyFloor) cozyFloorTotal += b.cozyFloor * setScale;
+      if (b.treasureOddsAdd) treasureOddsAddTotal += b.treasureOddsAdd * setScale;
     }
   }
 

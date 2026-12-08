@@ -337,7 +337,7 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     category: 'bones',
     icon: 'shovel',
     title: 'Fresh Paws',
-    desc: 'Complete 50 lifetime digs (pups or grass taps).',
+    desc: 'Complete 50 lifetime pup digs.',
     target: 50,
     rewardMagic: 5,
     getValue: s => Math.floor(s.totalDigs)
@@ -1742,7 +1742,7 @@ const DAILY_GOAL_POOLS: DailyGoalDef[][] = [
       metric: 'digs',
       icon: 'pawPack',
       title: 'Busy Paws',
-      desc: 'Complete 45 digs (pups or grass taps).',
+      desc: 'Have your pups complete 45 digs.',
       target: 45,
       rewardMagic: 15
     },
@@ -1751,7 +1751,7 @@ const DAILY_GOAL_POOLS: DailyGoalDef[][] = [
       metric: 'digs',
       icon: 'shovel',
       title: 'Digging Marathon',
-      desc: 'Complete 85 digs (pups or grass taps).',
+      desc: 'Have your pups complete 85 digs.',
       target: 85,
       rewardMagic: 25
     },

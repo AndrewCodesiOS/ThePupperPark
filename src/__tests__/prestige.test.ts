@@ -208,7 +208,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(afterRun1.runBoneCapReached).toBe(false);
     expect(afterRun1.runMaxHappinessReached).toBe(false);
 
-    // Run 2: quick rush with only 1 Legacy milestone (15M+ bones) -> +13% -> total 0.38
+    // Run 2 (at Prestige 1): Legacy #4 target scales to 26M -> 26M+ completes 1 Legacy milestone (+13% -> total 0.38)
     const run2End = makeEndgameState(
       [...afterRun1.roster, makeDog({ isShiny: true, name: 'Comet' })],
       {
@@ -218,7 +218,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
         totalPrestigeLegacyMilestones: afterRun1.totalPrestigeLegacyMilestones,
         bestPrestigeLegacyMilestones: afterRun1.bestPrestigeLegacyMilestones,
         maxShiniesCarriedPrestige: afterRun1.maxShiniesCarriedPrestige,
-        runBonesEarned: 16_000_000,
+        runBonesEarned: 27_000_000,
         runBoneCapReached: false
       }
     );
@@ -230,6 +230,9 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(afterRun2.maxShiniesCarriedPrestige).toBe(2);
     expect(afterRun2.runBonesEarned).toBe(0);
     expect(afterRun2.runBoneCapReached).toBe(false);
+    expect(afterRun2.boneVaultLevel).toBe(0);
+    expect(afterRun2.decorUpgradeLevels).toEqual({});
+    expect(afterRun2.kongCooldownUntil).toBe(0);
   });
 
   it('gives a fresh Level 1 starter Aussie Biscuit when player has 0 Shiny Dogs', () => {
@@ -292,7 +295,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(keptA.digsCompleted).toBe(0);
   });
 
-  it('preserves ALL 7 or 8 Shiny Dogs safely when resetting from 8x8 back to 7x7 without truncating', () => {
+  it('preserves ALL 8 Shiny Dogs safely when resetting from 8x8 back to 7x7: 6 active in roster + 2 overflow in Dog Box', () => {
     const eightShinies = Array.from({ length: 8 }, (_, idx) =>
       makeDog({
         id: `shiny_${idx + 1}`,
@@ -304,14 +307,44 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
       })
     );
 
-    const next = runPrestige(makeEndgameState(eightShinies));
+    const next = runPrestige(makeEndgameState(eightShinies)) as ReturnType<typeof runPrestige> & {
+      dogBox: PrestigeRosterDog[];
+    };
     expect(next.parkExpanded).toBe(false);
-    expect(next.roster).toHaveLength(8);
+    expect(next.roster).toHaveLength(6);
+    expect(next.dogBox).toHaveLength(2);
     expect(next.roster.every(d => d.isShiny && d.level === 1)).toBe(true);
+    expect(next.dogBox.every(d => d.isShiny && d.level === 1)).toBe(true);
+    expect(next.roster.map(d => d.id)).toEqual(['shiny_1', 'shiny_2', 'shiny_3', 'shiny_4', 'shiny_5', 'shiny_6']);
+    expect(next.dogBox.map(d => d.id)).toEqual(['shiny_7', 'shiny_8']);
 
-    expect(getSafeMaxActiveDogs(next.parkExpanded, next.roster.length)).toBe(8);
+    expect(getSafeMaxActiveDogs(next.parkExpanded, next.roster.length)).toBe(6);
     expect(canRecruitNewDog(next.parkExpanded, next.roster.length)).toBe(false);
     expect(canRecruitNewDog(true, 7)).toBe(true);
+  });
+
+  it('excludes spam filler decor (steppingPath, fence, parkSign) from Legacy #2 milestone count', () => {
+    const spamDecor = Array.from({ length: 18 }, (_, idx) => ({
+      id: `path_${idx}`,
+      type: idx % 2 === 0 ? 'steppingPath' : 'fence',
+      gx: idx % 8,
+      gy: Math.floor(idx / 8)
+    }));
+    const spamState = makeEndgameState([makeDog()], {
+      placedDecorations: [{ id: 'm1', type: 'doghouseManor', gx: 0, gy: 0 }, ...spamDecor]
+    });
+    const spamDecorMilestone = evaluatePrestigeLegacyMilestones(spamState).find(m => m.id === 'decorPlaced10');
+    expect(spamDecorMilestone?.completed).toBe(false);
+
+    const realDecor = Array.from({ length: 12 }, (_, idx) => ({
+      id: `fl_${idx}`,
+      type: idx === 0 ? 'doghouseManor' : 'flowers',
+      gx: idx % 8,
+      gy: Math.floor(idx / 8)
+    }));
+    const realState = makeEndgameState([makeDog()], { placedDecorations: realDecor });
+    const realDecorMilestone = evaluatePrestigeLegacyMilestones(realState).find(m => m.id === 'decorPlaced10');
+    expect(realDecorMilestone?.completed).toBe(true);
   });
 
   it('retains Treasures reset to Rank I, Achievements, Ground Tiles, and Lifetime Stats while resetting all bones and run items', () => {
@@ -362,7 +395,7 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
       {
         prestigeLevel: 2,
         prestigeBonusTotal: 0.24,
-        runBonesEarned: 20_000_000 // +10% base + 2x3% legacy -> +16% this run -> 0.40 total
+        runBonesEarned: 40_000_000 // P2 Legacy #4 target is 38M -> +10% base + 2x3% legacy -> +16% this run -> 0.40 total
       }
     );
 
@@ -378,8 +411,11 @@ describe('Park Prestige Hybrid Scaling, Legacy Milestones & State Transition', (
     expect(preview.willReceiveStarterPup).toBe(false);
     expect(preview.magicBonesToKeep).toBe(0);
     expect(preview.magicBonesToReset).toBe(9_200);
-    expect(preview.currentBonuses.boneCap).toBe(100_000_000);
-    expect(preview.nextBonuses.boneCap).toBe(125_000_000);
+    expect(preview.currentBonuses.boneCap).toBe(125_000_000);
+    expect(preview.nextBonuses.boneCap).toBe(170_000_000);
+    expect(preview.nextBonuses.nextManorMagicCost).toBe(10_300);
+    expect(preview.nextBonuses.nextExpansionMagicCost).toBe(10_300);
+    expect(preview.nextBonuses.nextExpansionBoneCost).toBe(8_600_000);
     expect(preview.currentBonuses.boneMult).toBeCloseTo(1.24, 6);
     expect(preview.currentBonuses.xpMult).toBeCloseTo(1.24, 6);
     expect(preview.nextBonuses.boneMult).toBeCloseTo(1.40, 6);

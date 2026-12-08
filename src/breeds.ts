@@ -800,14 +800,14 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'dig', 'walk', 'packGrowth'],
     trait: {
       name: 'Outback Grit',
-      summary: 'Never naps & +12% faster digs. Pack Aura: +15% Bone Yield, plus +10% Bone Yield & +8% Pack Growth in Sunny.',
+      summary: 'Never naps & +12% faster digs. Pack Aura: +8% Bone Yield, plus +6% Bone Yield & +4% Pack Growth in Sunny.',
       napChanceMult: 0,
       digSpeedBonus: 0.12,
-      packBoneAura: 0.15,
+      packBoneAura: 0.08,
       packWeatherAura: {
         weather: 'sunny',
-        boneBonus: 0.10,
-        growthBonus: 0.08
+        boneBonus: 0.06,
+        growthBonus: 0.04
       }
     }
   },
@@ -1535,14 +1535,14 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'walk', 'xp'],
     trait: {
       name: 'Colossal Haul',
-      summary: '24% chance for a 2.5x Lucky Dig. Pack Aura: +18% Bone Yield, plus +16% Bone Yield & +10% Pack Growth in Sunny.',
+      summary: '24% chance for a 2.5x Lucky Dig. Pack Aura: +18% Bone Yield, plus +16% Bone Yield & +6% Pack Growth in Sunny.',
       packBoneAura: 0.18,
       luckyDigChance: 0.24,
       luckyDigMult: 2.5,
       packWeatherAura: {
         weather: 'sunny',
         boneBonus: 0.16,
-        growthBonus: 0.10
+        growthBonus: 0.06
       }
     }
   },
@@ -1569,9 +1569,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'xp', 'magic'],
     trait: {
       name: 'Ursine Might',
-      summary: '20% chance for 2.2x Lucky Dig, +1.2% Bone Yield per Dog Level (up to 4x cap), & personal Snow boosts. Pack Aura: +12% Pack Growth, +16% Bone Yield, +16% Bone & +10% Pack Growth in Snow, & +14% Bone & +10% Pack Growth in Windy.',
-      packGrowthAura: 0.12,
-      packBoneAura: 0.16,
+      summary: '20% chance for 2.2x Lucky Dig, +1.2% Bone Yield per Dog Level (up to 4x cap), & personal Snow boosts. Pack Aura: +8% Pack Growth, +12% Bone Yield, +16% Bone & +10% Pack Growth in Snow, & +14% Bone & +10% Pack Growth in Windy.',
+      packGrowthAura: 0.08,
+      packBoneAura: 0.12,
       luckyDigChance: 0.20,
       luckyDigMult: 2.2,
       levelBonusRate: 0.012,
@@ -1605,7 +1605,7 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     priceCap: 4500000,
     walkMult: 1.24,
     digSec: 1.46,
-    payoutMult: 1.54,
+    payoutMult: 1.78,
     scalingMult: 1.52,
     xpMult: 1.14,
     magicBonus: 0.056,
@@ -1634,13 +1634,13 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     tier: 'giant',
     rank: 40,
     roleTag: 'Heavy Digger',
-    role: 'Slow corded-coat payout king (2.20x Bone Yield & Pack Wealth), trading dig speed, Magic, and Treasure.',
+    role: 'Slow corded-coat payout king (2.45x Bone Yield & Pack Wealth), trading dig speed, Magic, and Treasure.',
     cost: 2200000,
     costMult: 1.36,
     priceCap: 4600000,
     walkMult: 0.86,
     digSec: 1.55,
-    payoutMult: 2.20,
+    payoutMult: 2.45,
     scalingMult: 1.75,
     xpMult: 1.06,
     magicBonus: 0.048,
@@ -1650,8 +1650,9 @@ export const BREED_LIST: readonly BreedDefinition[] = [
     highlights: ['boneYield', 'packGrowth', 'magic', 'treasure'],
     trait: {
       name: 'Corded Crown',
-      summary: '20% chance for 2.2x Lucky Dig. Pack Aura: +22% Bone, +20% Treasure, +6 Cozy Floor, 22% slower Mood decay, +10% Offline, +20% Offline Magic, plus +15% Bone & +20% Treasure in Sunny.',
+      summary: '20% chance for 2.2x Lucky Dig. Pack Aura: +22% Bone, +10% Pack Growth, +20% Treasure, +6 Cozy Floor, 22% slower Mood decay, +10% Offline, +20% Offline Magic, plus +15% Bone & +20% Treasure in Sunny.',
       packBoneAura: 0.22,
+      packGrowthAura: 0.10,
       packTreasureAura: 0.20,
       cozyFloorAdd: 6,
       moodDecayMult: 0.78,
@@ -1735,7 +1736,7 @@ export function estimateBreedSoloRates(
     extraDigSpeed;
 
   const avgWalkDist = 3.6;
-  const digChance = anyTreatActive ? 0.62 : 0.42;
+  const digChance = anyTreatActive ? 0.62 : 0.50;
   const strollsPerDig = (1 - digChance) / digChance;
 
   const avgWalkSec = avgWalkDist / (Math.max(0.5, breed.walkMult) * vPace);
@@ -1770,12 +1771,13 @@ export function estimateBreedSoloRates(
     0.75,
     baseMagicChance + (breed.magicBonus || 0) + (weatherMatch?.magicAdd || 0)
   );
-  const regularShare = Math.max(0, 1 - magicChance);
+  const nonMagicShare = Math.max(0, 1 - magicChance);
   const extraMagic = Math.min(1, trait.extraMagicChance || 0);
 
+  // Magic digs award full regular Bones alongside the Magic Bone (no replacement tax)
   const bonesPerHour =
-    digsPerHour * regularShare * digPower * breed.payoutMult * personalBoneMult * luckyMult * boneMult;
-  const magicPerHour = digsPerHour * (magicChance + regularShare * extraMagic) * magicDropMult;
+    digsPerHour * digPower * breed.payoutMult * personalBoneMult * luckyMult * boneMult;
+  const magicPerHour = digsPerHour * (magicChance + nonMagicShare * extraMagic) * magicDropMult;
   const treasuresPerDay =
     digsPerHour * 24 * breed.treasureChance * (trait.personalTreasureMult || 1) * treasureMult;
   const xpPerHour =

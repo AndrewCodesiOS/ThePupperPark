@@ -1,4 +1,10 @@
-import { scaleMagicReward } from '../economy';
+import {
+  BONE_VAULT_MAX_LEVEL,
+  getBoneVaultUpgradeCost,
+  getPrestigeExpansionBoneCost,
+  getPrestigeExpansionMagicCost,
+  scaleMagicReward
+} from '../economy';
 import {
   CHECKIN_COOLDOWN_MS,
   DailyGoalMetric,
@@ -42,9 +48,7 @@ import { boneInlineHtml, magicInlineHtml, setHtmlIfChanged } from '../uiIcons';
 import { GameAudioController } from './GameAudioController';
 import { TileRippleItem } from './GameRendering';
 import {
-  MANOR_DAILY_OFFERINGS,
-  PARK_EXPANSION_BONE_COST,
-  PARK_EXPANSION_MAGIC_COST
+  MANOR_DAILY_OFFERINGS
 } from './parkConfig';
 
 export interface ProgressionControllerDeps {
@@ -986,6 +990,26 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
       }
     });
 
+    document.getElementById('btnUpgradeBoneVault')?.addEventListener('click', () => {
+      const state = getState();
+      initAudio();
+      const curLvl = Math.max(0, Math.floor(Number(state.boneVaultLevel) || 0));
+      if (curLvl >= BONE_VAULT_MAX_LEVEL) {
+        sfx.thud();
+        return;
+      }
+      const cost = getBoneVaultUpgradeCost(curLvl, state.prestigeLevel);
+      if (state.bones < cost) {
+        sfx.thud();
+        return;
+      }
+      spendRegularBones(cost);
+      state.boneVaultLevel = curLvl + 1;
+      sfx.upgrade();
+      updateUI();
+      saveGame();
+    });
+
     document.getElementById('btnExpandPark')?.addEventListener('click', () => {
       const state = getState();
       initAudio();
@@ -993,13 +1017,15 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
         startParkExpansionCutscene(true);
         return;
       }
-      if (state.bones < PARK_EXPANSION_BONE_COST || state.magicBones < PARK_EXPANSION_MAGIC_COST) {
+      const expBoneCost = getPrestigeExpansionBoneCost(state.prestigeLevel);
+      const expMagicCost = getPrestigeExpansionMagicCost(state.prestigeLevel);
+      if (state.bones < expBoneCost || state.magicBones < expMagicCost) {
         sfx.thud();
         return;
       }
 
-      spendRegularBones(PARK_EXPANSION_BONE_COST);
-      state.magicBones = Math.max(0, state.magicBones - PARK_EXPANSION_MAGIC_COST);
+      spendRegularBones(expBoneCost);
+      state.magicBones = Math.max(0, state.magicBones - expMagicCost);
       state.parkExpanded = true;
       state.packHappiness = Math.max(getCozyFloor(), Math.min(getPackHappinessCap(), state.packHappiness || getCozyFloor()));
 

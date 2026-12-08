@@ -84,7 +84,7 @@ describe('Breed Catalog & Weather Affinity Integrity', () => {
       expect(Number.isFinite(breed.costMult) && breed.costMult >= 1).toBe(true);
       expect(Number.isFinite(breed.priceCap) && breed.priceCap >= breed.cost).toBe(true);
       expect(breed.payoutMult).toBeGreaterThanOrEqual(0.90);
-      expect(breed.payoutMult).toBeLessThanOrEqual(2.20);
+      expect(breed.payoutMult).toBeLessThanOrEqual(2.50);
       expect(breed.digSec).toBeGreaterThanOrEqual(0.90);
       expect(breed.digSec).toBeLessThanOrEqual(2.00);
       expect(breed.walkMult).toBeGreaterThanOrEqual(0.70);
@@ -131,16 +131,21 @@ describe('Breed Catalog & Weather Affinity Integrity', () => {
     const nonLegendsInTop6 = sortedBones.slice(0, 6).filter(x => x.breed.tier !== 'giant');
     expect(nonLegendsInTop6.length).toBeGreaterThanOrEqual(2);
 
-    // Top-to-bottom Bones/hr spread stays compressed near ~2x (<= 2.5x)
+    // Top-to-bottom Bones/hr spread stays compressed while rewarding Legend-tier Komondor
     const boneSpread =
       sortedBones[0].rates.bonesPerHour / sortedBones[sortedBones.length - 1].rates.bonesPerHour;
-    expect(boneSpread).toBeLessThanOrEqual(2.5);
+    expect(boneSpread).toBeLessThanOrEqual(2.85);
 
-    // Specialist highlights
-    expect(BREED_BY_KEY.komondor.payoutMult).toBe(2.20);
+    // Specialist highlights (post-economy rebalance)
+    expect(BREED_BY_KEY.komondor.payoutMult).toBe(2.45);
+    expect(BREED_BY_KEY.komondor.trait.packGrowthAura).toBe(0.10);
     expect(BREED_BY_KEY.komondor.digSec).toBeGreaterThanOrEqual(1.50);
     expect(BREED_BY_KEY.komondor.magicBonus).toBeLessThanOrEqual(0.05);
     expect(BREED_BY_KEY.komondor.treasureChance).toBeLessThanOrEqual(0.00095);
+    expect(BREED_BY_KEY.cattleDog.trait.packBoneAura).toBe(0.08);
+    expect(BREED_BY_KEY.irishWolfhound.payoutMult).toBe(1.78);
+    expect(BREED_BY_KEY.russianBearDog.trait.packGrowthAura).toBe(0.08);
+    expect(BREED_BY_KEY.russianBearDog.trait.packBoneAura).toBe(0.12);
 
     // Border Collie is the fastest digger (<= 0.95s)
     const fastestDigger = [...BREED_LIST].sort((a, b) => a.digSec - b.digSec)[0];

@@ -2,8 +2,8 @@
  * Pure seasonal weather schedule & snow ground-cover simulation for PupperPark.
  *
  * Rules:
- * - Standard weather rotation (Feb 26 – Nov 24): Sunny (day) / Cozy Twilight (night), Windy, Gentle Rain.
- * - Winter Snow Season (Nov 25 – Feb 25 every year, inclusive): Snow joins the hourly rotation (~33% of hours).
+ * - Standard weather rotation (Feb 26 – Nov 24): Sunny (day) / Cozy Twilight (night), Windy, Gentle Rain, Heavy Rain, plus rare 5% (1-in-20 hours) off-season Snowfall flurries.
+ * - Winter Snow Season (Nov 25 – Feb 25 every year, inclusive): Snow joins the main hourly rotation (~33% of hours).
  * - Snow sticks smoothly to the ground and park props during Snow weather, then lingers and melts away
  *   gradually once another weather begins.
  */
@@ -211,6 +211,12 @@ export function getWeatherIdForHour(hourBucket: number): WeatherId {
     if (winterRoll === 2) return 'windy';
     if (winterRoll === 5) return 'rain';
     return 'heavyRain';
+  }
+
+  // Rare year-round 5% (1 in 20 hours) off-season snowfall so Snow breeds & Campfire stay useful all year
+  const rareSnowRoll = ((h * 2654435761) >>> 16) % 20;
+  if (rareSnowRoll === 19) {
+    return 'snow';
   }
 
   const roll = ((h * 2654435761) >>> 16) % 8;

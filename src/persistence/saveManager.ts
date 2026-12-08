@@ -1,6 +1,13 @@
 import { PupperParkAudioEngine, PupperParkSfx, normalizeSfxVolume } from "../audioEngine";
 import { BREED_BY_KEY, BREED_ECONOMY_VERSION } from "../breeds";
-import { BASE_OFFLINE_MAGIC_FACTOR, normalizePrestigeLevel, scaleMagicReward } from "../economy";
+import {
+  BASE_OFFLINE_MAGIC_FACTOR,
+  BONE_VAULT_MAX_LEVEL,
+  DECOR_UPGRADE_MAX_TIER,
+  UPGRADEABLE_DECOR_TYPES,
+  normalizePrestigeLevel,
+  scaleMagicReward
+} from "../economy";
 import { DailyGoalsState, createEmptyDailyGoalsState, getLocalDateKey } from "../goals";
 import { buildOfflineTimelineSlices } from "../offlineSim";
 import { PackAuraContext, PackTraitBonuses } from "../packAuras";
@@ -733,21 +740,37 @@ export function createSaveManager(deps: SaveManagerDeps) {
         ? Math.max(0, rawMagicEarned - Math.floor(totalBaseOfflineMagic))
         : 0;
 
-      // Strictly proportional offline treasure odds compounded across every simulated weather/treat/toy slice
+      // Multi-roll offline treasures: up to 1 roll per 8h away (max 3 for 24h, max 5 for 48h Manor)
       const weightedFreshDuckTreasureMult = totalSimulatedSec > 0
         ? freshDuckTreasureWeightSum / totalSimulatedSec
         : 1;
-      const offlineTreasureChance = totalOfflineTreasureDigs > 0
-        ? Math.min(0.30 * weightedFreshDuckTreasureMult, Math.max(0, 1 - noTreasureProb))
-        : 0;
-      const foundTreasure = Math.random() < offlineTreasureChance ? rollOfflineTreasure() : null;
-      if (foundTreasure) {
-        deps.getState().treasurePityProgress = 0;
-      } else if (totalExpectedTreasures > 0) {
-        const curPity = Math.max(0, Number(deps.getState().treasurePityProgress) || 0);
-        const awayPityGain = Math.min(0.75, totalExpectedTreasures);
-        deps.getState().treasurePityProgress = Math.min(TREASURE_PITY_HARD_CAP - 0.1, curPity + awayPityGain);
+      const maxOfflineRolls = Math.min(
+        getMaxOfflineSeconds() > 24 * 3600 ? 5 : 3,
+        Math.max(1, Math.ceil(effectiveSeconds / (8 * 3600)))
+      );
+      const foundTreasures: OfflineTreasureResult[] = [];
+      let rollingPity = Math.max(0, Number(deps.getState().treasurePityProgress) || 0);
+      if (totalOfflineTreasureDigs > 0 && totalExpectedTreasures > 0) {
+        const perRollExpected = totalExpectedTreasures / maxOfflineRolls;
+        const perRollCap = Math.min(0.65, 0.45 * weightedFreshDuckTreasureMult);
+        for (let r = 0; r < maxOfflineRolls; r++) {
+          const pityBoost = rollingPity >= 1.0 ? 1 + (rollingPity - 1.0) * 1.5 : 1;
+          const guaranteed = rollingPity + perRollExpected >= TREASURE_PITY_HARD_CAP;
+          const rollChance = guaranteed
+            ? 1
+            : Math.min(perRollCap, Math.max(0, 1 - Math.exp(-perRollExpected * pityBoost)));
+          if (Math.random() < rollChance) {
+            const awardedTreasure = rollOfflineTreasure();
+            if (awardedTreasure) {
+              foundTreasures.push(awardedTreasure);
+              rollingPity = 0;
+              continue;
+            }
+          }
+          rollingPity = Math.min(TREASURE_PITY_HARD_CAP - 0.1, rollingPity + Math.min(0.75, perRollExpected));
+        }
       }
+      deps.getState().treasurePityProgress = rollingPity;
 
       const displayedBonesBefore = Math.floor(Math.max(0, Number(deps.getState().bones) || 0));
       const rawBonesAdded = earned > 0 ? addRegularBones(earned, false) : 0;
@@ -761,13 +784,13 @@ export function createSaveManager(deps: SaveManagerDeps) {
       // Persist immediately so awarded rewards and the updated lastSaveTime commit atomically
       saveGameAt(now);
 
-      if (actualEarned > 0 || actualMagicEarned > 0 || offlineXpTotal > 0 || foundTreasure) {
+      if (actualEarned > 0 || actualMagicEarned > 0 || offlineXpTotal > 0 || foundTreasures.length > 0) {
         const incoming: AwayProgressSummary = {
           actualEarned,
           actualMagicEarned,
           bonusMagicEarned: actualMagicEarned > 0 ? Math.min(actualMagicEarned, bonusMagicEarned) : 0,
           estimatedDigs,
-          foundTreasures: foundTreasure ? [foundTreasure] : [],
+          foundTreasures,
           moodBefore: moodBeforeRounded,
           moodAfter: moodAfterRounded,
           overnightRestSec: totalOvernightRestSec,
@@ -917,16 +940,22 @@ export function createSaveManager(deps: SaveManagerDeps) {
           deps.getState().zoomLevel = Math.max(MIN_USER_ZOOM, Math.min(MAX_USER_ZOOM, deps.getState().zoomLevel));
           deps.getState().pupCupTimer = sanitizeFiniteNonNegative(deps.getState().pupCupTimer, 0);
           deps.getState().kongTimer = sanitizeFiniteNonNegative(deps.getState().kongTimer, 0);
+          deps.getState().kongCooldownUntil = clampFutureUntilTimestamp(
+            deps.getState().kongCooldownUntil,
+            Date.now(),
+            10 * 60 * 1000
+          );
           deps.getState().baconTimer = sanitizeFiniteNonNegative(deps.getState().baconTimer, 0);
           deps.getState().xpTreatTimer = sanitizeFiniteNonNegative(deps.getState().xpTreatTimer, 0);
           deps.getState().feastTimer = sanitizeFiniteNonNegative(deps.getState().feastTimer, 0);
           ['kongStacks', 'baconStacks', 'pupCupStacks', 'xpTreatStacks', 'feastStacks'].forEach(sk => {
             const st = deps.getState();
             const val = st[sk];
+            const stackCap = sk === 'kongStacks' ? 2 : TIMED_TREAT_MAX_STACKS;
             if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
               st[sk] = 0;
             } else {
-              st[sk] = Math.min(TIMED_TREAT_MAX_STACKS, Math.floor(val));
+              st[sk] = Math.min(stackCap, Math.floor(val));
             }
           });
         if (!deps.getState().shinyDogs) deps.getState().shinyDogs = [];
@@ -935,6 +964,21 @@ export function createSaveManager(deps: SaveManagerDeps) {
         deps.getState().treasurePityProgress = Number.isFinite(rawPity) && rawPity > 0
           ? Math.min(TREASURE_PITY_HARD_CAP, rawPity)
           : 0;
+        const rawVaultLvl = Number(parsed.boneVaultLevel);
+        deps.getState().boneVaultLevel = Number.isFinite(rawVaultLvl) && rawVaultLvl > 0
+          ? Math.min(BONE_VAULT_MAX_LEVEL, Math.floor(rawVaultLvl))
+          : 0;
+        const rawDecorUpgrades = (parsed.decorUpgradeLevels && typeof parsed.decorUpgradeLevels === 'object')
+          ? parsed.decorUpgradeLevels as Record<string, unknown>
+          : {};
+        const cleanDecorUpgrades: Partial<Record<DecorType, number>> = {};
+        UPGRADEABLE_DECOR_TYPES.forEach(type => {
+          const lvl = Number(rawDecorUpgrades[type]);
+          if (Number.isFinite(lvl) && lvl > 0) {
+            cleanDecorUpgrades[type as DecorType] = Math.min(DECOR_UPGRADE_MAX_TIER, Math.floor(lvl));
+          }
+        });
+        deps.getState().decorUpgradeLevels = cleanDecorUpgrades;
         const rawDecorInv = (deps.getState().decorInventory && typeof deps.getState().decorInventory === 'object')
           ? deps.getState().decorInventory as Record<string, unknown>
           : {};

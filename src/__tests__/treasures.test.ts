@@ -88,7 +88,8 @@ describe('Treasure Catalog, Ranking, Set Bonuses & Weighted Rolls', () => {
 
     // Complete Park Explorer's Pack at Rank I:
     // bp_1 (+0.10 bone), bp_2 (+0.12 bone), bp_3 (+0.15 bone), sp_1 (+0.08 scaling)
-    // Set bonus: +0.18 scaling, +0.15 treasureOdds
+    // Set bonus scales by average relic rank (40% at Rank I -> 100% at Rank V):
+    // Rank I set bonus: +0.18*0.4 = +0.072 scaling, +0.15*0.4 = +0.06 treasureOdds
     const explorerPerks = [{ id: 'bp_1' }, { id: 'bp_2' }, { id: 'bp_3' }, { id: 'sp_1' }];
     const explorerCounts = getTreasureCounts(explorerPerks);
     expect(isSetCompleted(explorerCounts, 'explorer')).toBe(true);
@@ -97,32 +98,38 @@ describe('Treasure Catalog, Ranking, Set Bonuses & Weighted Rolls', () => {
     const explorerBonuses = computeTreasureBonuses(explorerPerks);
     expect(explorerBonuses.completedSets).toEqual(['explorer']);
     expect(explorerBonuses.boneMult).toBeCloseTo(1 + 0.10 + 0.12 + 0.15, 6);
-    expect(explorerBonuses.workBonus).toBeCloseTo(1 + 0.08 + 0.18, 6);
-    expect(explorerBonuses.treasureOddsMult).toBeCloseTo(1 + 0.15, 6);
+    expect(explorerBonuses.workBonus).toBeCloseTo(1 + 0.08 + 0.18 * 0.4, 6);
+    expect(explorerBonuses.treasureOddsMult).toBeCloseTo(1 + 0.15 * 0.4, 6);
+
+    // At Rank V across all 4 Explorer relics, Set Bonus reaches 100% full strength
+    const explorerRank5 = explorerPerks.flatMap(p => Array.from({ length: 5 }, () => ({ id: p.id })));
+    const explorerRank5Bonuses = computeTreasureBonuses(explorerRank5);
+    expect(explorerRank5Bonuses.workBonus).toBeCloseTo(1 + 0.08 * 2.0 + 0.18, 6);
+    expect(explorerRank5Bonuses.treasureOddsMult).toBeCloseTo(1 + 0.15, 6);
 
     // Complete Mythic Vault at Rank I:
     // sp_2 (+0.06 pace, +0.06 scaling), hp_1 (+6 cozyFloor, +0.22 xp),
-    // myth_1 (1.45x bone, +0.14 scaling), myth_2 (1.35x bone, +0.03 magic, +0.25 xp)
-    // Set bonus: 1.25x globalDigMult, +0.25 treasureOdds
+    // myth_1 (1.25x bone, +0.12 scaling), myth_2 (1.20x bone, +0.03 magic, +0.25 xp)
+    // Rank I Set bonus (40% scale): 1 + (1.25-1)*0.4 = 1.10x globalDigMult, +0.25*0.4 = +0.10 treasureOdds
     const mythicPerks = [{ id: 'sp_2' }, { id: 'hp_1' }, { id: 'myth_1' }, { id: 'myth_2' }];
     const mythicBonuses = computeTreasureBonuses(mythicPerks);
     expect(mythicBonuses.completedSets).toEqual(['mythic']);
-    expect(mythicBonuses.boneMult).toBeCloseTo(1.45 * 1.35 * 1.25, 6);
-    expect(mythicBonuses.workBonus).toBeCloseTo(1 + 0.06 + 0.14, 6);
+    expect(mythicBonuses.boneMult).toBeCloseTo(1.25 * 1.20 * 1.10, 6);
+    expect(mythicBonuses.workBonus).toBeCloseTo(1 + 0.06 + 0.12, 6);
     expect(mythicBonuses.magicBonus).toBeCloseTo(0.03, 6);
     expect(mythicBonuses.xpMult).toBeCloseTo(1 + 0.22 + 0.25, 6);
     expect(mythicBonuses.paceMult).toBeCloseTo(1.06, 6);
     expect(mythicBonuses.cozyFloorAdd).toBe(6);
-    expect(mythicBonuses.treasureOddsMult).toBeCloseTo(1.25, 6);
+    expect(mythicBonuses.treasureOddsMult).toBeCloseTo(1.10, 6);
   });
 
   it('formats relic stat descriptions and upgrade previews accurately', () => {
     const muddyMap = getTreasureById('bp_1')!;
     expect(formatRelicStatsAtRank(muddyMap, 1)).toBe('+10% Dig Bones');
-    expect(formatRelicStatsAtRank(muddyMap, 5)).toBe('+24% Dig Bones');
+    expect(formatRelicStatsAtRank(muddyMap, 5)).toBe('+20% Dig Bones');
     expect(formatRelicUpgradePreview(muddyMap, 0)).toBe('+10% Dig Bones');
-    expect(formatRelicUpgradePreview(muddyMap, 1)).toBe('+10% → +14% Dig Bones');
-    expect(formatRelicUpgradePreview(muddyMap, 5)).toBe('+24% Dig Bones');
+    expect(formatRelicUpgradePreview(muddyMap, 1)).toBe('+10% → +13% Dig Bones');
+    expect(formatRelicUpgradePreview(muddyMap, 5)).toBe('+20% Dig Bones');
   });
 
   it('rolls 3 unique options and guarantees Rare+ pity on the 3rd option if the first two are Common', () => {

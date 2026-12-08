@@ -3,6 +3,9 @@ import {
   getMatchingWeatherAffinity
 } from '../breeds';
 import {
+  FRESH_DUCK_MAX_OFFLINE_RATE,
+  computeFreshToyCost,
+  getDecorTierStatMultiplier,
   getEffectiveBoneCap,
   getEffectiveRerollShinyOdds as computeEffectiveRerollShinyOdds,
   getEffectiveSpawnShinyOdds as computeEffectiveSpawnShinyOdds,
@@ -115,6 +118,7 @@ import {
   HAPPINESS_BASE_CAP,
   HAPPINESS_ECSTATIC_DECOR_REQ,
   HAPPINESS_PASSIVE_PLAY_CAP,
+  KONG_MAX_STACKS,
   LAMP_TWILIGHT_RAIN_BONE_BONUS,
   LAMP_TWILIGHT_RAIN_MAGIC_BONUS,
   MANOR_MAX_OFFLINE_SECONDS,
@@ -352,13 +356,15 @@ export function createEconomyController(deps: EconomyControllerDeps) {
       const clampedFrac = Math.max(0, Math.min(1, freshDuckFrac));
       if (clampedFrac <= 0) return baseTotal;
       const boostedTotal = Math.min(
-        MAX_TOTAL_OFFLINE_RATE,
+        FRESH_DUCK_MAX_OFFLINE_RATE,
         Math.round((duckBase + FRESH_DUCK_OFFLINE_BONUS + packOfflineAdd) * 1000) / 1000
       );
       return Math.round((baseTotal * (1 - clampedFrac) + boostedTotal * clampedFrac) * 10000) / 10000;
     }
-    const freshAdd = isFreshDuckActive(now) ? FRESH_DUCK_OFFLINE_BONUS : 0;
-    return Math.min(MAX_TOTAL_OFFLINE_RATE, Math.round((duckBase + freshAdd + packOfflineAdd) * 1000) / 1000);
+    const freshActive = isFreshDuckActive(now);
+    const freshAdd = freshActive ? FRESH_DUCK_OFFLINE_BONUS : 0;
+    const cap = freshActive ? FRESH_DUCK_MAX_OFFLINE_RATE : MAX_TOTAL_OFFLINE_RATE;
+    return Math.min(cap, Math.round((duckBase + freshAdd + packOfflineAdd) * 1000) / 1000);
   }
 
   function buildDefaultCostsMap(): Record<string, number> {
@@ -391,7 +397,8 @@ export function createEconomyController(deps: EconomyControllerDeps) {
   function getDecorBonuses(): DecorBonusesResult {
     const state = getState();
     const placed = Array.isArray(state.placedDecorations) ? state.placedDecorations : [];
-    let key = String(placed.length);
+    const tiers = state.decorUpgradeLevels || {};
+    let key = `${placed.length}|t:${tiers.fountain || 0},${tiers.gazebo || 0},${tiers.goldenHydrant || 0},${tiers.doghouseManor || 0}`;
     for (let i = 0; i < placed.length; i++) {
       key += '|' + (placed[i]?.type || '');
     }
@@ -416,11 +423,12 @@ export function createEconomyController(deps: EconomyControllerDeps) {
       const n = counts[type];
       if (n <= 0) return;
       const cfg = DECOR_CONFIG[type];
-      xpBonus += n * cfg.xpBonus;
-      magicAdd += n * cfg.magicBonus;
-      payoutBonus += n * cfg.payoutBonus;
-      paceBonus += n * cfg.paceBonus;
-      cozyFloor += n * cfg.cozyFloor;
+      const tierMult = getDecorTierStatMultiplier(tiers[type]);
+      xpBonus += n * cfg.xpBonus * tierMult;
+      magicAdd += n * cfg.magicBonus * tierMult;
+      payoutBonus += n * cfg.payoutBonus * tierMult;
+      paceBonus += n * cfg.paceBonus * tierMult;
+      cozyFloor += n * cfg.cozyFloor * tierMult;
     });
 
     const campfireCount = counts.campfire || 0;
@@ -429,6 +437,8 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     const slideCount = counts.slide || 0;
     const lampCount = counts.lamp || 0;
     const gazeboCount = counts.gazebo || 0;
+    const fountainTierMult = getDecorTierStatMultiplier(tiers.fountain);
+    const gazeboTierMult = getDecorTierStatMultiplier(tiers.gazebo);
 
     const result: DecorBonusesResult = {
       counts,
@@ -452,11 +462,13 @@ export function createEconomyController(deps: EconomyControllerDeps) {
       snowXpAdd: campfireCount * CAMPFIRE_SNOW_XP_BONUS,
       sunnyXpAdd: slideCount * SLIDE_SUNNY_XP_BONUS,
       sunnyPaceAdd: slideCount * SLIDE_SUNNY_PACE_BONUS,
-      sunnyBoneAdd: fountainCount * FOUNTAIN_SUNNY_BONE_BONUS,
-      sunnyTreasureAdd: fountainCount * FOUNTAIN_SUNNY_TREASURE_BONUS,
+      sunnyBoneAdd: fountainCount * FOUNTAIN_SUNNY_BONE_BONUS * fountainTierMult,
+      sunnyTreasureAdd: fountainCount * FOUNTAIN_SUNNY_TREASURE_BONUS * fountainTierMult,
       twilightRainMagicAdd: lampCount * LAMP_TWILIGHT_RAIN_MAGIC_BONUS,
-      twilightRainBoneAdd: lampCount * LAMP_TWILIGHT_RAIN_BONE_BONUS + gazeboCount * GAZEBO_TWILIGHT_RAIN_BONE_BONUS,
-      twilightRainXpAdd: gazeboCount * GAZEBO_TWILIGHT_RAIN_XP_BONUS
+      twilightRainBoneAdd:
+        lampCount * LAMP_TWILIGHT_RAIN_BONE_BONUS +
+        gazeboCount * GAZEBO_TWILIGHT_RAIN_BONE_BONUS * gazeboTierMult,
+      twilightRainXpAdd: gazeboCount * GAZEBO_TWILIGHT_RAIN_XP_BONUS * gazeboTierMult
     };
     cachedDecorBonusesKey = key;
     cachedDecorBonusesVal = result;
@@ -588,9 +600,13 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     return leveledUp;
   }
 
+  function getTreatMaxStacks(treatKey: string): number {
+    return treatKey === 'kong' ? KONG_MAX_STACKS : TIMED_TREAT_MAX_STACKS;
+  }
+
   function getTreatMaxDuration(treatKey: string): number {
     const cfg = TREAT_STACK_MAP[treatKey];
-    return cfg ? cfg.duration * TIMED_TREAT_MAX_STACKS : 0;
+    return cfg ? cfg.duration * getTreatMaxStacks(treatKey) : 0;
   }
 
   function isTreatAtMaxDuration(treatKey: string): boolean {
@@ -598,7 +614,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     const cfg = TREAT_STACK_MAP[treatKey];
     if (!cfg) return true;
     const timer = Math.max(0, Number(state[cfg.timerKey]) || 0);
-    const maxDur = cfg.duration * TIMED_TREAT_MAX_STACKS;
+    const maxDur = cfg.duration * getTreatMaxStacks(treatKey);
     return timer > maxDur - cfg.duration + 0.5;
   }
 
@@ -608,7 +624,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     if (!cfg) return 0;
     const timer = Math.max(0, Number(state[cfg.timerKey]) || 0);
     if (timer <= 0) return 0;
-    return Math.min(TIMED_TREAT_MAX_STACKS, Math.max(1, Math.ceil(timer / cfg.duration)));
+    return Math.min(getTreatMaxStacks(treatKey), Math.max(1, Math.ceil(timer / cfg.duration)));
   }
 
   function getAuroraNightKey(nowMs = Date.now()): string {
@@ -1134,9 +1150,11 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     const baseBpm = typeof untreatedBonesPerMin === 'number'
       ? untreatedBonesPerMin
       : getUntreatedPackBonesPerMin();
+    const boneCap = getCurrentBoneCap();
+    const dynamicCap = Math.max(econ.priceCap, Math.round(boneCap * (econ.capShareOfBoneCap || 0.03)));
     const scaled = baseBpm * econ.bpmFactor;
-    const clamped = Math.max(econ.baseCost, Math.min(econ.priceCap, scaled));
-    return Math.max(econ.baseCost, Math.min(econ.priceCap, roundTreatCost(clamped)));
+    const clamped = Math.max(econ.baseCost, Math.min(dynamicCap, scaled));
+    return Math.max(econ.baseCost, Math.min(dynamicCap, roundTreatCost(clamped)));
   }
 
   function getFreshToyCost(kind: 'ball' | 'duck' | 'frisbee', untreatedBonesPerMin?: number): number {
@@ -1145,9 +1163,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     const baseBpm = typeof untreatedBonesPerMin === 'number'
       ? untreatedBonesPerMin
       : getUntreatedPackBonesPerMin();
-    const scaled = baseBpm * cfg.bpmFactor;
-    const clamped = Math.max(cfg.minCost, Math.min(cfg.maxCost, scaled));
-    return Math.max(cfg.minCost, Math.min(cfg.maxCost, roundTreatCost(clamped)));
+    return computeFreshToyCost(kind, baseBpm, getCurrentBoneCap());
   }
 
   function getGridSize(): number {
@@ -1164,8 +1180,22 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     );
   }
 
+  let computingBoneCap = false;
+  let lastCachedUntreatedBpm = 0;
+
   function getCurrentBoneCap(): number {
-    return getEffectiveBoneCap(getState().prestigeLevel);
+    const state = getState();
+    let untreatedBpm = lastCachedUntreatedBpm;
+    if (!computingBoneCap) {
+      computingBoneCap = true;
+      try {
+        untreatedBpm = getUntreatedPackBonesPerMin();
+        lastCachedUntreatedBpm = untreatedBpm;
+      } finally {
+        computingBoneCap = false;
+      }
+    }
+    return getEffectiveBoneCap(state.prestigeLevel, state.boneVaultLevel || 0, untreatedBpm);
   }
 
   function getCurrentPrestigeBonus(): number {
@@ -1198,17 +1228,12 @@ export function createEconomyController(deps: EconomyControllerDeps) {
     const safeRefund = Math.max(0, Math.floor(Number(amount) || 0));
     if (safeRefund <= 0) return 0;
 
-    if (typeof state.lifetimeBones !== 'number' || Number.isNaN(state.lifetimeBones)) {
-      state.lifetimeBones = 0;
-    }
-
     const boneCap = getCurrentBoneCap();
     const currentBones = Math.max(0, Math.min(boneCap, Number(state.bones) || 0));
     const spaceLeft = Math.max(0, boneCap - currentBones);
     const actualAdded = Math.min(safeRefund, spaceLeft);
     state.bones = currentBones + actualAdded;
-    state.lifetimeBones += actualAdded;
-    state.runBonesEarned = Math.max(0, Number(state.runBonesEarned) || 0) + actualAdded;
+    // Retirement refunds return previously spent/earned value and must not inflate lifetime or Legacy run totals
     if (state.bones >= boneCap) {
       state.bones = boneCap;
       state.runBoneCapReached = true;
@@ -1460,7 +1485,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
       treasurePaceMult *
       (1 + packTraits.packPaceAura);
 
-    const digChance = anyTreatActive ? 0.62 : 0.42;
+    const digChance = anyTreatActive ? 0.62 : 0.50;
     const strollsPerDig = (1 - digChance) / digChance;
     const avgWalkDist = 0.54 * (getGridSize() - 1.24);
     const packCount = state.roster.length;
@@ -1593,7 +1618,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
           (weatherMatch?.magicAdd || 0) +
           (stats.magicBonus || 0)
       );
-      const regularShare = kongActive ? 1 : Math.max(0, 1 - magicChanceTotal);
+      const nonMagicShare = kongActive ? 1 : Math.max(0, 1 - magicChanceTotal);
 
       let personalBoneMult = 1;
       if (slideRushShare > 0) {
@@ -1617,7 +1642,7 @@ export function createEconomyController(deps: EconomyControllerDeps) {
           ? maxStacks
           : (() => {
               const awakeNapSec = Math.max(cycleSec, avgNapCycleSec - avgNapSec);
-              const expectedRegDigsPerNap = Math.max(1, (awakeNapSec / Math.max(0.5, cycleSec)) * regularShare);
+              const expectedRegDigsPerNap = Math.max(1, awakeNapSec / Math.max(0.5, cycleSec));
               return expectedRegDigsPerNap <= maxStacks + 1
                 ? (expectedRegDigsPerNap - 1) * 0.5
                 : (maxStacks * (maxStacks + 1) * 0.5 + (expectedRegDigsPerNap - maxStacks - 1) * maxStacks) / expectedRegDigsPerNap;
@@ -1648,21 +1673,18 @@ export function createEconomyController(deps: EconomyControllerDeps) {
       const magicPerDrop = (1 + (entry.isShiny ? SHINY_MAGIC_BONE_BONUS : 0)) * prestigeMagicMult;
       const totalExtraMagicChance = Math.min(1, trait.extraMagicChance || 0);
       const extraMagicRate = totalExtraMagicChance * prestigeMagicMult;
-      totalRegularDigsPerMin += digsPerMin * regularShare;
-      let dogBonesPerMin = 0;
+      totalRegularDigsPerMin += digsPerMin;
+      const dogBonesPerMin = digsPerMin * bonesPerRegularDig;
+      bonesPerMin += dogBonesPerMin;
       if (kongActive) {
-        dogBonesPerMin = digsPerMin * bonesPerRegularDig;
-        bonesPerMin += dogBonesPerMin;
         magicPerHour += digsPerMin * 60 * (magicPerDrop + extraMagicRate);
       } else {
-        dogBonesPerMin = digsPerMin * regularShare * bonesPerRegularDig;
-        bonesPerMin += dogBonesPerMin;
-        magicPerHour += digsPerMin * 60 * (magicChanceTotal * magicPerDrop + regularShare * extraMagicRate);
+        magicPerHour += digsPerMin * 60 * (magicChanceTotal * magicPerDrop + nonMagicShare * extraMagicRate);
       }
 
       const avgBaseDigXp = kongActive
         ? BASE_DIG_XP
-        : regularShare * BASE_DIG_XP + (1 - regularShare) * BASE_MAGIC_DIG_XP;
+        : nonMagicShare * BASE_DIG_XP + (1 - nonMagicShare) * BASE_MAGIC_DIG_XP;
       const weatherXpMult = weatherMatch?.xpBonus ? 1 + weatherMatch.xpBonus : 1;
       const digXpPerMin = digsPerMin * avgBaseDigXp * stats.quickLearner * xpTreatMult * weatherXpMult;
       const slideRidesPerMin = hasSlide ? 60 / Math.max(1, avgSlideCycleSec) : 0;

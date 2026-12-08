@@ -76,6 +76,7 @@ import {
   FRESH_TOY_HAPPINESS_GAIN,
   FRESH_TOY_PRICING,
   FRISBEE_SPEED_STEP,
+  KONG_MAX_STACKS,
   TENNIS_BALL_FLAT_GAIN,
   TIMED_TREAT_MAX_STACKS,
   TOY_CONFIG,
@@ -1052,6 +1053,13 @@ export function createDogController(deps: DogControllerDeps) {
     applyDogTierFilter(activeDogTierFilter, false);
   }
 
+  function getKongCooldownRemainingMs(nowMs = Date.now()): number {
+    const state = getState();
+    if (state.kongTimer > 0) return 0;
+    const until = Number(state.kongCooldownUntil) || 0;
+    return Math.max(0, until - nowMs);
+  }
+
   function buyTimedTreat(treatKey: string, costKey: string): void {
     const state = getState();
     const dogs = getDogs();
@@ -1059,16 +1067,21 @@ export function createDogController(deps: DogControllerDeps) {
     const econ = TREAT_CONFIG[costKey];
     if (!cfg || !econ) return;
     if (isTreatAtMaxDuration(treatKey)) return;
+    if (treatKey === 'kong' && getKongCooldownRemainingMs() > 0) return;
 
     const cost = getTreatCost(costKey);
     state.costs[costKey] = cost;
     if (state.bones >= cost) {
       spendRegularBones(cost);
       const maxDur = getTreatMaxDuration(treatKey);
+      const maxStacks = treatKey === 'kong' ? KONG_MAX_STACKS : TIMED_TREAT_MAX_STACKS;
       const prevTimer = Number(state[cfg.timerKey]) || 0;
       const nextTimer = Math.min(maxDur, prevTimer + cfg.duration);
       state[cfg.timerKey] = nextTimer;
-      state[cfg.stackKey] = Math.min(TIMED_TREAT_MAX_STACKS, Math.max(1, Math.ceil(nextTimer / cfg.duration)));
+      state[cfg.stackKey] = Math.min(maxStacks, Math.max(1, Math.ceil(nextTimer / cfg.duration)));
+      if (treatKey === 'kong') {
+        state.kongCooldownUntil = 0;
+      }
       if (treatKey === 'feast') {
         state.feastAnimTimer = 1.5;
       }
@@ -1086,7 +1099,13 @@ export function createDogController(deps: DogControllerDeps) {
     }
   }
 
-  function formatTimedTreatCostHtml(cost: number, timer: number, treatKey: string, configKey: string): string {
+  function formatTimedTreatCostHtml(cost: number, timer: number, treatKey: string, configKey: string, nowMs = Date.now()): string {
+    if (treatKey === 'kong' && timer <= 0) {
+      const cdRem = getKongCooldownRemainingMs(nowMs);
+      if (cdRem > 0) {
+        return `Cooldown • ${formatPetCooldownShort(cdRem)}`;
+      }
+    }
     const resolvedCost = cost > 0 ? cost : getTreatCost(configKey);
     const secs = Math.ceil(Math.max(0, timer));
     if (isTreatAtMaxDuration(treatKey)) {
@@ -1109,8 +1128,14 @@ export function createDogController(deps: DogControllerDeps) {
     if (costTreatFreeEl) {
       costTreatFreeEl.textContent = freeRemMs > 0 ? `Active • ${formatPetCooldownShort(freeRemMs)}` : 'Free';
     }
+    const kongCdRemMs = getKongCooldownRemainingMs(nowMs);
     const btnTreatKong = document.getElementById('btnTreatKong') as HTMLButtonElement | null;
-    if (btnTreatKong) btnTreatKong.disabled = state.bones < getTreatCost('treatKong', baseBpm) || isTreatAtMaxDuration('kong');
+    if (btnTreatKong) {
+      btnTreatKong.disabled =
+        kongCdRemMs > 0 ||
+        state.bones < getTreatCost('treatKong', baseBpm) ||
+        isTreatAtMaxDuration('kong');
+    }
     const btnTreatBacon = document.getElementById('btnTreatBacon') as HTMLButtonElement | null;
     if (btnTreatBacon) btnTreatBacon.disabled = state.bones < getTreatCost('treatBacon', baseBpm) || isTreatAtMaxDuration('bacon');
     const btnTreatFeast = document.getElementById('btnTreatFeast') as HTMLButtonElement | null;
@@ -1136,19 +1161,19 @@ export function createDogController(deps: DogControllerDeps) {
     state.costs.treatBacon = baconCost;
 
     const costTreatXpEl = document.getElementById('costTreatXp');
-    setHtmlIfChanged(costTreatXpEl, formatTimedTreatCostHtml(xpCost, state.xpTreatTimer, 'xp', 'treatXp'));
+    setHtmlIfChanged(costTreatXpEl, formatTimedTreatCostHtml(xpCost, state.xpTreatTimer, 'xp', 'treatXp', nowMs));
 
     const costTreatKongEl = document.getElementById('costTreatKong');
-    setHtmlIfChanged(costTreatKongEl, formatTimedTreatCostHtml(kongCost, state.kongTimer, 'kong', 'treatKong'));
+    setHtmlIfChanged(costTreatKongEl, formatTimedTreatCostHtml(kongCost, state.kongTimer, 'kong', 'treatKong', nowMs));
 
     const costTreatCupEl = document.getElementById('costTreatCup');
-    setHtmlIfChanged(costTreatCupEl, formatTimedTreatCostHtml(cupCost, state.pupCupTimer, 'cup', 'treatCup'));
+    setHtmlIfChanged(costTreatCupEl, formatTimedTreatCostHtml(cupCost, state.pupCupTimer, 'cup', 'treatCup', nowMs));
 
     const costTreatFeastEl = document.getElementById('costTreatFeast');
-    setHtmlIfChanged(costTreatFeastEl, formatTimedTreatCostHtml(feastCost, state.feastTimer, 'feast', 'treatFeast'));
+    setHtmlIfChanged(costTreatFeastEl, formatTimedTreatCostHtml(feastCost, state.feastTimer, 'feast', 'treatFeast', nowMs));
 
     const costTreatBaconEl = document.getElementById('costTreatBacon');
-    setHtmlIfChanged(costTreatBaconEl, formatTimedTreatCostHtml(baconCost, state.baconTimer, 'bacon', 'treatBacon'));
+    setHtmlIfChanged(costTreatBaconEl, formatTimedTreatCostHtml(baconCost, state.baconTimer, 'bacon', 'treatBacon', nowMs));
 
     refreshTreatButtonStates(nowMs, baseBpm);
 
@@ -1237,8 +1262,8 @@ export function createDogController(deps: DogControllerDeps) {
     const descToyIdle = document.getElementById('descToyIdle');
     if (descToyIdle) {
       descToyIdle.textContent = atDuckCap
-        ? `Maxed (+20%)! Grab a Fresh Duck for +10% Offline Yield (up to 75% cap) & +25% Offline Treasure odds for 12h, +${FRESH_TOY_HAPPINESS_GAIN} Mood & +${FRESH_TOY_COZY_FLOOR_BONUS}% Cozy Floor.`
-        : `Boosts base offline bone yield by +1% per buy, from 10% up to 30% (+20% max from toy; price caps at ${TOY_CONFIG.toyIdle.priceCap.toLocaleString()} Bones). Dog abilities lift total offline yield up to 75%. Unlocks Fresh Duck boosts at max!`;
+        ? `Maxed (+20%)! Grab a Fresh Duck for +10% Offline Yield (lifts cap to 85%) & +25% Offline Treasure odds for 12h, +${FRESH_TOY_HAPPINESS_GAIN} Mood & +${FRESH_TOY_COZY_FLOOR_BONUS}% Cozy Floor.`
+        : `Boosts base offline bone yield by +1% per buy, from 10% up to 30% (+20% max from toy; price caps at ${TOY_CONFIG.toyIdle.priceCap.toLocaleString()} Bones). Dog abilities lift total offline yield up to 75% (85% with Fresh Duck). Unlocks Fresh Duck boosts at max!`;
     }
     const descToySpeed = document.getElementById('descToySpeed');
     if (descToySpeed) {

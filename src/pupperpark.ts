@@ -432,6 +432,7 @@ export function initPupperPark(options: InitPupperParkOptions = {}): PupperParkH
     getCozyFloor: economyController.getCozyFloor,
     getPackHappinessCap: economyController.getPackHappinessCap,
     addPackHappiness: economyController.addPackHappiness,
+    spendRegularBones: economyController.spendRegularBones,
     addFloatingText: uiController.addFloatingText,
     invalidateNavCache: () => nav.invalidateNavCache(),
     nudgeEntitiesOutsideObstacles: () => nav.nudgeEntitiesOutsideObstacles(),

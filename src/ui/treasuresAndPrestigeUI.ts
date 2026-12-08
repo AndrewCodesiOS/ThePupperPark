@@ -220,19 +220,24 @@ export function createTreasuresAndPrestigeUI(deps: TreasuresAndPrestigeUIDeps) {
     const magicNoteEl = document.getElementById('prestigeMagicCarryoverNote');
     if (magicNoteEl) {
       const currentMagic = Math.max(0, Math.floor(Number(deps.getState().magicBones) || 0));
+      const nb = preview.nextBonuses;
+      const nextCostsNote = `Next Run Milestones: Manor ${nb.nextManorMagicCost.toLocaleString()} Magic · Expand ${formatCompactBoneCap(nb.nextExpansionBoneCost)} Bones + ${nb.nextExpansionMagicCost.toLocaleString()} Magic.`;
       magicNoteEl.textContent =
         currentMagic > 0
-          ? `Currency Reset: All Bones and ${currentMagic.toLocaleString()} Magic Bones reset to 0 on Prestige (spend extra Magic Bones on permanent Ground Tiles before Prestiging). Discovered Treasures carry over at Rank I.`
-          : 'Currency Reset: All Bones and Magic Bones reset to 0 on Prestige. Discovered Treasures carry over at Rank I.';
+          ? `Currency Reset: All Bones and ${currentMagic.toLocaleString()} Magic Bones reset to 0 on Prestige (spend extra Magic Bones on permanent Ground Tiles or Shiny Grooming before Prestiging). Discovered Treasures carry over at Rank I. ${nextCostsNote}`
+          : `Currency Reset: All Bones and Magic Bones reset to 0 on Prestige. Discovered Treasures carry over at Rank I. ${nextCostsNote}`;
     }
     setEl('btnConfirmPrestigeLabel', `Prestige to ★ ${preview.nextLevel} (+${totalPct}%)`);
 
     const shinyHeading = document.getElementById('prestigeShinyHeading');
     const shinyList = document.getElementById('prestigeShinyList');
     if (shinyHeading) {
-      shinyHeading.textContent = preview.shinyDogsToKeep.length > 0
-        ? `Shiny Dogs Carrying Over at Level 1 (${preview.shinyDogsToKeep.length})`
-        : 'Starting Pack for Next Prestige';
+      const totalShinies = preview.shinyDogsToKeep.length;
+      shinyHeading.textContent = totalShinies > 6
+        ? `Shiny Dogs Carrying Over at Level 1 (${totalShinies} · 6 Active, ${totalShinies - 6} to Dog Box)`
+        : totalShinies > 0
+          ? `Shiny Dogs Carrying Over at Level 1 (${totalShinies})`
+          : 'Starting Pack for Next Prestige';
     }
     if (shinyList) {
       shinyList.replaceChildren();

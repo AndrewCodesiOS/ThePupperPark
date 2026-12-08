@@ -7,6 +7,13 @@ import {
   normalizeDecorRotation,
   resolveDecorColorVariant
 } from '../decorPalettes';
+import {
+  DECOR_UPGRADE_MAX_TIER,
+  UPGRADEABLE_DECOR_TYPES,
+  getDecorUpgradeCost,
+  getPrestigeManorMagicCost,
+  type UpgradeableDecorType
+} from '../economy';
 import { OnboardingEventType } from '../onboarding';
 import { ShopArtId, getShopArtDataUrl } from '../shopArt';
 import { DogEntity } from '../sim/dogEntity';
@@ -107,6 +114,7 @@ export interface ParkControllerDeps {
   getCozyFloor: (now?: number) => number;
   getPackHappinessCap: () => number;
   addPackHappiness: (delta: number, announceTierUp?: boolean) => void;
+  spendRegularBones: (cost: number) => void;
   addFloatingText: (
     x: number,
     y: number,
@@ -157,6 +165,7 @@ export function createParkController(deps: ParkControllerDeps) {
     getCozyFloor,
     getPackHappinessCap,
     addPackHappiness,
+    spendRegularBones,
     addFloatingText,
     invalidateNavCache,
     nudgeEntitiesOutsideObstacles,
@@ -1866,8 +1875,11 @@ export function createParkController(deps: ParkControllerDeps) {
         initAudio();
         const state = getState();
         const currentOwned = state.decorInventory[type] || 0;
-        if (state.magicBones >= cfg.cost && currentOwned < cfg.max) {
-          state.magicBones -= cfg.cost;
+        const buyCost = type === 'doghouseManor'
+          ? getPrestigeManorMagicCost(state.prestigeLevel)
+          : cfg.cost;
+        if (state.magicBones >= buyCost && currentOwned < cfg.max) {
+          state.magicBones -= buyCost;
           state.decorInventory[type] = currentOwned + 1;
           sfx.upgrade();
           updateUI();
@@ -1887,6 +1899,43 @@ export function createParkController(deps: ParkControllerDeps) {
           return;
         }
         startDecorPlacement(type, cfg.placePrompt);
+      });
+    });
+
+    const UPGRADE_BTN_IDS: Record<UpgradeableDecorType, string> = {
+      fountain: 'btnUpgradeDecorFountain',
+      gazebo: 'btnUpgradeDecorGazebo',
+      goldenHydrant: 'btnUpgradeDecorGoldenHydrant',
+      doghouseManor: 'btnUpgradeDecorDoghouseManor'
+    };
+    UPGRADEABLE_DECOR_TYPES.forEach(type => {
+      document.getElementById(UPGRADE_BTN_IDS[type])?.addEventListener('click', () => {
+        initAudio();
+        const state = getState();
+        const owned = state.decorInventory[type] || 0;
+        if (owned <= 0) {
+          sfx.thud();
+          return;
+        }
+        const curTier = Math.max(1, Math.min(DECOR_UPGRADE_MAX_TIER, Math.floor(Number(state.decorUpgradeLevels?.[type]) || 1)));
+        if (curTier >= DECOR_UPGRADE_MAX_TIER) {
+          sfx.thud();
+          return;
+        }
+        const cost = getDecorUpgradeCost(DECOR_CONFIG[type].cost, curTier, state.prestigeLevel);
+        if (state.bones < cost.bones || state.magicBones < cost.magic) {
+          sfx.thud();
+          return;
+        }
+        spendRegularBones(cost.bones);
+        state.magicBones = Math.max(0, state.magicBones - cost.magic);
+        state.decorUpgradeLevels = {
+          ...(state.decorUpgradeLevels || {}),
+          [type]: curTier + 1
+        };
+        sfx.upgrade();
+        updateUI();
+        saveGame();
       });
     });
 

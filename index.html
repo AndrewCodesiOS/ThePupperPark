@@ -1102,6 +1102,19 @@
                 </div>
               </div>
               <div class="mushroom-color-row decor-color-row" data-decor-color-picker="fountain" role="radiogroup" aria-label="Choose Water Fountain color"></div>
+              <div id="decorUpgradeSectionFountain" class="manor-color-section manor-offering-section" style="display: none;">
+                <div class="manor-color-head">
+                  <span class="manor-color-title">Landmark Upgrade</span>
+                  <span class="manor-color-sub" id="decorUpgradeTierFountain">Tier I (1.00× stats)</span>
+                </div>
+                <div class="manor-offering-row">
+                  <div class="manor-offering-info" id="decorUpgradeDescFountain">Upgrade Water Fountain to Tier II for +25% stronger bonuses (payout, Cozy Floor &amp; Sunny buffs).</div>
+                  <button type="button" class="action-btn manor-offering-btn" id="btnUpgradeDecorFountain">
+                    <span class="btn-name" id="decorUpgradeNameFountain">Upgrade Tier II</span>
+                    <span class="btn-cost btn-cost-dual" id="decorUpgradeCostFountain"></span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="shop-card mushroom-card shop-card-slide">
@@ -1148,6 +1161,19 @@
                 </div>
               </div>
               <div class="mushroom-color-row decor-color-row" data-decor-color-picker="gazebo" role="radiogroup" aria-label="Choose Park Gazebo color"></div>
+              <div id="decorUpgradeSectionGazebo" class="manor-color-section manor-offering-section" style="display: none;">
+                <div class="manor-color-head">
+                  <span class="manor-color-title">Landmark Upgrade</span>
+                  <span class="manor-color-sub" id="decorUpgradeTierGazebo">Tier I (1.00× stats)</span>
+                </div>
+                <div class="manor-offering-row">
+                  <div class="manor-offering-info" id="decorUpgradeDescGazebo">Upgrade Park Gazebo to Tier II for +25% stronger bonuses (yield, Cozy Floor &amp; Twilight/Rain buffs).</div>
+                  <button type="button" class="action-btn manor-offering-btn" id="btnUpgradeDecorGazebo">
+                    <span class="btn-name" id="decorUpgradeNameGazebo">Upgrade Tier II</span>
+                    <span class="btn-cost btn-cost-dual" id="decorUpgradeCostGazebo"></span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="shop-card mushroom-card shop-card-gold">
@@ -1171,6 +1197,19 @@
                 </div>
               </div>
               <div class="mushroom-color-row decor-color-row" data-decor-color-picker="goldenHydrant" role="radiogroup" aria-label="Choose Golden Fire Hydrant finish"></div>
+              <div id="decorUpgradeSectionGoldenHydrant" class="manor-color-section manor-offering-section" style="display: none;">
+                <div class="manor-color-head">
+                  <span class="manor-color-title">Landmark Upgrade</span>
+                  <span class="manor-color-sub" id="decorUpgradeTierGoldenHydrant">Tier I (1.00× stats)</span>
+                </div>
+                <div class="manor-offering-row">
+                  <div class="manor-offering-info" id="decorUpgradeDescGoldenHydrant">Upgrade Golden Fire Hydrant to Tier II for +25% stronger payout, XP, pace, Magic &amp; Cozy bonuses.</div>
+                  <button type="button" class="action-btn manor-offering-btn" id="btnUpgradeDecorGoldenHydrant">
+                    <span class="btn-name" id="decorUpgradeNameGoldenHydrant">Upgrade Tier II</span>
+                    <span class="btn-cost btn-cost-dual" id="decorUpgradeCostGoldenHydrant"></span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="shop-card shop-card-gold shop-card-manor">
@@ -1250,6 +1289,68 @@
                   </button>
                 </div>
               </div>
+              <div id="decorUpgradeSectionDoghouseManor" class="manor-color-section manor-offering-section" style="display: none;">
+                <div class="manor-color-head">
+                  <span class="manor-color-title">Landmark Upgrade</span>
+                  <span class="manor-color-sub" id="decorUpgradeTierDoghouseManor">Tier I (1.00× stats)</span>
+                </div>
+                <div class="manor-offering-row">
+                  <div class="manor-offering-info" id="decorUpgradeDescDoghouseManor">Upgrade Grand Doghouse Manor to Tier II for +25% stronger estate bonuses.</div>
+                  <button type="button" class="action-btn manor-offering-btn" id="btnUpgradeDecorDoghouseManor">
+                    <span class="btn-name" id="decorUpgradeNameDoghouseManor">Upgrade Tier II</span>
+                    <span class="btn-cost btn-cost-dual" id="decorUpgradeCostDoghouseManor"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="shop-card shop-card-gold shop-card-vault">
+              <div class="shop-card-lead">
+                <div class="shop-art-thumb" aria-hidden="true">
+                  <svg class="shop-art-img" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <radialGradient id="boneVaultBg" cx="50%" cy="45%" r="65%">
+                        <stop offset="0%" stop-color="#2c3558"/>
+                        <stop offset="100%" stop-color="#14192e"/>
+                      </radialGradient>
+                    </defs>
+                    <rect width="64" height="64" fill="url(#boneVaultBg)"/>
+                    <!-- Vault feet (centered symmetrically) -->
+                    <rect x="14" y="51" width="9" height="5" rx="2" fill="#2b3345" stroke="#7d8da8" stroke-width="1.5"/>
+                    <rect x="41" y="51" width="9" height="5" rx="2" fill="#2b3345" stroke="#7d8da8" stroke-width="1.5"/>
+                    <!-- Heavy steel outer safe body (centered: x=10..54, y=8..52) -->
+                    <rect x="10" y="8" width="44" height="44" rx="7" fill="#3a4459" stroke="#9aaac4" stroke-width="2.4"/>
+                    <!-- Inner recessed safe door (centered: x=15.5..48.5, y=13.5..46.5) -->
+                    <rect x="15.5" y="13.5" width="33" height="33" rx="4" fill="#232b3b" stroke="#f6c453" stroke-width="2"/>
+                    <!-- Left heavy hinges -->
+                    <rect x="12" y="18" width="5" height="7.5" rx="1.8" fill="#c2cde0" stroke="#2c3444" stroke-width="1.2"/>
+                    <rect x="12" y="34.5" width="5" height="7.5" rx="1.8" fill="#c2cde0" stroke="#2c3444" stroke-width="1.2"/>
+                    <!-- Door corner bolts -->
+                    <circle cx="20" cy="18" r="1.35" fill="#9aaac4"/>
+                    <circle cx="44" cy="18" r="1.35" fill="#9aaac4"/>
+                    <circle cx="20" cy="42" r="1.35" fill="#9aaac4"/>
+                    <circle cx="44" cy="42" r="1.35" fill="#9aaac4"/>
+                    <!-- Golden safe wheel dial (centered at 32.5, 30) -->
+                    <circle cx="32.5" cy="30" r="10.2" fill="#181f2d" stroke="#f6c453" stroke-width="2.6"/>
+                    <!-- Wheel spokes -->
+                    <path d="M32.5 20.2v19.6M22.7 30h19.6M25.6 23.1l13.8 13.8M39.4 23.1L25.6 36.9" stroke="#f6c453" stroke-width="2.1" stroke-linecap="round"/>
+                    <!-- Center gold hub -->
+                    <circle cx="32.5" cy="30" r="4.1" fill="#ffe082" stroke="#996515" stroke-width="1.8"/>
+                    <circle cx="32.5" cy="30" r="1.45" fill="#5c3d1e"/>
+                  </svg>
+                </div>
+                <div class="shop-info">
+                  <h3>Bone Vault</h3>
+                  <p id="boneVaultCapDesc">Expand your Bone storage with a reinforced vault (+50M+ cap per upgrade, scaling exponentially up to Lv. 12). Your cap also grows dynamically to hold at least 6 hours of pack income.</p>
+                  <div class="shop-owned">Vault Level: <span id="boneVaultLevelStatus">Lv. 0 / 12 (+0 Bonus) · Current Cap: 50M</span></div>
+                </div>
+              </div>
+              <button type="button" class="action-btn expansion-action-btn" id="btnUpgradeBoneVault">
+                <span class="btn-name" id="boneVaultBtnName">Expand Vault</span>
+                <span class="btn-cost" id="costUpgradeBoneVault">
+                  <span class="pp-inline-pair"><span>5,000,000</span><span data-pp-icon="bone"></span></span>
+                </span>
+              </button>
             </div>
 
             <div class="shop-card shop-card-gold shop-card-expansion">
@@ -1279,7 +1380,7 @@
                       <h3>Park Prestige</h3>
                       <span id="prestigeCurrentRank" class="prestige-rank-label">Rank ★ 0</span>
                     </div>
-                    <p>Start a fresh park with permanent Star Park multipliers (+10% base, up to +25% with Park Legacy milestones), Pup XP boost, and +25M Bone Cap. Carries over Shiny Dogs (Level 1), discovered Treasures (reset to Rank I), Achievements, and Unlocked Ground Tiles — Bones &amp; Magic Bones reset to 0.</p>
+                    <p>Start a fresh park with permanent Star Park multipliers (+10% base, up to +25% with Park Legacy milestones), Pup XP boost, and a growing Bone Cap. Carries over up to 6 active Shiny Dogs at Level 1 (extras safely stored in Dog Box), discovered Treasures (reset to Rank I), Achievements, and Unlocked Ground Tiles — Bones &amp; Magic Bones reset to 0, and next-run Manor &amp; Expansion costs scale with Star Rank.</p>
                   </div>
                 </div>
                 <button type="button" class="action-btn prestige-action-btn" id="btnOpenPrestigeModal" disabled>
@@ -1798,6 +1899,20 @@
           <span class="btn-cost" id="rerollCostLabel"><span class="pp-inline-pair"><span>25</span><span data-pp-icon="magicBone"></span></span></span>
         </button>
       </div>
+
+      <div id="shinyGroomSection" class="manor-color-section manor-offering-section" style="display: none;">
+        <div class="manor-color-head">
+          <span class="manor-color-title">Shiny Grooming Charm</span>
+          <span class="manor-color-sub">100% Guaranteed Shiny</span>
+        </div>
+        <div class="manor-offering-row">
+          <div class="manor-offering-info" id="shinyGroomDesc">Bypass RNG and permanently transform this pup into a Radiant Shiny (+1 bonus Magic Bone per Magic drop).</div>
+          <button type="button" class="action-btn manor-offering-btn" id="btnShinyGroom">
+            <span class="btn-name">Groom Shiny</span>
+            <span class="btn-cost" id="costShinyGroom"><span class="pp-inline-pair"><span>3,500</span><span data-pp-icon="magicBone"></span></span></span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2080,7 +2195,7 @@
             <div class="prestige-summary-col is-kept">
               <div class="prestige-summary-title">Kept Permanently</div>
               <ul>
-                <li>All Shiny Dogs (Level 1)</li>
+                <li>Up to 6 active Shiny Dogs (Lv. 1; extras to Box)</li>
                 <li>Discovered Treasures (Reset to Rank I)</li>
                 <li>Achievements &amp; Daily Streak</li>
                 <li>Unlocked Ground Tiles</li>

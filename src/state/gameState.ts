@@ -667,6 +667,7 @@ export interface GameState {
   parkPresets: ParkPresetSlot[];
   perks: PerkItem[];
   decorInventory: Record<DecorType, number>;
+  decorUpgradeLevels?: Partial<Record<DecorType, number>>;
   placedDecorations: PlacedDecor[];
   starterProps?: StarterPropsState;
   selectedMushroomColor: MushroomColorId;
@@ -679,6 +680,7 @@ export interface GameState {
   unlockedTiles: Record<CustomTileStyle, boolean>;
   tileMap: Record<string, CustomTileStyle>;
   parkExpanded: boolean;
+  boneVaultLevel: number;
   unlockedManorColors: Record<ManorColorUpgradeId, boolean>;
   manorColor: ManorColorId;
   doghousePos?: { gx: number; gy: number };
@@ -714,6 +716,7 @@ export interface GameState {
   boneCapEverShown: boolean;
   boneCapReachedNotified: boolean;
   kongTimer: number;
+  kongCooldownUntil: number;
   baconTimer: number;
   pupCupTimer: number;
   xpTreatTimer: number;

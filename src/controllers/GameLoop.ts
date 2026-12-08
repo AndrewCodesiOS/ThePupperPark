@@ -25,6 +25,7 @@ import {
   HAPPINESS_FLOOR_RECOVERY_PER_SEC,
   HAPPINESS_LIVE_FULL_DECAY_HOURS,
   HAPPINESS_TREAT_TRICKLE_PER_SEC,
+  KONG_COOLDOWN_MS,
   MAX_CAMERA_VELOCITY,
   PARK_BARK_MAX_COOLDOWN,
   PARK_BARK_MIN_COOLDOWN,
@@ -236,6 +237,10 @@ export function createGameLoopController(deps: GameLoopDeps): GameLoopController
         }
       }
 
+      const kongCdNowMs = Date.now();
+      const prevKongCdSec = state.kongCooldownUntil > kongCdNowMs
+        ? Math.ceil((state.kongCooldownUntil - kongCdNowMs) / 1000)
+        : 0;
       const prevKongCeil = Math.ceil(state.kongTimer);
       const prevBaconCeil = Math.ceil(state.baconTimer);
       const prevCupCeil = Math.ceil(state.pupCupTimer);
@@ -244,10 +249,22 @@ export function createGameLoopController(deps: GameLoopDeps): GameLoopController
 
       if (state.kongTimer > 0) {
         state.kongTimer = Math.max(0, state.kongTimer - treatDt);
-        if (state.kongTimer === 0) state.kongStacks = 0;
+        if (state.kongTimer === 0) {
+          state.kongStacks = 0;
+          state.kongCooldownUntil = kongCdNowMs + KONG_COOLDOWN_MS;
+        }
       } else if (state.kongStacks > 0) {
         state.kongStacks = 0;
       }
+
+      let kongCdExpired = false;
+      if (state.kongCooldownUntil > 0 && state.kongCooldownUntil <= kongCdNowMs) {
+        state.kongCooldownUntil = 0;
+        kongCdExpired = true;
+      }
+      const nextKongCdSec = state.kongCooldownUntil > kongCdNowMs
+        ? Math.ceil((state.kongCooldownUntil - kongCdNowMs) / 1000)
+        : 0;
 
       if (state.baconTimer > 0) {
         state.baconTimer = Math.max(0, state.baconTimer - treatDt);
@@ -288,14 +305,17 @@ export function createGameLoopController(deps: GameLoopDeps): GameLoopController
         (prevBaconCeil > 0 && state.baconTimer === 0) ||
         (prevCupCeil > 0 && state.pupCupTimer === 0) ||
         (prevXpCeil > 0 && state.xpTreatTimer === 0) ||
-        (prevFeastCeil > 0 && state.feastTimer === 0);
+        (prevFeastCeil > 0 && state.feastTimer === 0) ||
+        kongCdExpired;
 
       if (
         Math.ceil(state.kongTimer) !== prevKongCeil ||
         Math.ceil(state.baconTimer) !== prevBaconCeil ||
         Math.ceil(state.pupCupTimer) !== prevCupCeil ||
         Math.ceil(state.xpTreatTimer) !== prevXpCeil ||
-        Math.ceil(state.feastTimer) !== prevFeastCeil
+        Math.ceil(state.feastTimer) !== prevFeastCeil ||
+        nextKongCdSec !== prevKongCdSec ||
+        kongCdExpired
       ) {
         deps.refreshTreatButtonTimers();
         if (treatExpired) {

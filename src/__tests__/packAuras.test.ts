@@ -219,13 +219,14 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
       makeCtx({ weatherId: 'rain', moodTier: 'ecstatic', isMaxHappiness: true, maxActiveDogs: 8 })
     );
 
-    // Full 8-dog Legend pack hits 100 Pack Power, but mono-spam lacks Magic/Pace/Growth coverage
+    // Full 8-dog Legend pack hits 100 Pack Power, but mono-spam overcaps Bone Yield and scores below S+
     expect(sunnyKomReport.pillars.power).toBe(100);
     expect(sunnyKomReport.totalScore).toBeGreaterThanOrEqual(65);
+    expect(sunnyKomReport.totalScore).toBeLessThan(92);
     expect(sunnyKomReport.tips[0]).toMatch(/Treasure Odds|Bone Yield/);
-    // Should recommend a real output upgrade in Sunny and Rain
-    expect(sunnyKomReport.tips.some(t => /Upgrade idea:/i.test(t))).toBe(true);
-    expect(rainKomReport.tips.some(t => /Upgrade idea:/i.test(t))).toBe(true);
+    // Should recommend a swap out of mono-Komondor spam in Sunny and Rain
+    expect(sunnyKomReport.tips.some(t => /Upgrade idea:|Magic farming option:/i.test(t))).toBe(true);
+    expect(rainKomReport.tips.some(t => /Upgrade idea:|Magic farming option:/i.test(t))).toBe(true);
 
     // Well-balanced diverse 8-dog pack legitimately reaches S+ (92+)
     const optimizedEndgame = [
@@ -299,21 +300,21 @@ describe('Breed Traits, Treasure Odds & Pack Aura Engine', () => {
     const sunnySquad = [
       { breed: 'golden' }, // +9% base bone; Sunny: +12% bone, +8% lucky dig (2x)
       { breed: 'malinois' }, // Sunny: +12% pace, +14% dig speed
-      { breed: 'greatDane' }, // +18% base bone; Sunny: +16% bone, +10% growth
+      { breed: 'greatDane' }, // +18% base bone; Sunny: +16% bone, +6% growth
       { breed: 'cockerSpaniel' } // Sunny: +15% treasure, +6% bone
     ];
     const sunny = computePackTraitBonuses(sunnySquad, makeCtx({ weatherId: 'sunny' }));
     expect(sunny.packBoneAura).toBeCloseTo(0.09 + 0.12 + 0.18 + 0.16 + 0.06, 4);
     expect(sunny.packPaceAura).toBeCloseTo(0.12, 4);
     expect(sunny.packDigSpeedAura).toBeCloseTo(0.14, 4);
-    expect(sunny.packGrowthAura).toBeCloseTo(0.10, 4);
+    expect(sunny.packGrowthAura).toBeCloseTo(0.06, 4);
     expect(sunny.packTreasureAura).toBeCloseTo(0.15, 4);
     expect(sunny.packLuckyDigChance).toBeCloseTo(0.08, 4);
     expect(sunny.packLuckyDigMult).toBe(2.0);
 
     const report = buildPackSynergyReport(sunnySquad, makeCtx({ weatherId: 'sunny' }));
     expect(report.rows.find(r => r.id === 'digSpeed')?.activeValue).toBeCloseTo(0.14, 4);
-    expect(report.rows.find(r => r.id === 'growth')?.activeValue).toBeCloseTo(0.10, 4);
+    expect(report.rows.find(r => r.id === 'growth')?.activeValue).toBeCloseTo(0.06, 4);
     expect(report.rows.find(r => r.id === 'treasure')?.activeValue).toBeCloseTo(0.15, 4);
     expect(report.rows.find(r => r.id === 'luckyDig')?.activeValue).toBeCloseTo(0.08, 4);
 
