@@ -1,0 +1,48 @@
+name: Build PupperPark iOS App (.ipa)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build web bundle and sync Capacitor iOS wrapper
+        run: npm run ios:sync
+
+      - name: Build unsigned iOS app bundle
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned .ipa for sideloading (AltStore / SideStore / Sideloadly)
+        run: |
+          mkdir -p ios/ipa/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/App.app ios/ipa/Payload/PupperPark.app
+          cd ios/ipa
+          zip -r ../PupperPark-unsigned.ipa Payload
+
+      - name: Upload PupperPark-unsigned.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PupperPark-iOS-IPA
+          path: ios/PupperPark-unsigned.ipa

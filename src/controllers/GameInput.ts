@@ -239,6 +239,7 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
   let orientationRecoveryTimers: number[] = [];
   let viewportSettleTimers: number[] = [];
   let resizeRafId: number | null = null;
+  let lastAppliedAppWidth = '';
   let lastAppliedAppHeight = '';
   let lastViewportW = 0;
   let lastViewportH = 0;
@@ -342,11 +343,16 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
     };
   }
 
-  function measureCssViewportHeights(): { lvhH: number; fixedH: number } {
+  function measureCssViewportBounds(): { lvwW: number; lvhH: number; fixedW: number; fixedH: number } {
     ensureViewportProbes();
-    const lvhH = viewportLvhProbeEl ? Math.round(viewportLvhProbeEl.getBoundingClientRect().height || 0) : 0;
-    const fixedH = viewportFixedProbeEl ? Math.round(viewportFixedProbeEl.getBoundingClientRect().height || 0) : 0;
-    return { lvhH, fixedH };
+    const lvhRect = viewportLvhProbeEl ? viewportLvhProbeEl.getBoundingClientRect() : null;
+    const fixedRect = viewportFixedProbeEl ? viewportFixedProbeEl.getBoundingClientRect() : null;
+    return {
+      lvwW: lvhRect ? Math.round(lvhRect.width || 0) : 0,
+      lvhH: lvhRect ? Math.round(lvhRect.height || 0) : 0,
+      fixedW: fixedRect ? Math.round(fixedRect.width || 0) : 0,
+      fixedH: fixedRect ? Math.round(fixedRect.height || 0) : 0
+    };
   }
 
   function syncAsymmetricSafeAreaMode(width: number, height: number): boolean {
@@ -366,14 +372,20 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
     const activeTag = document.activeElement?.tagName;
     const isInputFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
     const isPageZoomed = Boolean(window.visualViewport && window.visualViewport.scale > 1.02);
+    const vvW = (!isInputFocused && !isPageZoomed && window.visualViewport && window.visualViewport.width > 0)
+      ? window.visualViewport.width
+      : winW;
     const vvH = (!isInputFocused && !isPageZoomed && window.visualViewport && window.visualViewport.height > 0)
       ? window.visualViewport.height
       : winH;
-    const { lvhH, fixedH } = measureCssViewportHeights();
+    const { lvwW, lvhH, fixedW, fixedH } = measureCssViewportBounds();
 
     // In regular mobile browsers, match the true visible viewport without overflowing behind browser chrome.
-    // In standalone/fullscreen PWA mode, include CSS 100lvh so the live canvas fills all the way
-    // through the bottom home-indicator safe area with zero solid bottom bar seam.
+    // In standalone/fullscreen PWA mode, include CSS 100lvw/100lvh so the live canvas fills edge-to-edge
+    // through side/bottom safe areas whenever WebKit exposes the full screen bounds.
+    const fullW = isStandalonePwa
+      ? Math.max(winW, vvW, fixedW, lvwW)
+      : Math.max(winW, vvW, fixedW);
     let fullH = isStandalonePwa
       ? Math.max(winH, vvH, fixedH, lvhH)
       : Math.max(winH, vvH, fixedH);
@@ -384,10 +396,10 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
       const screenShort = Math.min(window.screen.width || 0, window.screen.height || 0);
       const screenLong = Math.max(window.screen.width || 0, window.screen.height || 0);
       if (screenShort > 0 && screenLong > 0) {
-        const isLandscape = winW > winH;
+        const isLandscape = fullW > winH;
         const expectedW = isLandscape ? screenLong : screenShort;
         const expectedH = isLandscape ? screenShort : screenLong;
-        const widthMatchesFullscreen = Math.abs(winW - expectedW) <= 16;
+        const widthMatchesFullscreen = Math.abs(fullW - expectedW) <= 16;
         const gap = expectedH - fullH;
         if (widthMatchesFullscreen && gap >= -2 && gap <= 120) {
           fullH = expectedH;
@@ -395,7 +407,7 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
       }
     }
 
-    const width = Math.max(240, Math.round(winW));
+    const width = Math.max(240, Math.round(fullW));
     const height = Math.max(240, Math.round(fullH));
     const visibleHeight = (isInputFocused || isPageZoomed)
       ? height
@@ -422,8 +434,13 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
   function resize(force = false): void {
     let { width, height, visibleHeight } = getViewportSize();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    let desiredAppWidth = `${width}px`;
     let desiredAppHeight = `${height}px`;
 
+    if (lastAppliedAppWidth !== desiredAppWidth) {
+      lastAppliedAppWidth = desiredAppWidth;
+      document.documentElement.style.setProperty('--app-width', desiredAppWidth);
+    }
     if (lastAppliedAppHeight !== desiredAppHeight) {
       lastAppliedAppHeight = desiredAppHeight;
       document.documentElement.style.setProperty('--app-height', desiredAppHeight);
@@ -436,6 +453,13 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
     const canvasBoxH = Math.ceil(canvasRect.height || 0);
     if (canvasBoxW >= 240 && Math.abs(canvasBoxW - width) >= 1) {
       width = canvasBoxW;
+      if (canvasBoxW > parseInt(desiredAppWidth, 10) && canvasBoxW - parseInt(desiredAppWidth, 10) <= 140) {
+        desiredAppWidth = `${width}px`;
+        if (lastAppliedAppWidth !== desiredAppWidth) {
+          lastAppliedAppWidth = desiredAppWidth;
+          document.documentElement.style.setProperty('--app-width', desiredAppWidth);
+        }
+      }
     }
     if (canvasBoxH >= 240 && canvasBoxH !== height) {
       height = canvasBoxH;

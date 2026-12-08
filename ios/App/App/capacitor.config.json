@@ -1,0 +1,21 @@
+{
+	"appId": "com.pupperpark.game",
+	"appName": "PupperPark",
+	"webDir": "dist",
+	"ios": {
+		"backgroundColor": "#0d0b1a",
+		"contentInset": "never",
+		"scrollEnabled": false,
+		"allowsLinkPreview": false,
+		"limitsNavigationsToAppBoundDomains": false,
+		"preferredContentMode": "mobile"
+	},
+	"android": {
+		"backgroundColor": "#0d0b1a",
+		"allowMixedContent": false
+	},
+	"server": {
+		"androidScheme": "https"
+	},
+	"packageClassList": []
+}
