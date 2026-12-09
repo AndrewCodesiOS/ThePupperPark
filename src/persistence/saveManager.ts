@@ -2006,31 +2006,20 @@ export function createSaveManager(deps: SaveManagerDeps) {
     saveGameAt(now);
   }, 10000);
 
-  const capGlobal = (window as Window & {
-    Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
-  }).Capacitor;
-  const isNativeCapacitor = Boolean(
-    (capGlobal && typeof capGlobal.isNativePlatform === 'function' && capGlobal.isNativePlatform()) ||
-    window.location.protocol === 'capacitor:'
-  );
   const isAppleTouchDevice =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
-    (isNativeCapacitor && capGlobal?.getPlatform?.() === 'ios');
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalonePwa =
-    isNativeCapacitor ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
     (typeof window.matchMedia === 'function' && (
       window.matchMedia('(display-mode: standalone)').matches ||
       window.matchMedia('(display-mode: fullscreen)').matches
     ));
-  const isNativeIosApp = isNativeCapacitor && isAppleTouchDevice;
   document.documentElement.classList.toggle('ios-device', isAppleTouchDevice);
   document.documentElement.classList.toggle('pwa-standalone', isStandalonePwa);
-  document.documentElement.classList.toggle('ios-native-app', isNativeIosApp);
 
   const iosTopEdgeCapEl = document.getElementById('iosTopEdgeCap');
-  if (isAppleTouchDevice && isStandalonePwa && !isNativeIosApp && iosTopEdgeCapEl) {
+  if (isAppleTouchDevice && isStandalonePwa && iosTopEdgeCapEl) {
     const flushIosTopEdgeCap = (): void => {
       window.requestAnimationFrame(() => {
         void iosTopEdgeCapEl.offsetHeight;

@@ -222,7 +222,6 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
   let lastSkyBotRgb = '#0d0b1a';
   let lastSkyTopRgb = '#0d0b1a';
   let lastAppliedRootBg = '';
-  let lastAppliedRootBgImage = '';
   let lastAppliedThemeColor = '';
   let lastRootBgSyncAt = 0;
 
@@ -341,32 +340,21 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
 
     let desiredRootBg = lastSkyBotRgb;
     let desiredThemeColor = lastSkyTopRgb;
-    let desiredRootBgImage = `linear-gradient(180deg, ${lastSkyTopRgb} 0%, ${lastSkyBotRgb} 100%)`;
 
     if (isSplashActive || isPwaBackgrounded) {
       desiredRootBg = SPLASH_ROOT_BG;
       desiredThemeColor = SPLASH_ROOT_BG;
-      desiredRootBgImage = 'none';
     } else if (isModalOpen) {
-      const modalBot = blendModalOverlayRgb(lastSkyBotTuple);
-      const modalTop = blendModalOverlayRgb(lastSkyTopTuple);
-      desiredRootBg = modalBot;
-      desiredThemeColor = modalTop;
-      desiredRootBgImage = `linear-gradient(180deg, ${modalTop} 0%, ${modalBot} 100%)`;
+      desiredRootBg = blendModalOverlayRgb(lastSkyBotTuple);
+      desiredThemeColor = blendModalOverlayRgb(lastSkyTopTuple);
     } else if (isMenuOpen) {
       desiredRootBg = DRAWER_BOTTOM_BG;
-      desiredRootBgImage = 'none';
     }
 
     if (lastAppliedRootBg !== desiredRootBg) {
       lastAppliedRootBg = desiredRootBg;
       document.documentElement.style.backgroundColor = desiredRootBg;
       document.body.style.backgroundColor = desiredRootBg;
-    }
-    if (lastAppliedRootBgImage !== desiredRootBgImage) {
-      lastAppliedRootBgImage = desiredRootBgImage;
-      document.documentElement.style.backgroundImage = desiredRootBgImage;
-      document.body.style.backgroundImage = desiredRootBgImage;
     }
     if (lastAppliedThemeColor !== desiredThemeColor) {
       lastAppliedThemeColor = desiredThemeColor;

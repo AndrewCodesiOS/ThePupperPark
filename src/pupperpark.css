@@ -14,7 +14,6 @@
   --border-hud: rgba(162, 155, 254, 0.35);
   --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --app-width: 100%;
   --app-height: 100dvh;
   --text-scale: 1;
 }
@@ -48,7 +47,7 @@ h1, h2, h3, h4,
 html {
   background: var(--bg-void);
   color: #f8f9fc;
-  width: var(--app-width);
+  width: 100%;
   height: var(--app-height);
   min-height: -webkit-fill-available;
   min-height: 100dvh;
@@ -64,7 +63,7 @@ body {
   background: var(--bg-void);
   color: #f8f9fc;
   position: relative;
-  width: var(--app-width);
+  width: 100%;
   height: var(--app-height);
   min-height: -webkit-fill-available;
   min-height: 100dvh;
@@ -82,20 +81,18 @@ body {
 }
 
 /* In standalone/fullscreen PWA mode (no browser toolbar), allow the live canvas
-   and overlays to physically extend through bottom and side safe areas. */
+   and overlays to physically extend through the bottom home-indicator safe area. */
 @media (display-mode: standalone), (display-mode: fullscreen) {
   html,
   body,
   #gameCanvas,
   .drawer-overlay,
   .modal {
-    min-width: 100lvw;
     min-height: 100lvh;
   }
 
   .splash-screen,
   .pwa-snapshot-cover {
-    min-width: calc(100lvw + 8px);
     min-height: calc(100lvh + 8px);
   }
 }
@@ -105,13 +102,11 @@ html.pwa-standalone body,
 html.pwa-standalone #gameCanvas,
 html.pwa-standalone .drawer-overlay,
 html.pwa-standalone .modal {
-  min-width: 100lvw;
   min-height: 100lvh;
 }
 
 html.pwa-standalone .splash-screen,
 html.pwa-standalone .pwa-snapshot-cover {
-  min-width: calc(100lvw + 8px);
   min-height: calc(100lvh + 8px);
 }
 
@@ -140,7 +135,7 @@ input:focus-visible {
   position: fixed;
   top: 0;
   left: -9999px;
-  width: 100lvw;
+  width: 1px;
   height: 100lvh;
   opacity: 0;
   pointer-events: none;
@@ -158,7 +153,7 @@ input:focus-visible {
   display: none;
 }
 
-html.pwa-standalone.ios-device:not(.ios-native-app) .ios-top-edge-cap {
+html.pwa-standalone.ios-device .ios-top-edge-cap {
   display: block;
   position: fixed;
   top: 0;
@@ -1089,7 +1084,7 @@ html.pwa-standalone.ios-device:not(.ios-native-app) .ios-top-edge-cap {
   left: 0;
   right: 0;
   bottom: 0;
-  width: var(--app-width);
+  width: 100%;
   height: var(--app-height);
   min-height: -webkit-fill-available;
   min-height: 100dvh;
@@ -1611,7 +1606,7 @@ html.pwa-standalone.ios-device:not(.ios-native-app) .ios-top-edge-cap {
 }
 
 @media (max-width: 659px) and (orientation: portrait) {
-  html.pwa-standalone.ios-device:not(.ios-native-app) .hud-header {
+  html.pwa-standalone.ios-device .hud-header {
     padding-top: max(54px, calc(env(safe-area-inset-top, 0px) + 44px));
   }
 }
@@ -1650,7 +1645,7 @@ html.pwa-standalone.ios-device:not(.ios-native-app) .ios-top-edge-cap {
 #bottomBar {
   position: fixed;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  right: calc(12px + env(safe-area-inset-right, 0px));
+  right: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
