@@ -406,7 +406,9 @@ export function createGameInputController(deps: GameInputDeps): GameInputControl
   function resetPhantomScroll(): void {
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
-    if (window.scrollX !== 0 || window.scrollY !== 0) {
+    const vvOffsetY = window.visualViewport ? window.visualViewport.offsetTop : 0;
+    const vvOffsetX = window.visualViewport ? window.visualViewport.offsetLeft : 0;
+    if (window.scrollX !== 0 || window.scrollY !== 0 || Math.abs(vvOffsetY) > 0.5 || Math.abs(vvOffsetX) > 0.5) {
       window.scrollTo(0, 0);
     }
     if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
