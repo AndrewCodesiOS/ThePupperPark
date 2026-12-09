@@ -187,7 +187,6 @@ export interface GameUIController {
 }
 
 const SPLASH_ROOT_BG = '#0d0b1a';
-const DRAWER_BOTTOM_BG = '#15112e';
 const PILL_ANCHOR_CACHE_MS = 400;
 
 export function createGameUIController(deps: GameUIControllerDeps): GameUIController {
@@ -217,12 +216,11 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
   let cachedBonePillAt = 0;
   let cachedMagicPillAt = 0;
 
-  let lastSkyBotTuple: [number, number, number] = [13, 11, 26];
   let lastSkyTopTuple: [number, number, number] = [13, 11, 26];
   let lastSkyBotRgb = '#0d0b1a';
   let lastSkyTopRgb = '#0d0b1a';
   let lastAppliedRootBg = '';
-  let lastAppliedThemeColor = '';
+  let lastAppliedTopCapColor = '';
   let lastRootBgSyncAt = 0;
 
   if (gameModal) {
@@ -336,39 +334,36 @@ export function createGameUIController(deps: GameUIControllerDeps): GameUIContro
     const isSplashActive = isSplashOverlayOpaque();
     const isPwaBackgrounded = document.documentElement.classList.contains('pwa-backgrounded');
     const isModalOpen = isAnyFullScreenModalOpen();
-    const isMenuOpen = Boolean(gameModal && gameModal.style.display !== 'none');
 
-    let desiredRootBg = lastSkyBotRgb;
-    let desiredThemeColor = lastSkyTopRgb;
+    // Keep the page root background and theme-color permanently locked to #0d0b1a so
+    // iPhone Duo's system sidebar stays a consistent sleek dark color across weather,
+    // time-of-day shifts, and fold/unfold transitions.
+    const desiredRootBg = SPLASH_ROOT_BG;
+    let desiredTopCapColor = lastSkyTopRgb;
 
     if (isSplashActive || isPwaBackgrounded) {
-      desiredRootBg = SPLASH_ROOT_BG;
-      desiredThemeColor = SPLASH_ROOT_BG;
+      desiredTopCapColor = SPLASH_ROOT_BG;
     } else if (isModalOpen) {
-      desiredRootBg = blendModalOverlayRgb(lastSkyBotTuple);
-      desiredThemeColor = blendModalOverlayRgb(lastSkyTopTuple);
-    } else if (isMenuOpen) {
-      desiredRootBg = DRAWER_BOTTOM_BG;
+      desiredTopCapColor = blendModalOverlayRgb(lastSkyTopTuple);
     }
 
     if (lastAppliedRootBg !== desiredRootBg) {
       lastAppliedRootBg = desiredRootBg;
       document.documentElement.style.backgroundColor = desiredRootBg;
       document.body.style.backgroundColor = desiredRootBg;
-    }
-    if (lastAppliedThemeColor !== desiredThemeColor) {
-      lastAppliedThemeColor = desiredThemeColor;
       const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta) themeMeta.setAttribute('content', desiredThemeColor);
+      if (themeMeta) themeMeta.setAttribute('content', desiredRootBg);
+    }
+    if (lastAppliedTopCapColor !== desiredTopCapColor) {
+      lastAppliedTopCapColor = desiredTopCapColor;
       const iosTopEdgeCapEl = deps.getIosTopEdgeCapEl();
-      if (iosTopEdgeCapEl) iosTopEdgeCapEl.style.backgroundColor = desiredThemeColor;
+      if (iosTopEdgeCapEl) iosTopEdgeCapEl.style.backgroundColor = desiredTopCapColor;
     }
   }
 
   function onSkyColorUpdated(skyResult: SkyColorUpdatePayload, now: number): void {
     const skyColorChanged = lastSkyBotRgb !== skyResult.skyBotRgb || lastSkyTopRgb !== skyResult.skyTopRgb;
     if (skyColorChanged) {
-      lastSkyBotTuple = skyResult.skyBotTuple;
       lastSkyTopTuple = skyResult.skyTopTuple;
       lastSkyBotRgb = skyResult.skyBotRgb;
       lastSkyTopRgb = skyResult.skyTopRgb;
